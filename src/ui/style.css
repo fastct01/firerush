@@ -1,0 +1,424 @@
+/*
+ * HUD: flat dark slate panels on a three-band grid.
+ *
+ *   #hud            top band    — player (name + gauges) and clock, alerts, stock (flex, wraps)
+ *                   middle band — messages | panels | perf, inspector, touch    (grid areas)
+ *                   bottom band — placement buttons over one centred dock: the action
+ *                                 squares, work, Build
+ *
+ * Every control sits in a grid cell or a flex row, so nothing can cross anything else;
+ * only world-anchored overlays (prompt, floaters) and the modal are positioned freely.
+ * Kit images (buttons, icons, bars, ribbons) are styled in kit.ts.
+ */
+:root {
+  --ink: #edf2fa;
+  --ink-dim: #9aabc6;
+  /* Palette from the world: ice blues; amber only for heat and fire; red only for danger. */
+  --ice: #3d8fd6;
+  --amber: #f08a1c;
+  --accent: #2f7fc8;
+  --accent-hi: #6cb4f5;
+  --good: #4fc3c9;
+  --warn: #f2b443;
+  --bad: #e5484d;
+  /* Surfaces: solid dark slate, a hairline edge and a soft drop shadow; no blur, no gloss. */
+  --panel: #161d2b;
+  --panel-raised: #1d2638;
+  --tile: rgba(255, 255, 255, 0.05);
+  --tile-hover: rgba(255, 255, 255, 0.11);
+  --line: rgba(255, 255, 255, 0.09);
+  --panel-shadow: 0 8px 22px rgba(8, 14, 28, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --radius: 18px;
+  --gap: 8px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bot: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  font-family: 'Firerush Survival', 'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.4px;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #dfeaf8; color: var(--ink); overscroll-behavior: none; }
+#game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+#game.building { cursor: crosshair; }
+.hidden { display: none !important; }
+
+#boot { position: fixed; inset: 0; display: grid; place-items: center; background: radial-gradient(circle at 50% 40%, #f4f8ff, #bcd2ef); z-index: 50; transition: opacity 0.5s; }
+.boot-title { font-size: 46px; font-weight: 900; letter-spacing: 6px; color: #fff; text-shadow: 0 3px 0 #c2410c, 0 0 30px rgba(255, 140, 40, 0.7); }
+.boot-sub { margin-top: 10px; text-align: center; color: var(--ink-dim); }
+.boot-error { max-width: 520px; padding: 18px; background: #fff; border-radius: 14px; border: 2px solid var(--bad); color: var(--ink); }
+
+/* ---------- panel surface ---------- */
+.surface {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--panel-shadow);
+  color: var(--ink);
+}
+
+/* ---------- layout ---------- */
+#hud {
+  position: fixed; inset: 0; z-index: 5;
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--gap);
+  padding: calc(8px + var(--safe-top)) calc(8px + var(--safe-r)) calc(8px + var(--safe-bot)) calc(8px + var(--safe-l));
+  pointer-events: none; user-select: none; -webkit-user-select: none;
+}
+/* Only real controls take clicks; the bands themselves let the map through. */
+#hud .surface, #hud button, #hud .joy, #hud .chip.click, #hud .res.pop { pointer-events: auto; }
+#hud .toasts, #hud .toast, #hud .status, #hud .chip, #hud .prompt, #hud .floaters, #hud .perf, #hud .bench-badge { pointer-events: none; }
+#hud .chip.click { pointer-events: auto; }
+
+.hud-top { display: flex; align-items: flex-start; gap: var(--gap); min-width: 0; }
+.hud-top .tl { flex: none; display: flex; flex-direction: column; align-items: stretch; min-width: 0; }
+/* Under the player panel, and exactly as wide: the reminder, then the notices of what has just
+   happened, newest first. On a wide screen the stack hangs below the panel without pushing
+   anything else down. */
+.tl-stack { display: flex; flex-direction: column; width: 0; min-width: 100%; }
+.tl-stack > * { margin-top: 6px; }
+.tl-stack .toasts { width: 100%; align-items: stretch; }
+.tl-stack .toasts:empty { display: none; }
+.tl-stack .toast { animation-name: toastLeft; }
+@keyframes toastLeft { 0% { opacity: 0; transform: translateX(-110%); } 7% { opacity: 1; transform: none; } 85% { opacity: 1; } 100% { opacity: 0; } }
+@media (min-width: 1240px) {
+  .hud-top .tl { position: relative; }
+  .tl-stack { position: absolute; left: 0; top: 100%; width: 100%; min-width: 0; }
+}
+/* Narrower screens have no spare room beside the story strip, so the stack takes its place in the
+   layout and shows the two newest notices only. */
+@media (max-width: 1239px) {
+  .tl-stack .toast:nth-child(n+3) { display: none; }
+}
+.hud-top .status { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; }
+.hud-top .resbar { flex: 0 1 auto; margin-left: auto; }
+
+.hud-mid {
+  display: grid; min-height: 0;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "joy  msgs  perf"
+    "joy  sheet side"
+    "joy  sheet act";
+  gap: var(--gap);
+}
+.m-msgs { grid-area: msgs; display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+.hud-mid .sheet { grid-area: sheet; align-self: end; justify-self: center; width: min(700px, 100%); max-height: 100%; overflow: auto; }
+.hud-mid .inspect { grid-area: side; align-self: end; width: min(320px, 42vw); max-height: 100%; overflow: auto; }
+.hud-mid .perf { grid-area: perf; align-self: start; width: 230px; }
+.hud-mid .joy { grid-area: joy; align-self: end; }
+
+.hud-bot { display: flex; flex-direction: column; align-items: center; gap: var(--gap); }
+.confirm { display: flex; gap: 8px; }
+
+/* ---------- top band ---------- */
+.cluster { display: flex; align-items: center; gap: 10px; padding: 8px 14px; }
+.rings { position: absolute; inset: 0; width: 100%; height: 100%; }
+.rings circle { fill: none; stroke-width: 3.6; stroke-linecap: round; }
+.rings .track { stroke: rgba(255, 255, 255, 0.1); }
+.rings .arc { transition: stroke-dasharray 0.4s; }
+.rings .arc.low { animation: pulse 0.9s infinite; }
+.cl-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.cl-sep { width: 1px; align-self: stretch; margin: 4px 2px; background: var(--line); }
+/* The player: name over four ring gauges (health, warmth, food, stamina). */
+.me { display: flex; flex-direction: column; gap: 4px; cursor: pointer; min-width: 0; }
+.me-name { display: flex; align-items: center; gap: 6px; font-weight: 800; font-size: 19px; line-height: 1.05; letter-spacing: 0.3px; white-space: nowrap; }
+.me-name .tag { font-size: 12px; color: #fff; background: var(--bad); border-radius: 6px; padding: 0 6px; }
+.me-name .tab { font-size: 11px; font-weight: 700; color: var(--ink-dim); border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 5px; padding: 0 5px; }
+.me-sub { font-size: 14px; color: var(--ink-dim); white-space: nowrap; }
+.gauges { display: flex; gap: 6px; }
+.gauge { position: relative; width: 38px; height: 38px; display: grid; place-items: center; }
+.gauge .uic { width: 19px; height: 19px; }
+.gauge.low .arc { animation: pulse 0.9s infinite; }
+.gauge.run .uic { animation: iconPulse 0.5s ease-in-out infinite; }
+.gauge.winded { opacity: 0.75; }
+
+.cl-row { display: flex; align-items: center; gap: 6px; height: 22px; }
+.cl-row.click { cursor: pointer; }
+.cl-row .num { font-size: 18px; font-weight: 800; min-width: 44px; }
+.cl-row .sub { font-size: 13px; color: var(--ink-dim); white-space: nowrap; }
+.cl-row .dial, .cl-row .thermo { width: 20px; height: 22px; flex: none; }
+/* The fire: a bar as long as the fuel in store will last. */
+.firebar { flex: none; width: 60px; height: 10px; border-radius: 5px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.firebar u { display: block; height: 100%; border-radius: 5px; background: linear-gradient(#ffd27a, #ff9a2e); box-shadow: 0 0 6px rgba(255, 160, 50, 0.7); transition: width 0.4s; }
+.firebar.low u { background: linear-gradient(#ff9a8a, #e5484d); box-shadow: none; animation: pulse 0.9s infinite; }
+.firebar.out { background: rgba(138, 70, 70, 0.5); }
+.pips { display: inline-flex; gap: 3px; }
+.pips i { width: 10px; height: 13px; border-radius: 3px; background: rgba(255, 255, 255, 0.12); }
+.pips i.on { background: linear-gradient(#ffd27a, #ff9a2e); box-shadow: 0 0 5px rgba(255, 160, 50, 0.7); }
+.pips i.out { background: #8a4646; }
+
+.chip { display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px 5px 8px; border-radius: 12px; font-size: 14px; font-weight: 700; white-space: nowrap; }
+.chip.danger { background: #4a1f27; border-color: rgba(229, 72, 77, 0.55); color: #ffb4b4; }
+.chip .dim { color: var(--ink-dim); font-size: 12px; }
+.chip .lvbar { width: 46px; height: 7px; border-radius: 4px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.chip .lvbar u { display: block; height: 100%; border-radius: 4px; background: linear-gradient(#ffe08a, #f2a93b); transition: width 0.3s; }
+
+.resbar { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px 14px; padding: 6px 14px; }
+.res { display: flex; align-items: center; gap: 6px; height: 40px; }
+.res .ic { position: relative; width: 30px; height: 40px; display: flex; align-items: center; justify-content: center; }
+.res .v { font-size: 21px; font-weight: 800; color: var(--ink); min-width: 28px; }
+.res.low .ic .uic { animation: iconPulse 0.9s ease-in-out infinite; }
+.res.pop { cursor: pointer; }
+@keyframes pulse { 50% { opacity: 0.45; } }
+@keyframes iconPulse { 50% { transform: scale(1.22); filter: drop-shadow(0 0 6px rgba(210, 59, 59, 0.75)); } }
+
+/* ---------- middle band ---------- */
+.toasts { display: flex; flex-direction: column; gap: 6px; align-items: center; width: min(520px, 100%); }
+/* Notifications and the story card share one look, taken from the kit's frost panel: a navy plate
+   with an ice-blue rim and a dark ink edge (no snow). The rim takes the colour of the news (good,
+   warning, danger). */
+.toast, .reminder, .story {
+  --rim: #a9d8fb;
+  color: #eaf3ff; background: linear-gradient(#2b3d63, #1c2845); border: 2px solid var(--rim); border-radius: 13px;
+  box-shadow: 0 0 0 2px #1f2a40, 0 6px 14px rgba(8, 14, 28, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+.toast { display: flex; align-items: center; gap: 9px; padding: 6px 14px 6px 10px; font-weight: 700; font-size: 15px; line-height: 1.25; text-align: left; animation: toast 5s forwards; max-width: 100%; }
+.toast .uic { width: 20px; height: 20px; flex: none; }
+.toast.good { --rim: #8fe3c8; }
+.toast.warn { --rim: #f6c56a; }
+.toast.bad { --rim: #f39a9a; color: #ffdada; background: linear-gradient(#5d2632, #3a1820); }
+@keyframes toast { 0% { opacity: 0; transform: translateY(-8px); } 8% { opacity: 1; transform: none; } 85% { opacity: 1; } 100% { opacity: 0; } }
+.bench-badge { padding: 6px 14px; font-weight: 800; color: var(--bad); }
+
+.sheet { padding: 14px 16px 16px; background: var(--panel-raised); }
+.sheet h2, .inspect h2 { margin: 0 0 10px; font-size: 17px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.sheet h3 { margin: 14px 0 6px; font-size: 14px; color: var(--accent-hi); text-transform: uppercase; letter-spacing: 1.2px; }
+.row .pill { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 6px; font-size: 12px; color: var(--ink-dim); background: var(--tile); border: 1px solid var(--line); }
+.row .pill.bad { color: var(--bad); } .row .pill.warn { color: var(--warn); }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; }
+.card { position: relative; border-radius: 14px; padding: 8px 6px 7px; background: var(--tile); border: 1px solid var(--line); cursor: pointer; text-align: center;
+  box-shadow: none; transition: transform 0.12s, box-shadow 0.12s; }
+.card:hover { transform: translateY(-2px); background: var(--tile-hover); }
+.card.sel { background: rgba(47, 127, 200, 0.22); border-color: var(--accent-hi); box-shadow: 0 0 0 2px rgba(108, 180, 245, 0.35); }
+.card.cant { opacity: 0.6; }
+.card img { width: 96px; height: 76px; object-fit: contain; display: block; margin: 0 auto; }
+.card .nm { font-weight: 700; font-size: 15px; }
+.desc { font-size: 14px; color: var(--ink-dim); margin: 8px 2px 0; line-height: 1.4; }
+.row { display: flex; align-items: center; gap: 8px; padding: 6px 4px; border-bottom: 1px solid var(--line); font-size: 14px; }
+.row .grow { flex: 1; min-width: 0; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 14px; align-items: center; }
+.kv b { color: var(--ink-dim); font-weight: 600; }
+.seg-ctl { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+table.vt { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 6px; }
+table.vt td, table.vt th { padding: 3px 6px; border-bottom: 1px solid var(--line); text-align: right; }
+table.vt td:first-child, table.vt th:first-child { text-align: left; }
+.log { font-size: 12px; max-height: 160px; overflow: auto; }
+.log div { padding: 2px 0; }
+.good { color: var(--good); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+
+.inspect { padding: 12px 14px 14px; background: var(--panel-raised); }
+
+.inspect .btns, .modal .btns { display: flex; gap: 6px; margin-top: 12px; flex-wrap: wrap; }
+
+.perf { padding: 8px 10px; font: 11px/1.45 ui-monospace, Menlo, monospace; }
+.perf canvas { width: 100%; height: 36px; display: block; margin-top: 4px; }
+
+/* ---------- bottom band ---------- */
+.hud-bot { display: flex; flex-direction: column; align-items: center; gap: var(--gap); }
+/* The dock: one centred panel with every control. */
+.dock { display: flex; align-items: center; gap: 18px; padding: 10px 12px; border-radius: 24px; max-width: 100%; }
+.actions { display: flex; gap: 10px; }
+/* Square action buttons: icon only, the label appears on hover. */
+.sq { position: relative; width: 52px; height: 52px; padding: 0; border-radius: 14px; display: grid; place-items: center; cursor: pointer; }
+.sq .uic { width: 30px; height: 30px; }
+.sq:hover { background: var(--tile-hover); transform: translateY(-1px); }
+.sq:active { transform: translateY(1px); }
+.sq.on { background: rgba(240, 138, 28, 0.22); }
+.sq::after { content: attr(data-label); position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translate(-50%, 4px); padding: 3px 9px; border-radius: 8px;
+  background: #0d1321; border: 1px solid var(--line); color: #fff; font-size: 13px; font-weight: 700; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity 0.12s, transform 0.12s; }
+.sq:hover::after { opacity: 1; transform: translate(-50%, 0); }
+/* Pause: a free-standing square in the top band, beside the clock. It needs a solid panel face (the dock's
+   tiles are translucent, and sit on the dock) and a label that drops below it instead of rising above. */
+.pausebtn { flex: none; align-self: flex-start; }
+.pausebtn svg { width: 24px; height: 24px; display: block; filter: drop-shadow(0 2px 1px rgba(0, 0, 0, 0.35)); }
+.pausebtn::after { bottom: auto; top: calc(100% + 8px); left: 0; transform: translate(0, -4px); }
+.pausebtn:hover::after { transform: none; }
+#hud button.sq.pausebtn, #hud button.sq.pausebtn:active { background: var(--panel); box-shadow: var(--panel-shadow); }
+#hud button.sq.pausebtn:hover { background: var(--panel-raised); }
+#hud button.sq.pausebtn.on, #hud button.sq.pausebtn.on:active { background: linear-gradient(rgba(240, 138, 28, 0.22), rgba(240, 138, 28, 0.22)), var(--panel); border-color: rgba(240, 138, 28, 0.7); }
+/* A fixed circle tucked into the tile's corner (it stays inside the dock gap); the number is centred on both axes. */
+.badge { position: absolute; top: -6px; right: -6px; box-sizing: border-box; width: 24px; height: 24px; padding: 0; border-radius: 50%; background: var(--bad); color: #fff;
+  display: grid; place-items: center; font-size: 12px; font-weight: 800; line-height: 1; letter-spacing: -0.3px; font-variant-numeric: tabular-nums;
+  border: 2px solid #1a2232; box-shadow: none; }
+.badge.hidden { display: none; }
+
+/* ---------- the story card ---------- */
+/* The step you are on: an icon in a ring (how far through the story you are), the chapter, what
+   to do, and why. Its plate is the one the notices use (see the middle band).
+   It sits in the middle of the screen under the alerts, with the reminders right below it:
+   a one-line strip that opens when it changes or is tapped. */
+.story { position: relative; width: min(540px, 100%); display: flex; align-items: center; gap: 12px; padding: 17px 20px 13px 16px; cursor: pointer; text-align: left; }
+#hud .story { pointer-events: auto; }
+#hud .story.tucked { visibility: hidden; }
+.story.enter { animation: storyIn 0.5s cubic-bezier(0.2, 1.3, 0.4, 1); }
+@keyframes storyIn { from { opacity: 0; transform: translateY(-14px) scale(0.96); } to { opacity: 1; transform: none; } }
+.st-side { flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.st-medal { position: relative; width: 50px; height: 50px; display: grid; place-items: center; border-radius: 50%;
+  background: radial-gradient(circle at 50% 30%, #40598a, #1a2540); box-shadow: 0 0 0 2px #1f2a40, inset 0 2px 0 rgba(255, 255, 255, 0.16); }
+.st-medal .uic { width: 28px; height: 28px; }
+.st-ring { position: absolute; inset: 0; width: 100%; height: 100%; }
+.st-ring circle { fill: none; stroke-width: 4.5; }
+.st-ring .track { stroke: rgba(10, 16, 30, 0.55); }
+.st-ring .arc { stroke: #9bd6ff; stroke-linecap: round; transition: stroke-dasharray 0.5s; }
+.st-count { font-size: 12px; font-weight: 800; letter-spacing: 0.4px; color: #c9dcf2; white-space: nowrap; }
+.st-count:empty { display: none; }
+.st-body { flex: 1; min-width: 0; }
+.st-kicker { font-size: 11.5px; font-weight: 800; letter-spacing: 1.1px; text-transform: uppercase; color: #9bd6ff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-title { margin-top: 1px; font-size: 19px; font-weight: 800; line-height: 1.15; color: #fff; }
+.st-text { margin-top: 3px; font-size: 14px; font-weight: 600; line-height: 1.3; color: #c3d2ea; }
+.st-bar { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.st-bar i { flex: 1; height: 8px; border-radius: 5px; background: rgba(10, 16, 30, 0.6); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); overflow: hidden; }
+.st-bar u { display: block; height: 100%; border-radius: 5px; background: linear-gradient(#c8eaff, #62b3f2); transition: width 0.3s; }
+.st-bar em { font-style: normal; font-size: 12px; font-weight: 800; color: #c9dcf2; }
+/* An attack: the card turns to the danger colour and beats. */
+.story.urgent .st-kicker, .story.urgent .st-count { color: #ffb0b0; }
+.story.urgent .st-medal { background: radial-gradient(circle at 50% 30%, #b6434c, #5a1c26); animation: beat 0.9s ease-in-out infinite; }
+.story.urgent .st-ring .arc { stroke: #ff9a9a; }
+@keyframes beat { 50% { transform: scale(1.1); } }
+/* A finished step: stamped with a tick for a moment before the next one comes in. */
+.story.done { cursor: default; }
+.story.done .st-medal { background: radial-gradient(circle at 50% 30%, #45b877, #1c6a45); animation: stamp 0.45s cubic-bezier(0.2, 1.8, 0.4, 1); }
+.story.done .st-kicker { color: #9af0bd; }
+.story.done .st-title { color: #d9f7e6; }
+@keyframes stamp { from { transform: scale(2.1) rotate(-24deg); opacity: 0; } to { transform: none; opacity: 1; } }
+/* Folded: a strip with the icon, what to do, and the counter. It unfolds when it changes or is tapped. */
+.story { padding: 10px 14px 10px 11px; gap: 10px; }
+.story:not(.open) .st-kicker, .story:not(.open) .st-text, .story:not(.open) .st-count { display: none; }
+.story:not(.open) .st-medal { width: 36px; height: 36px; }
+.story:not(.open) .st-medal .uic { width: 20px; height: 20px; }
+.story:not(.open) .st-title { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.story:not(.open) .st-bar { margin-top: 3px; }
+/* A step with no icon (Find your feet): just the words, with a little more room on the left. */
+.story.bare .st-side { display: none; }
+.story.bare { padding-left: 18px; }
+
+/* ---------- the Journal: story, plan, notifications ---------- */
+.jtabs { display: flex; gap: 4px; margin: 0 0 10px; padding: 4px; border-radius: 14px; background: rgba(10, 16, 30, 0.45); border: 1px solid var(--line); }
+.jtabs i { display: inline-block; min-width: 18px; margin-left: 5px; padding: 0 5px; border-radius: 9px; background: var(--bad); color: #fff; font: 800 11px/18px inherit; font-style: normal; text-align: center; }
+.jchap { display: flex; justify-content: space-between; align-items: baseline; }
+.jchap b { font-size: 12px; color: var(--ink-dim); letter-spacing: 0.5px; }
+.jstep { display: flex; align-items: flex-start; gap: 10px; padding: 7px 8px; border: 1px solid transparent; border-bottom-color: var(--line); }
+.jstep .jdot { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; background: var(--tile); border: 1px solid var(--line); }
+.jstep .jdot .uic { width: 18px; height: 18px; }
+.jstep b { font-size: 15px; }
+.jstep p { margin: 2px 0 0; font-size: 13px; line-height: 1.35; color: var(--ink-dim); }
+.jstep.done b { color: var(--ink-dim); }
+.jstep.done .jdot { background: rgba(79, 195, 201, 0.16); border-color: rgba(79, 195, 201, 0.5); }
+.jstep.now { margin: 4px 0; border-radius: 12px; border-color: rgba(155, 214, 255, 0.5); background: rgba(108, 180, 245, 0.1); }
+.jstep.now .jdot { background: linear-gradient(#3f8fdc, #2a6fb8); border-color: #a9d8fb; }
+.jstep.ahead { opacity: 0.55; }
+.jstep.ahead .uic { filter: grayscale(1); }
+.note, .note.good, .note.warn, .note.bad { color: var(--ink); }
+.note { display: flex; align-items: flex-start; gap: 10px; padding: 7px 10px; margin-bottom: 6px; border-radius: 12px; background: var(--tile); border: 1px solid var(--line); border-left: 4px solid var(--accent-hi); font-size: 14px; line-height: 1.3; }
+.note .uic { flex: none; width: 20px; height: 20px; margin-top: 1px; }
+.note i { display: block; font-style: normal; font-size: 11px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: var(--ink-dim); }
+.note.good { border-left-color: var(--good); }
+.note.warn { border-left-color: var(--warn); }
+.note.bad { border-left-color: var(--bad); }
+
+/* ---------- free-floating ---------- */
+.prompt { position: absolute; left: 0; top: 0; padding: 4px 12px; font-weight: 700; font-size: 13px; white-space: nowrap; display: flex; align-items: center; gap: 4px; }
+.prompt kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 2px; border-radius: 5px; background: #2a3550; color: #fff; font: 800 12px/18px inherit; text-align: center; }
+.floaters { position: absolute; inset: 0; overflow: hidden; }
+.stocktag { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 4px; padding: 1px 9px 1px 5px; border-radius: 10px; font-size: 15px; font-weight: 800; }
+.stocktag .uic { width: 18px; height: 18px; }
+.stocktag.empty { opacity: 0.6; }
+#hud .stocktag { pointer-events: none; }
+/* The furnace's grill tag turns amber when the fire is full. */
+.stocktag.grilltag.full b { color: var(--amber); }
+
+/* Resource limits, building levels, the plan, and the trader's sheet. */
+.res .cap { font-style: normal; font-size: 13px; font-weight: 700; color: var(--ink-dim); margin-left: 1px; }
+.res.full .v { color: var(--amber); }
+.inspect h2 .lv { margin-left: auto; font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 8px; background: rgba(0, 0, 0, 0.35); }
+.row.dayline { opacity: 0.75; }
+.row.dayline.ahead { opacity: 0.5; }
+.trade { display: flex; flex-direction: column; gap: 12px; }
+.trade .desc { margin: 0; }
+.trade input[type=range] { width: 100%; height: 28px; accent-color: var(--amber); cursor: pointer; pointer-events: auto; touch-action: none; }
+.trade-steps { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.trade-steps b { min-width: 96px; text-align: center; font-size: 20px; }
+.trade-sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.trade-sum > div { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 6px; border-radius: 12px; background: var(--tile); border: 1px solid var(--line); }
+.trade-sum span { font-size: 12px; color: var(--ink-dim); text-transform: uppercase; letter-spacing: 0.8px; }
+.trade-sum b { font-size: 20px; display: flex; align-items: center; gap: 5px; }
+.trade .btns { display: flex; gap: 8px; justify-content: center; }
+/* "Sell Wood" stays in view even when the sheet has to scroll on a small phone. */
+.sheet .trade .btns { position: sticky; bottom: -16px; margin-bottom: -16px; padding: 8px 0 16px; background: var(--panel-raised); }
+
+/* The reminder, top left under the health panel and exactly as wide: one friendly nudge at a time, sliding in from the left. */
+.reminder { display: flex; align-items: center; gap: 9px; width: 0; min-width: 100%; box-sizing: border-box; padding: 7px 14px 7px 10px; border-radius: 14px;
+  font-size: 15px; font-weight: 700; letter-spacing: 0.2px; line-height: 1.2; animation: nudge 0.4s cubic-bezier(.2, 1.2, .4, 1); }
+.reminder .uic { flex: none; }
+.reminder .uic { width: 22px; height: 22px; }
+.reminder.urgent { --rim: #f39a9a; color: #ffdada; background: linear-gradient(#5d2632, #3a1820); }
+#hud .reminder { pointer-events: none; }
+@keyframes nudge { from { opacity: 0; transform: translateX(-110%); } to { opacity: 1; transform: none; } }
+/* World labels hide while they would overlap a HUD panel (see Hud.avoidPanels). */
+#hud .occluded { visibility: hidden; }
+.floater { position: absolute; left: 0; top: 0; display: flex; align-items: center; font-weight: 900; font-size: 17px; color: #fff; white-space: nowrap;
+  text-shadow: 0 2px 0 #6b3b1c, 0 0 8px rgba(0,0,0,0.35); animation: floaterPop 0.35s cubic-bezier(.2,1.6,.4,1); }
+.floater.mine { text-shadow: 0 2px 0 #23262e, 0 0 8px rgba(0,0,0,0.4); }
+.floater.hunt { text-shadow: 0 2px 0 #7a1c1c, 0 0 8px rgba(0,0,0,0.35); }
+@keyframes floaterPop { from { transform: scale(0.3); } to { transform: none; } }
+
+.modal { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(10, 16, 30, 0.45); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); z-index: 10; pointer-events: auto; padding: 16px; }
+.modal .box { width: min(480px, 100%); max-height: calc(100vh - 32px); overflow: auto; padding: 22px 24px 20px; text-align: center; background: var(--panel-raised); }
+.modal p { color: var(--ink-dim); font-size: 14px; line-height: 1.5; text-align: left; }
+.modal .btns { justify-content: center; }
+
+/* ---------- narrow screens ---------- */
+@media (max-width: 640px) {
+  :root { --gap: 6px; }
+  .hud-top { flex-wrap: wrap; }
+  .hud-top .resbar { order: -1; flex: 1 1 100%; margin: 0; justify-content: space-around; padding: 4px 8px; gap: 2px 8px; }
+  .res { height: 34px; gap: 3px; }
+  .res .ic { width: 24px; height: 34px; }
+  .res .ic .uic { width: 22px !important; height: 22px !important; }
+  .res .v { font-size: 16px; min-width: 0; }
+  .hud-top .tl { flex: 1 1 auto; }
+  .cluster { padding: 6px 10px; gap: 8px; }
+  .cl-row { height: 19px; }
+  .cl-row .num { font-size: 15px; min-width: 36px; }
+  .cl-row .sub { font-size: 12px; }
+  .hud-top .status { flex: 1 1 100%; }
+  .chip { font-size: 13px; padding: 3px 9px 3px 6px; }
+  .cards { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
+  .card img { width: 78px; height: 62px; }
+  .card .nm { font-size: 13px; }
+  .hud-mid {
+    grid-template-areas:
+      "msgs  msgs  perf"
+      "sheet sheet sheet"
+      "joy   .     .";
+  }
+  .hud-mid .inspect { grid-area: sheet; width: 100%; }
+  .hud-mid .perf { width: 190px; }
+  .toast { font-size: 13px; padding: 6px 10px; }
+  .actions { gap: 8px; }
+  /* Narrow screens: the dock wraps its controls. */
+  .dock { flex-wrap: wrap; justify-content: center; gap: 12px 14px; padding: 10px; }
+  .me-name { font-size: 17px; }
+  .gauge { width: 34px; height: 34px; }
+  .sq { width: 44px; height: 44px; border-radius: 12px; }
+  .sq .uic { width: 26px; height: 26px; }
+  .sq::after { display: none; }
+  /* With a panel open the touch controls step aside so the panel gets the room. */
+  .reminder { font-size: 14px; padding: 6px 12px 6px 8px; }
+  #hud.panel-open .joy, #hud.panel-open .actbtn, #hud.panel-open .toasts, #hud.panel-open .story { display: none; }
+  .story.open .st-medal { width: 42px; height: 42px; }
+  .story.open .st-medal .uic { width: 23px; height: 23px; }
+  .st-kicker { font-size: 11px; letter-spacing: 1px; }
+  .st-title { font-size: 16px; }
+  .st-text { font-size: 13px; line-height: 1.25; }
+  .trade { gap: 8px; }
+  .trade .desc { font-size: 13px; line-height: 1.35; }
+  .trade input[type=range] { height: 24px; }
+  .trade-steps b { min-width: 78px; font-size: 18px; }
+  .trade-sum > div { padding: 5px 4px; }
+  .trade-sum span { font-size: 11px; }
+  .trade-sum b { font-size: 17px; }
+}

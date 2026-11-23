@@ -1,0 +1,22 @@
+{
+  "name": "firerush",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Firerush - a 2.5D browser survival strategy game with a GPU heat simulation (WebGL 2.0, TypeScript, no engine).",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vite": "^8.3.6",
+    "vitest": "^5.1.0"
+  },
+  "dependencies": {
+    "@fontsource/barlow-condensed": "^5.3.0"
+  }
+}

@@ -1,0 +1,27 @@
+/*
+ * Fonts: a rough, hand-cut survival look.
+ *   Firerush Survival  all UI text (HUD, buttons, panels, numbers). Londrina Solid, modified: digits are
+ *                      fixed-width so counters do not jump as they change. Regular covers weights up to 700, Black 800+.
+ *   Rubik Distressed   big scratched titles only (boot screen, ribbons, dialog headings); too noisy for small text.
+ * Both are SIL Open Font License 1.1, see fonts/OFL.txt. Latin subsets, so symbols such as → ⇄ ✓ ⚠ fall back to the system font.
+ */
+@font-face {
+  font-family: 'Firerush Survival';
+  src: url('./fonts/firerush-survival-regular.woff2') format('woff2');
+  font-weight: 100 700; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: 'Firerush Survival';
+  src: url('./fonts/firerush-survival-black.woff2') format('woff2');
+  font-weight: 800 900; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: 'Rubik Distressed';
+  src: url('./fonts/rubik-distressed.woff2') format('woff2');
+  font-weight: 400; font-style: normal; font-display: swap;
+}
+
+.boot-title, .ribbon, .modal h1 {
+  font-family: 'Rubik Distressed', 'Firerush Survival', 'Arial Narrow', system-ui, sans-serif;
+  font-weight: 400;
+}
