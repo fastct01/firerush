@@ -1,5 +1,6 @@
 import { hash2, valueNoise } from '../engine/rng';
-import { BUILDINGS, FOREST, MAP_H, MAP_W, TICK_HZ, Terrain, levelFactor, type BuildingType } from './config';
+import { DEFENCE_TYPES, BUILDINGS, FOREST, MAP_H, MAP_W, TICK_HZ, Terrain, levelFactor, type BuildingType } from './config';
+import { hpAt } from './defences';
 
 export interface Building {
   id: number;
@@ -31,6 +32,9 @@ export interface Building {
 
 /** Full health of a building at its level (0 for flat things that cannot be attacked). */
 export function maxHp(b: Building): number {
+  // Palisades and gates gain health by the defences' law (10% a level, without end); towers keep theirs.
+  const d = DEFENCE_TYPES[b.type];
+  if (d) return Math.round(hpAt(d, b.level));
   return Math.round((BUILDINGS[b.type].hp ?? 0) * levelFactor(b.level));
 }
 

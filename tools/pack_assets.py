@@ -23,6 +23,8 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # also when run with python -I
 import pack_extras  # noqa: E402
 import pack_furnace  # noqa: E402
+import pack_hero  # noqa: E402
+import pack_mutants  # noqa: E402
 
 PAGE = 2048
 GAP = 3  # transparent pixels between frames (mipmap bleed)
@@ -663,6 +665,10 @@ def main():
     sprites.append(('furnace_log',) + pack_furnace.log_sprite(src))
     # Ruins of an older camp and small stones, made from the pack's own sprites.
     sprites.extend(pack_extras.scenery(raw, ink, trim))
+    # A pose the pack does not have: the hero with both hands on the axe, for the spin.
+    spin, spin_sheets = pack_hero.spin_sprites(src, ink, trim)
+    sprites.extend(spin)
+    sheets.update(spin_sheets)
     # A building the pack does not have, outlined like the rest.
     gh, (gox, goy) = greenhouse()
     gh, pad = ink(gh)
@@ -717,6 +723,13 @@ def main():
               open(os.path.join(dst, 'atlas.json'), 'w'), separators=(',', ':'))
     print(f'{len(frames)} frames on {len(pages)} pages of {PAGE}²; '
           f'{sum(1 for k in manifest)} assets in the pack')
+    # The mutant pack (the animals and bosses of the attacks) goes on its own pages after everything
+    # else, so that it can be re-added on its own (tools/pack_mutants.py) without a re-pack.
+    mutants = os.path.join(os.path.dirname(os.path.abspath(src.rstrip('/'))), 'firerush-mutant-pack')
+    if os.path.isdir(mutants):
+        pack_mutants.run(mutants, dst)
+    else:
+        print(f'No mutant pack at {mutants}: run tools/pack_mutants.py <pack> to add the mutants')
 
 
 if __name__ == '__main__':

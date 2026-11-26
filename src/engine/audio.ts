@@ -186,6 +186,27 @@ export class Sfx {
     this.tone(t, 0.06, 'triangle', 520 * p, 300, 0.25);
   }
 
+  /** The axe cutting the air (a swing at nothing): a breath of noise that rises and falls with the blade. */
+  swish(): void {
+    const ctx = this.ready(); if (!ctx) return;
+    const t = ctx.currentTime;
+    const p = 0.9 + Math.random() * 0.2;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.Q.value = 1.6;
+    f.frequency.setValueAtTime(450 * p, t);
+    f.frequency.exponentialRampToValueAtTime(2300 * p, t + 0.11);
+    f.frequency.exponentialRampToValueAtTime(650 * p, t + 0.27);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.55, t + 0.09);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+    src.connect(f).connect(g).connect(this.master!);
+    src.start(t, Math.random() * 0.5, 0.32);
+  }
+
   /** Something heavy lands in the snow (a wolf's bite, a collapse): a low whump. */
   thud(): void {
     const ctx = this.ready(); if (!ctx) return;
@@ -212,6 +233,32 @@ export class Sfx {
 
   /** A goal from the day's plan is met: a short warm flourish of horns and glockenspiel. */
   goalDone(): void { this.clip('goalDone', true); }
+
+  /** The howling before an attack: two voices rising, holding and falling away, a little apart. */
+  howl(): void {
+    const ctx = this.ready(); if (!ctx) return;
+    const t = ctx.currentTime;
+    for (const [at, f, g] of [[0, 1, 0.28], [0.35, 1.19, 0.2]] as const) {
+      const o = ctx.createOscillator();
+      o.type = 'sawtooth';
+      const p = 0.95 + Math.random() * 0.1;
+      o.frequency.setValueAtTime(220 * f * p, t + at);
+      o.frequency.exponentialRampToValueAtTime(440 * f * p, t + at + 0.5);
+      o.frequency.setValueAtTime(440 * f * p, t + at + 1.1);
+      o.frequency.exponentialRampToValueAtTime(300 * f * p, t + at + 1.8);
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 900;
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, t + at);
+      gain.gain.exponentialRampToValueAtTime(g, t + at + 0.35);
+      gain.gain.setValueAtTime(g, t + at + 1.1);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + at + 1.9);
+      o.connect(lp).connect(gain).connect(this.master!);
+      o.start(t + at);
+      o.stop(t + at + 2);
+    }
+  }
 
   /** An animal drops in the snow: a soft double flump and a puff of powder, far lighter than a tree. */
   animalFall(): void {

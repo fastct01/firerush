@@ -28,6 +28,10 @@ SOUNDS = {
     # A step of the story ticked off: small, bright and quick, heard often.
     'taskdone': (1.2, 3, 'Short rising three-note wooden marimba and glockenspiel chime ending in a tiny '
                          'twinkle, quest step complete notification for a cozy winter village game'),
+    # A second voicing of that chime, so "Done" is not the very same sound every time. Its own name,
+    # so regenerating it never overwrites the taskdone take that shipped.
+    'taskdone_b': (1.2, 3, 'Short rising three-note celesta and kalimba chime with a soft sparkle at the '
+                           'end, quest step complete notification for a cozy winter village game'),
     # A goal of the day's plan met: a little bigger than a task.
     'goaldone': (2.0, 3, 'Short warm celebratory flourish, soft french horns and glockenspiel landing on a '
                          'ringing major chord, goal achieved in a cozy winter village game'),

@@ -39,7 +39,17 @@ export interface FuelState {
   woodAvailable: boolean;
 }
 
-export function buildCellParams(world: World, q: number, shelter: Float32Array, fuel: FuelState): Float32Array {
+/**
+ * What the campaign's mutants do to the field: added sources per zone tile (tile index, degC per
+ * heat-second; the sludge crust and drum pools are negative, already capped), and the fires a fume
+ * has put out (building ids), which give no heat for a while.
+ */
+export interface HeatExtras {
+  sources: Map<number, number>;
+  snuffed: Set<number>;
+}
+
+export function buildCellParams(world: World, q: number, shelter: Float32Array, fuel: FuelState, extras?: HeatExtras): Float32Array {
   const { furnaceLevel, coalAvailable, woodAvailable } = fuel;
   const furnaceOn = fuel.furnaceOn ?? coalAvailable;
   const gw = world.w * q;
@@ -71,7 +81,9 @@ export function buildCellParams(world: World, q: number, shelter: Float32Array, 
         if (b.type === 'heater' && b.on && coalAvailable) s = def.source ?? 0;
         if (b.type === 'campfire' && woodAvailable) s = def.source ?? 0;
         if (def.housing && def.source) s = (def.source * b.residents.length) / def.housing;
+        if (extras?.snuffed.has(bid)) s = 0;
       }
+      if (extras) s += extras.sources.get(i) ?? 0;
       tileK[i] = k;
       tileS[i] = s;
       tileE[i] = e;

@@ -132,6 +132,13 @@ export class App {
     this.acc = 0;
   }
 
+  /** The campaign is won, and goes on: the end screen closes and the waves keep coming. */
+  keepPlaying(): void {
+    this.game.keepPlaying();
+    this.endShown = false;
+    this.speed = this.speed || 1;
+  }
+
   restart(): void {
     if (this.bench || this.scenario === 'settlement') this.scenario = new URLSearchParams(location.search).get('scenario') === 'settlement' ? 'settlement' : 'solo';
     this.bench = null;
@@ -408,6 +415,8 @@ export class App {
         if (this.bench) { this.bench = null; this.telemetry.recording = null; this.restart(); break; }
         this.setBuildType(null); this.select(0); this.hud.toggleSheet(null); break;
       case 'Space': this.togglePause(); break;
+      // Work (E or F): sent on the key going down, so even a tap shorter than a frame starts the swinging.
+      case 'KeyE': case 'KeyF': this.setAct(true); break;
       case 'BracketLeft': this.issue({ t: 'furnace', level: g.furnaceLevel - 1 }); break;
       case 'BracketRight': this.issue({ t: 'furnace', level: g.furnaceLevel + 1 }); break;
       case 'Enter': this.confirmPlacement(); break;
@@ -515,7 +524,7 @@ export class App {
     }
   }
 
-  /** Touch: hold-to-work button. */
+  /** Touch: the work button (a press starts the work, which then carries on by itself). */
   setAct(on: boolean): void {
     const li = this.lastInput;
     if (li.act === on) return;
@@ -552,6 +561,11 @@ export class App {
       else if (fx.kind === 'bolt') this.sfx.stab(); // your crossbow, like a tower's arrow
       else if (fx.kind === 'gear') this.sfx.done(); // a weapon bought
       else if (fx.kind === 'eat') this.sfx.pop(); // a piece of cooked meat, eaten by hand
+      else if (fx.kind === 'swing') this.sfx.swish(); // the axe swung at the air
+      else if (fx.kind === 'howl') this.sfx.howl(); // the pack, before it comes (and the Den Mother calling more)
+      else if (fx.kind === 'drum') this.sfx.knock(); // a brute's drum landing
+      else if (fx.kind === 'crack') this.sfx.chop(); // the ice cracking before a worm
+      else if (fx.kind === 'surface') this.sfx.thud();
       if (fx.gain && fx.kind !== 'built' && fx.kind !== 'collapse') this.hud.floater(fx.x, fx.y, fx.gain, fx.kind);
     }
     g.fx.length = 0;

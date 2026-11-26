@@ -1,29 +1,34 @@
 import { describe, expect, it } from 'vitest';
 import { Game } from '../src/game/game';
 import { BUILDINGS, CAMPAIGN, HERO, type BuildingType } from '../src/game/config';
+import { maxHp } from '../src/game/world';
 
 /**
  * Automated play-test of the seven-day campaign. The simulation is deterministic and driven only
  * by commands, so a small bot can play a whole game in a fraction of a second:
  *
- *  - when animals reach the camp it taps the nearest one and fights it with the axe (if `fight`);
+ *  - when mutants reach the camp it taps the nearest one and fights it with the axe (if `fight`), and
+ *    falls back to the fire when badly hurt so the towers do the rest;
  *  - otherwise it carries meat to the Meat Larder (the lit furnace cooks it from there, and the bot
  *    collects what is cooked), builds whatever site is marked, chops the nearest tree and carries
  *    each stack to the pallet, and stands by the furnace at night;
  *  - the furnace is turned up as the days get colder;
- *  - buildings are placed in the given order as soon as they can be paid for (a pelt is only a
- *    couple of dollars, so the towers come slowly), spare wood is sold, towers are upgraded,
- *    travellers are given jobs, and damage is repaired between attacks.
+ *  - buildings are placed in the given order as soon as they can be paid for, spare wood is sold,
+ *    towers (and walls) are levelled with the bounties, armour is bought with what is left,
+ *    travellers are given jobs, a dead boss's relic is taken, and damage is repaired between
+ *    attacks (the furnace during one too, once it is half gone).
  *
- * It builds no walls and fights without tactics, so a human can do better. The tests pin down the
- * difficulty the campaign is tuned for.
+ * It fights without tactics and all but never has the wood for a palisade ring, so a human can do
+ * better. The tests pin down the difficulty the campaign is tuned for.
  *
  * Measured over seeds 1, 7, 3, 11, 42, 5, 9 and 21: while a bear's pelt paid $15 and a wolf's $6
- * this bot won 6 games of 8. At $3 and $2 (since 2026-11-23) it wins 2 of 8: money is tight now,
- * and the towers it could once afford on the first day come on the second or third. Which two
- * seeds it wins moves with every rule change (the game is chaotic): 1 and 11 at first, 1 and 42
- * since meat went to the larder to be cooked and collected, kills gave 20% of their meat and a
- * tree gave 10 logs. Judge tuning by the win rate over all eight, not by one seed.
+ * this bot won 6 games of 8; at $3 and $2 (2026-11-23) it won 2 of 8. With the mutant pack's waves
+ * and bounties (2026-11-25: waves that grow by their number, a boss on the tenth, dollars for
+ * levels without end, the spin hitting everything in reach, armour, long quiet spells after the
+ * first waves) it wins 2 of 8 again: seeds 1 and 21 reach the eighth dawn at about wave 14 with
+ * three towers past level 20; the rest lose the furnace to the ninth or tenth wave, or the hero to
+ * the sixth, mostly for want of walls. Which seeds it wins moves with every rule change (the game
+ * is chaotic). Judge tuning by the win rate over all eight, not by one seed.
  */
 function play(seed: number, order: BuildingType[], fight: boolean) {
   const g = new Game(seed);
@@ -45,15 +50,19 @@ function play(seed: number, order: BuildingType[], fight: boolean) {
     return best;
   };
   let next = 0;
+  let walled = false;
   let chase: [number, number] = [0, 0];
   const ticks = Math.ceil((CAMPAIGN.days + 0.5) * CAMPAIGN.daySeconds * 20);
   for (let t = 0; t < ticks && g.status === 'playing'; t++) {
     const h = g.hero;
     if (!h && g.alive.length) g.issue({ t: 'control', id: g.alive[0].id });
     if (h && t % 6 === 0) {
-      const near = g.animals.filter((a) => a.raid && Math.hypot(a.x - fx, a.y - fy) < 9)
+      // The packs are big: it fights what comes close to the furnace, and falls back to the fire when badly hurt, so the towers do the rest.
+      const near = g.animals.filter((a) => a.raid && !a.mob?.under && !a.mob?.traits.includes('flying') && Math.hypot(a.x - fx, a.y - fy) < 5)
         .sort((a, b) => Math.hypot(a.x - h.x, a.y - h.y) - Math.hypot(b.x - h.x, b.y - h.y))[0];
-      if (fight && near) {
+      if (fight && near && h.health < 50) {
+        if (Math.hypot(h.x - fx, h.y - (f.y + f.h + 1)) > 1.5) g.issue({ t: 'goto', x: fx, y: f.y + f.h + 1.5 });
+      } else if (fight && near) {
         // Tap the animal; tap again only when it has moved on.
         if (peek.heroTarget?.kind !== 'fight' && (!peek.gotoTarget || Math.hypot(near.x - chase[0], near.y - chase[1]) > 1.2)) {
           chase = [near.x, near.y];
@@ -83,14 +92,23 @@ function play(seed: number, order: BuildingType[], fight: boolean) {
       }
     }
     if (t % 20 === 0) {
+      // Once a tower stands and wood is plentiful, the palisade ring round the furnace comes before anything else.
+      const towerUp = [...w.buildings.values()].some((b) => b.type === 'watchtower' && b.built);
+      const ringDue = fight && towerUp && !walled && g.prepareDue && g.resources.wood >= 60;
       // Colder outside, more heat.
       const want = Math.min(5, Math.max(1, Math.round((-g.weather.ambient - 6) / 6)));
       if (want !== g.furnaceLevel && g.resources.wood >= 4) g.issue({ t: 'furnace', level: want });
       // Cooked meat waits on the furnace until it is collected (a tap on the furnace).
       if (g.grill > 0) g.issue({ t: 'collect' });
+      // A dead boss leaves the choice of a relic; the bot takes the first.
+      if (g.relicOffer) g.issue({ t: 'relic', id: g.relicOffer[0].id });
+      // Spare dollars go into armour, once a tower's price is in hand.
+      if (fight && g.resources.cash >= g.armourCost + (BUILDINGS.watchtower.cost.cash ?? 0) + 20) g.issue({ t: 'armour' });
+      // With a tower standing and the wood for it, a ring of palisades round the furnace (the "prepare" plan), once.
+      if (ringDue && g.prepPlans.find((p) => p.id === 'walls')?.ok) { g.issue({ t: 'prepare', plan: 'walls' }); walled = true; }
       const type = order[Math.min(next, order.length - 1)];
       const cost = BUILDINGS[type].cost;
-      if (!g.sites.length && g.resources.wood >= (cost.wood ?? 0) + 6 && g.resources.cash >= (cost.cash ?? 0)) {
+      if (!ringDue && !g.sites.length && g.resources.wood >= (cost.wood ?? 0) + 6 && g.resources.cash >= (cost.cash ?? 0)) {
         const at = type === 'sawmill' ? spot(type, 5, 20) : type === 'watchtower' ? spot(type, 3.5, 9) : spot(type, 3, 12);
         if (at) { g.issue({ t: 'place', b: type, x: at[0], y: at[1] }); next++; }
       }
@@ -100,11 +118,13 @@ function play(seed: number, order: BuildingType[], fight: boolean) {
       for (const b of w.buildings.values()) {
         const jobs = BUILDINGS[b.type].workers ?? 0;
         if (b.built && b.workers.length < jobs && g.alive.some((s) => !s.jobId && s !== g.hero)) g.issue({ t: 'assign', id: b.id, delta: 1 });
-        const repair = g.raid.active ? 0 : g.repairCost(b);
-        if (repair > 0 && g.resources.wood > repair + 15) g.issue({ t: 'repair', id: b.id });
-        if (b.type === 'watchtower' && b.built) {
+        // Repairs between attacks; the furnace is patched up during one too, once it is half gone.
+        const repair = g.raid.active && !(b.type === 'furnace' && b.hp < maxHp(b) * 0.5) ? 0 : g.repairCost(b);
+        if (repair > 0 && g.resources.wood > repair + (b.type === 'furnace' ? 0 : 15)) g.issue({ t: 'repair', id: b.id });
+        if ((b.type === 'watchtower' || b.type === 'wall') && b.built) {
+          // A level costs dollars alone: towers and walls are levelled whenever another tower's price is still in hand.
           const up = g.upgradeCost(b);
-          if (up && g.resources.wood > (up.wood ?? 0) + 40 && g.resources.cash >= (up.cash ?? 0) + 20) g.issue({ t: 'upgrade', id: b.id });
+          if (up && g.resources.cash >= (up.cash ?? 0) + (BUILDINGS.watchtower.cost.cash ?? 0) * (b.type === 'wall' ? 2 : 1)) g.issue({ t: 'upgrade', id: b.id });
         }
       }
     }
@@ -114,12 +134,12 @@ function play(seed: number, order: BuildingType[], fight: boolean) {
 }
 
 describe('playing the whole campaign', () => {
-  const DEFENDED: BuildingType[] = ['tent', 'watchtower', 'watchtower', 'sawmill', 'watchtower', 'greenhouse', 'watchtower', 'tent', 'watchtower', 'storage', 'watchtower'];
+  const DEFENDED: BuildingType[] = ['watchtower', 'tent', 'sawmill', 'watchtower', 'watchtower', 'watchtower', 'watchtower', 'watchtower', 'greenhouse', 'storage', 'tent'];
   const HOMEBODY: BuildingType[] = ['tent', 'greenhouse', 'sawmill', 'tent', 'storage'];
 
   it('a survivor who fights with the axe and puts every dollar into watchtowers can still last all seven days', () => {
-    // Seeds this bot wins with pelts at a couple of dollars (it no longer wins seed 7; see the note above).
-    for (const seed of [1, 42]) {
+    // Seeds this bot wins against the mutant pack's waves (see the note above).
+    for (const seed of [1, 21]) {
       const g = play(seed, DEFENDED, true);
       expect(g.status, `seed ${seed}: ${g.lostReason}`).toBe('won');
       expect(g.level).toBeGreaterThanOrEqual(5); // the kills added up...
@@ -129,11 +149,11 @@ describe('playing the whole campaign', () => {
     }
   });
 
-  it('a camp that never fights back is overrun on the first day', () => {
+  it('a camp that never fights back is overrun early in the week', () => {
     const g = play(1, HOMEBODY, false);
     expect(g.status).toBe('lost');
-    expect(g.day).toBeLessThanOrEqual(2);
-    expect(g.kills).toBeLessThan(5); // a blow or two when a bear walks right into the axe, no more
+    expect(g.day).toBeLessThanOrEqual(5); // the first waves are small and far apart, and the hearth holds a while
+    expect(g.kills).toBeLessThan(40); // only what walks right into the spinning axe, no more
   });
 
   it('fighting alone, without towers, does not last the week', () => {

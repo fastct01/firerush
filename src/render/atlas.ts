@@ -81,8 +81,9 @@ export async function loadAtlas(gl: WebGL2RenderingContext): Promise<Atlas> {
 
   const k = 1 / PACK_SCALE;
   const frames: Record<string, SpriteFrame> = {};
-  for (const [name, [page, x, y, w, h, ox, oy]] of Object.entries(json.frames)) {
-    frames[name] = { layer: page, u0: x / size, v0: y / size, u1: (x + w) / size, v1: (y + h) / size, w: w * k, h: h * k, ax: ox * k, ay: oy * k };
+  for (const [name, [page, x, y, w, h, ox, oy, s = 1]] of Object.entries(json.frames)) {
+    const q = k * s; // an eighth number is the scale of a sprite stored below the pack's 1x size (the mutant pack)
+    frames[name] = { layer: page, u0: x / size, v0: y / size, u1: (x + w) / size, v1: (y + h) / size, w: w * q, h: h * q, ax: ox * q, ay: oy * q };
   }
   const extra: Record<string, AtlasExtra> = {};
   for (const [name, e] of Object.entries(json.extra)) {

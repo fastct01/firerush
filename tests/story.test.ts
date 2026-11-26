@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Game } from '../src/game/game';
-import { HUNT, huntPack, killsForLevel } from '../src/game/config';
+import { HUNT, killsForLevel } from '../src/game/config';
+import { planWave } from '../src/game/waves';
 import { CHAPTERS, STORY, Story } from '../src/ui/story';
 import { ReminderDeck, remindersFor } from '../src/ui/reminders';
 
@@ -53,11 +54,11 @@ describe('the starter story', () => {
     const g = new Game(1234);
     const story = new Story();
     expect(story.view(g)!.id).toBe('walk');
-    expect(huntPack(1).bears).toBeGreaterThanOrEqual(1);
+    expect(planWave(1, 1, g.seed).groups.some((p) => p.mob === 'bear')).toBe(true);
     // Wait for the attack (the player has done nothing yet).
     for (let i = 0; i < 20 * (HUNT.firstAfter + 1) && !g.raid.active; i++) g.step();
     expect(g.raid.active).toBe(true);
-    expect(g.animals.filter((a) => a.raid).every((a) => a.kind === 'bear')).toBe(true);
+    expect(g.animals.filter((a) => a.raid).every((a) => a.kind === 'bear' || a.kind === 'wolf')).toBe(true);
     const v = story.view(g)!;
     expect(v).toMatchObject({ id: 'bear', urgent: true, title: 'Fight the bear!' });
     expect(v.text).toMatch(/axe/);
@@ -83,8 +84,8 @@ describe('the starter story', () => {
     expect(g.raid.active).toBe(false);
     expect(g.raid.survived).toBe(1);
     expect(h.alive).toBe(true);
-    expect(g.kills).toBe(huntPack(1).bears + huntPack(1).wolves);
-    expect(g.resources.cash).toBeGreaterThan(0); // the pelts
+    expect(g.kills).toBe(planWave(1, 1, g.seed).bodies);
+    expect(g.resources.cash).toBeGreaterThan(0); // the bounties
     expect(story.view(g)!.id).toBe('haul'); // and the story moves on
   });
 

@@ -45,7 +45,8 @@ export function frontIntensity(f: ColdFront, t: number): number {
  */
 export function weatherAt(t: number, seed = 1, coldPerDay = 0.85): Weather {
   const hour = (t % 1) * 24;
-  let ambient = -12 - coldPerDay * t + 4.5 * Math.cos((2 * Math.PI * (hour - 14)) / 24);
+  // The cooling trend has a floor (the campaign can go on past its week); the fronts still bite below it.
+  let ambient = -12 - Math.min(28, coldPerDay * t) + 4.5 * Math.cos((2 * Math.PI * (hour - 14)) / 24);
   let windMul = 1 + 0.15 * Math.sin(t * 5.3 + seed);
   let storm = 0;
   let front: ColdFront | null = null;

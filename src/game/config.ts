@@ -1,4 +1,6 @@
 /** Game tuning and building definitions. */
+import { DEFENCES, HERO as HERO_LINES, type DefenceId } from './defences';
+import { DIRECTOR } from './waves';
 
 export const MAP_W = 64;
 export const MAP_H = 64;
@@ -80,17 +82,41 @@ export const CAMPAIGN = {
   hungryWork: 0.5,
 };
 
-/** An attack on the camp: when it begins (day and hour), what comes, and what to call it. */
-export interface Wave { day: number; hour: number; wolves: number; bears: number; name: string }
+/**
+ * An attack on the camp, as the HUD sees it: when it begins (day and hour), what to call it, what it
+ * is made of, and how many bodies. The waves themselves are planned in waves.ts.
+ */
+export interface Wave {
+  day: number;
+  hour: number;
+  /** Its number (1, 2, 3...), its kind, and the boss it brings, if one. */
+  wave: number;
+  kind: 'pack' | 'leader' | 'boss';
+  boss?: string;
+  name: string;
+  /** "9 wolves, 2 bears and 3 boars". */
+  detail: string;
+  bodies: number;
+  wolves: number;
+  bears: number;
+}
 
 /**
- * The hunt. Predators come for the camp from the very start, again and again. Every kill counts
- * towards your level; a higher level means a sharper axe, and more animals in every attack.
+ * The hunt. The mutants come for the camp from the very start, in waves that never stop and grow by
+ * themselves (waves.ts and balance.ts). Every kill pays a bounty and counts towards your level; a
+ * higher level means a sharper axe and a thicker skin.
  */
 export const HUNT = {
-  /** Real seconds before the first bear, and of quiet after an attack has been beaten off. */
+  /** Real seconds before the first wave, and of quiet after an attack has been beaten off. */
   firstAfter: 35,
-  gap: 45,
+  gap: DIRECTOR.lull,
+  /**
+   * The first waves are further apart, so the camp can be built before the packs grow: the quiet
+   * after wave w is gap + rampExtra * (rampUntil - w) / (rampUntil - 1) seconds until wave rampUntil
+   * (135 s after the first, 45 s from the eighth on). See lullAfter().
+   */
+  rampUntil: 8,
+  rampExtra: 90,
   /** Kills needed to go from level L to L + 1: base + step * (L - 1). */
   killsBase: 3,
   killsStep: 5,
@@ -108,38 +134,33 @@ export const FOREST = {
 };
 /** Kills needed to leave this level. */
 export const killsForLevel = (level: number): number => HUNT.killsBase + HUNT.killsStep * (level - 1);
-/** What an attack is made of at this level: two bears from the start and one more every level, wolves joining and multiplying. */
-export const huntPack = (level: number): { bears: number; wolves: number } => ({ bears: 1 + level, wolves: level - 1 });
+/** Real seconds of quiet after wave w has been beaten off. */
+export const lullAfter = (w: number): number => HUNT.gap + (HUNT.rampExtra * Math.max(0, HUNT.rampUntil - w)) / (HUNT.rampUntil - 1);
 /** Damage of one axe blow at this level. */
 export const axeDamage = (level: number): number => 3 + Math.floor((level - 1) / 2);
-/** How much of a bite gets through to you at this level. */
-export const biteFactor = (level: number): number => 1 / (1 + HUNT.toughness * (level - 1));
-/** "A bear", "2 bears and 3 wolves". */
-export function packName(bears: number, wolves: number): string {
-  const part = (n: number, one: string, many: string) => (n === 1 ? `a ${one}` : `${n} ${many}`);
-  const s = [bears ? part(bears, 'bear', 'bears') : '', wolves ? part(wolves, 'wolf', 'wolves') : ''].filter(Boolean).join(' and ');
-  return s.charAt(0).toUpperCase() + s.slice(1);
-}
-
-/** Attacking animals and the watchtowers that shoot them. Times in real seconds, damage in health points. */
+/** How much of a bite gets through to you at this level, and with this many levels of armour (each divides it by ARMOUR.per). */
+export const biteFactor = (level: number, armour = 0): number => 1 / (1 + HUNT.toughness * (level - 1)) / Math.pow(ARMOUR.per, armour);
+/** The hero's armour line (defences.ts): dollars for the first level, every later one 1.17 times the one before, and what each level divides a bite by. */
+export const ARMOUR = { upgrade: HERO_LINES.armour.upgrade, per: 1.1 };
+/** The mutants on the attack. Times in real seconds, distances in tiles; their own numbers are in mobs.ts. */
 export const RAID = {
   /** Distance from the furnace at which a wave appears (tiles). */
-  spawnRadius: 24,
-  /** Damage per bite to buildings: bears tear walls down quickly. */
-  wolfWallBite: 6,
-  bearWallBite: 16,
+  spawnRadius: DIRECTOR.spawnRadius,
   /** A raider goes for a survivor who is outdoors within this many tiles. */
   scent: 4.5,
-  towerRange: 10,
-  towerEvery: 1.2,
-  towerDamage: 2,
-  /** A guard on duty makes a tower shoot this much faster. */
-  guardBonus: 1.5,
+  /** A lit Fire Barrel burns every mutant within this reach, this much health a second (the pack's Brazier). */
+  brazier: { range: 2.5, dps: 1.2 },
 };
 
-/** Upgrades: every level adds half the base value again (x1, x1.5, x2). */
+/**
+ * Upgrades of homes, workplaces and stores: every level adds half the base value again (x1, x1.5,
+ * x2), twice. Watchtowers, palisades and gates follow the defences' own law instead (defences.ts
+ * and balance.ts): a level for dollars alone, without end, each worth 10% more than the last.
+ */
 export const MAX_LEVEL = 3;
 export const levelFactor = (level: number): number => 1 + 0.5 * (level - 1);
+/** The building types that level by the defences' law. */
+export const DEFENCE_TYPES: Partial<Record<BuildingType, DefenceId>> = { watchtower: 'watchtower', wall: 'palisade', gate: 'gate', gatev: 'gate' };
 
 export const enum Terrain {
   Snow = 0,
@@ -225,7 +246,7 @@ export interface BuildingDef {
 export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   furnace: {
     type: 'furnace', name: 'Furnace', desc: 'Heart of the settlement. Burns fuel to heat the valley. If it is destroyed, the camp is lost.',
-    w: 3, h: 3, cost: { wood: 40, coal: 25 }, k: 1.6, e: 0.3, buildable: true, unique: true, buildHours: 6, hp: 500,
+    w: 3, h: 3, cost: { wood: 40, coal: 25 }, k: 1.6, e: 0.3, buildable: true, unique: true, buildHours: 6, hp: 800,
   },
   campfire: {
     type: 'campfire', name: 'Campfire', desc: 'A ring of stones and burning logs. Burns wood to keep you alive.',
@@ -268,19 +289,19 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     w: 3, h: 3, cost: { wood: 40 }, k: 0.6, e: 0.2, buildable: true, buildHours: 4, hp: 150, upgradable: true,
   },
   heater: {
-    type: 'heater', name: 'Fire Barrel', desc: 'Burns coal to warm its surroundings. Needs iron for the barrel. Tap to switch on/off.',
+    type: 'heater', name: 'Fire Barrel', desc: 'Burns coal to warm its surroundings, and burns any mutant that comes within 2.5 tiles. Warm ground melts the sludge crust. Needs iron for the barrel. Tap to switch on/off.',
     w: 1, h: 1, cost: { wood: 10, coal: 10, iron: 2 }, k: 1.6, e: 0.6, source: 140, coalPerHour: 0.4, buildable: true, buildHours: 1.5, hp: 60,
   },
   wall: {
-    type: 'wall', name: 'Palisade', desc: 'Log wall: stops wolves and bears until they chew through it, blocks wind and traps heat. Survivors cannot pass either: leave a gate.',
+    type: 'wall', name: 'Palisade', desc: 'Log wall: stops the mutants until they chew through it, blocks wind and traps heat. Survivors cannot pass either: leave a gate. Stone from level 6, which holds a mammoth.',
     w: 1, h: 1, cost: { wood: 3 }, k: HEAT.kWall, e: 0.5, buildable: true, buildHours: 0.3, hp: 60, upgradable: true,
   },
   gate: {
-    type: 'gate', name: 'Gate', desc: 'A palisade gate: your people walk through, animals have to break it down. R to rotate.',
+    type: 'gate', name: 'Gate', desc: 'A palisade gate: your people walk through, the mutants have to break it down (a two-tail fox slips through). R to rotate.',
     w: 2, h: 1, cost: { wood: 6, cash: 4 }, k: HEAT.kWall * 3, e: 0.5, buildable: true, buildHours: 0.6, passable: true, rotated: 'gatev', hp: 50, upgradable: true,
   },
   gatev: {
-    type: 'gatev', name: 'Gate', desc: 'A palisade gate: your people walk through, animals have to break it down. R to rotate.',
+    type: 'gatev', name: 'Gate', desc: 'A palisade gate: your people walk through, the mutants have to break it down (a two-tail fox slips through). R to rotate.',
     w: 1, h: 2, cost: { wood: 6, cash: 4 }, k: HEAT.kWall * 3, e: 0.5, buildable: true, buildHours: 0.6, passable: true, rotated: 'gate', hp: 50, upgradable: true,
   },
   lamp: {
@@ -288,8 +309,8 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     w: 1, h: 1, cost: { wood: 2 }, k: HEAT.kAir, e: 1, buildable: true, buildHours: 0.3, passable: true, flat: true,
   },
   watchtower: {
-    type: 'watchtower', name: 'Watchtower', desc: `Shoots any wolf or bear that comes within ${RAID.towerRange} tiles, by itself. A guard on duty makes it shoot faster.`,
-    w: 2, h: 2, cost: { wood: 20, cash: 30 }, workers: 1, k: HEAT.kAir, e: 1, buildable: true, buildHours: 3, hp: 120, upgradable: true,
+    type: 'watchtower', name: 'Watchtower', desc: `Shoots any mutant that comes within ${DEFENCES.watchtower.range} tiles, on the ground or in the air, by itself. A guard on duty makes it shoot faster; every level makes it hit harder.`,
+    w: 2, h: 2, cost: { wood: 20, cash: DEFENCES.watchtower.build.cash }, workers: 1, k: HEAT.kAir, e: 1, buildable: true, buildHours: 3, hp: 120, upgradable: true,
   },
   woodpile: {
     type: 'woodpile', name: 'Wood Stockpile', desc: 'Where the logs are stacked. Lumber camps nearby work 25% faster.',
@@ -313,14 +334,13 @@ export const STOCKPILE_BOOST = 1.25;
 /** Predators keep away from lit fires and watchtowers (tiles). */
 export const SAFE = { hearth: 6, campfire: 4, tower: 12, towerStaffed: 18 };
 
-/** Wild animals of the solo game. Times are real seconds, speeds tiles per second. */
+/** Wild animals of the solo game (the mutants are in mobs.ts). Times are real seconds, speeds tiles per second. */
 export const ANIMALS = {
   hare: { hp: 1, speed: 2.6, food: 3, cash: 0, huntSeconds: 0.3 },
-  // Pelts are worth only a couple of dollars: real money comes from selling wood to the trader.
-  wolf: { hp: 3, speed: 2.1, food: 4, cash: 2, bite: 7, biteEvery: 1.3, sight: 7 },
-  bear: { hp: 10, speed: 1.5, food: 14, cash: 3, bite: 14, biteEvery: 1.9, sight: 6 },
-  /** Seconds per spear thrust at a wolf or bear (one hit each). */
+  /** Seconds per axe blow at a mutant. */
   fightSeconds: 0.55,
+  /** How far a prowling predator (one not on the attack) notices someone outdoors. */
+  sight: 7,
   /** Predators only come after this game time (days), so the first day is safe. */
   graceDays: 1.75,
 };
@@ -434,7 +454,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   },
   crossbow: {
     id: 'crossbow', name: 'Crossbow', icon: 'icon_crossbow', line: 'bow', tier: 1, cost: { wood: 25, cash: 40 },
-    desc: 'Slung on your back and always loaded. It shoots the nearest wolf or bear by itself, whatever your hands are doing.',
+    desc: 'Slung on your back and always loaded. It shoots the nearest mutant by itself, ravens included, whatever your hands are doing.',
     damage: 0, chop: 1, swing: 1, range: 6, every: 1.5, bolt: 2,
   },
   arbalest: {

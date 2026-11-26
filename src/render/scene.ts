@@ -1,8 +1,10 @@
 import { Camera, isoX, isoY } from '../engine/camera';
 import { hash2 } from '../engine/rng';
 import { SpriteBatch, rgba, WHITE, type SpriteFrame } from '../engine/spriteBatch';
-import { ANIMALS, BUILDINGS, CAMPAIGN, FURNACE_LEVELS, HERO, RAID, TICK_DT, Terrain, type BuildingType, type ResourceKey } from '../game/config';
+import { ANIMALS, BUILDINGS, CAMPAIGN, FURNACE_LEVELS, HERO, TICK_DT, Terrain, type BuildingType, type ResourceKey } from '../game/config';
 import type { Animal, Game, GameFx, Survivor } from '../game/game';
+import { MOBS, TRAIT } from '../game/mobs';
+import { DIRECTOR } from '../game/waves';
 import { CHUNK, FURNACE_X, FURNACE_Y, maxHp, tileKey, type Building, type Chunk, type World } from '../game/world';
 import type { Atlas } from './atlas';
 
@@ -48,7 +50,12 @@ interface FallingTree { variant: number; x: number; y: number; dir: number; t0: 
 /** A felled trunk left lying in the snow for a while. */
 interface Log { x: number; y: number; frame: string; t0: number }
 /** A killed animal: flinches, topples onto its side away from the hunter, lies still, fades. */
-interface Dying { x: number; y: number; dir: number; flip: boolean; t0: number; landed: boolean; frame: string }
+interface Dying { x: number; y: number; dir: number; flip: boolean; t0: number; landed: boolean; frame: string; scale: number }
+/** The waves' own effects: a brute's drum in flight (seconds), the pool it leaves, the ice cracking before a worm, the glow on the horizon before an attack. */
+const DRUM_FLIGHT = 0.7;
+const SLUDGE_LIFE = TRAIT.lob.poolSeconds;
+const CRACK_LIFE = TRAIT.burrow.warn;
+const GLOW_LIFE = DIRECTOR.glow;
 const DIE_FLINCH = 0.07;
 const DIE_FALL = 0.2;
 const DIE_GONE = 1.8;
@@ -135,36 +142,43 @@ function thrustFrame(p: number, time: number): number {
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
-const easeOutBack = (t: number) => 1 + 2.70158 * (t - 1) ** 3 + 1.70158 * (t - 1) ** 2;
-const DEG = Math.PI / 180;
 
 /**
- * The axe swing, phase 0..1 of one blow with the impact at 1: the axe bounces back out of the
- * wood → a slow, big wind-up over the head until it hangs behind the back → a short coil → an
- * accelerating whip down into the target. `angle` is the axe in degrees from pointing straight
- * up (positive = towards the target); `lean` is how far the upper body (and with it the raised
- * hands that hold the axe) swings about the hips, in radians: back on the wind-up, deep into
- * the blow.
+ * The spin (every blow with the axe: a tree, coal, a deer, a wolf): one blow is a full circle of the axe, held out level,
+ * with the whole body turning under it. Phase 0..1 with the impact at 1, when the blade comes
+ * round to the target. `turn` is how far the axe has swung past the target, in radians,
+ * clockwise on screen: it carries on a little after the blow, is drawn back while you gather
+ * yourself, then whips all the way round, faster and faster. `crouch` (0..1) is the gather,
+ * `lift` (0..1) the rise onto the toes in the middle of the spin.
  */
-function chopPose(p: number): { angle: number; lean: number } {
-  if (p < 0.12) { const t = p / 0.12; return { angle: lerp(126, 96, easeOutBack(t)), lean: lerp(0.74, 0.46, t) }; }
-  if (p < 0.62) { const t = easeInOut((p - 0.12) / 0.5); return { angle: lerp(96, -96, t), lean: lerp(0.46, -0.3, t) }; }
-  if (p < 0.76) { const t = (p - 0.62) / 0.14; return { angle: -96 - 12 * Math.sin((t * Math.PI) / 2), lean: -0.3 - 0.06 * t }; }
-  const t = ((p - 0.76) / 0.24) ** 2.4;
-  return { angle: lerp(-108, 126, t), lean: lerp(-0.36, 0.74, t) };
+const SPIN_FOLLOW = 0.6;
+const SPIN_BACK = 0.18;
+function spinPose(p: number): { turn: number; crouch: number; lift: number } {
+  if (p < 0.14) { const t = p / 0.14; return { turn: SPIN_FOLLOW * (1 - (1 - t) ** 2), crouch: 0.5 * Math.sin(t * Math.PI), lift: 0 }; }
+  if (p < 0.4) { const t = easeInOut((p - 0.14) / 0.26); return { turn: lerp(SPIN_FOLLOW, SPIN_BACK, t), crouch: t, lift: 0 }; }
+  const t = (p - 0.4) / 0.6;
+  return { turn: lerp(SPIN_BACK, Math.PI * 2, t ** 1.6), crouch: 1 - clamp01(t / 0.22), lift: Math.sin(t * Math.PI) ** 0.7 };
 }
-/** The pose at the moment of impact (held during hit-stop). */
-const IMPACT = { angle: 126, lean: 0.74 };
+/** The fastest the axe turns, in radians per unit of phase (as it lands), to scale the trail by. */
+const SPIN_PEAK = ((Math.PI * 2 - SPIN_BACK) * 1.6) / 0.6;
+/** The glint of the trail by axe tier (plain, Steel Axe, Battle Axe). */
+const SPIN_GLINT: [number, number, number][] = [[1, 0.96, 0.8], [0.8, 0.93, 1], [1, 0.86, 0.42]];
+/**
+ * The spin's body (char_hero_spin, drawn by tools/pack_hero.py from the pack's own rig): both
+ * arms out in front, both fists on the handle. It comes in sixteen headings, 22.5 degrees apart
+ * (frame j faces screen angle j * 22.5 degrees, 0 = right, clockwise). The grip, in game px: how
+ * far out from the middle of the body the nearer fist is, along the way the body faces on the
+ * flattened circle, and how high above the feet (GRIP and GRIP_Z in pack_hero.py, in tiles).
+ */
+const SPIN_HEADINGS = 16;
+const SPIN_GRIP_R = 11.3;
+const SPIN_GRIP_Z = 15;
 
 /** Axe drawing scale and blade distance from the grip (game px). */
 const AXE_SCALE = 0.8;
 const AXE_HEAD = 35;
 /** The axe in your hands by tier (plain, Steel Axe, Battle Axe): a tint over the pack's axe sprite, and how much bigger it is. */
 const AXE_LOOK: [number, number][] = [[WHITE, 1], [rgba(0.7, 0.86, 1), 1.12], [rgba(1, 0.8, 0.36), 1.26]];
-/** The swing rig: the belt line above the feet, and the raised hands above the belt (game px). */
-const HIP_Y = 11;
-const ARM_Y = 22;
-
 /**
  * How much of a stored resource sits on this stockpile: the store is shared out between all
  * built stockpiles of that kind (in id order), so two pallets do not both show everything.
@@ -210,6 +224,11 @@ export class SceneRenderer {
   private dying: Dying[] = [];
   /** Watchtower arrows in flight: from the tower top (x0, y0) to the animal (x1, y1). Crossbow bolts start lower (h0: your shoulder). */
   private arrows: { x0: number; y0: number; x1: number; y1: number; t0: number; h0?: number }[] = [];
+  /** The waves' effects: the green glow on the horizon (a centre and the way out from the furnace), drums in flight, the pools they leave, and cracking ice. */
+  private glows: { x: number; y: number; ux: number; uy: number; t0: number }[] = [];
+  private drums: { x0: number; y0: number; x1: number; y1: number; t0: number }[] = [];
+  private sludge: { x: number; y: number; t0: number }[] = [];
+  private cracks: { x: number; y: number; t0: number }[] = [];
   /** Last spear strike on a predator (red flash). */
   private strike = { x: 0, y: 0, t: -1 };
   /** Fuel the furnace has burnt while on screen (wood or coal), the game day it was last added at, and per firebox slot the log's number and when it was tossed in. */
@@ -390,13 +409,14 @@ export class SceneRenderer {
     this.parts.push({ kind, x, y, z, vx, vy, vz, rot: Math.random() * 6.28, vr: (Math.random() - 0.5) * 30, size, age: 0, life, color, resting: false });
   }
 
-  private blood(x: number, y: number, dx: number, dy: number, n: number): void {
+  private blood(x: number, y: number, dx: number, dy: number, n: number, sludge = false): void {
     const r = Math.random;
     for (let i = 0; i < n; i++) {
       const sp = 0.8 + r() * 1.6;
       const side = (r() - 0.5) * 1.4;
+      // A mutant bleeds the green of the spill.
       this.spawn('chip', x, y, 0.45 + r() * 0.1, (-dx + -dy * side) * sp, (-dy + dx * side) * sp, 1.5 + r() * 2,
-        1.6 + r() * 1.8, 2.6 + r() * 0.6, [0.55 + r() * 0.15, 0.05, 0.06]);
+        1.6 + r() * 1.8, 2.6 + r() * 0.6, sludge ? [0.35 + r() * 0.15, 0.7 + r() * 0.2, 0.12] : [0.55 + r() * 0.15, 0.05, 0.06]);
     }
   }
 
@@ -476,18 +496,19 @@ export class SceneRenderer {
       }
       case 'hunt': {
         const kind = fx.animal ?? 'deer';
-        this.dying.push({ x: fx.x, y: fx.y, dir: screenDir, flip: facesLeft(fx.dir ?? 7), t0: time, landed: false, frame: `animal_${kind === 'bear' ? 'polar_bear' : kind}` });
-        // The spear strikes: a spray of blood away from the hunter that settles on the snow.
-        this.blood(fx.x, fx.y, dx, dy, kind === 'hare' ? 5 : 10);
+        const scale = fx.scale ?? 1;
+        this.dying.push({ x: fx.x, y: fx.y, dir: screenDir, flip: facesLeft(fx.dir ?? 7), t0: time, landed: false, frame: fx.sprite ?? `animal_${kind}`, scale });
+        // The blow lands: a spray of blood away from the hunter that settles on the snow (green sludge from a mutant).
+        this.blood(fx.x, fx.y, dx, dy, kind === 'hare' ? 5 : Math.round(10 * scale), kind !== 'hare' && kind !== 'deer');
         for (let i = 0; i < 6; i++) this.spawn('snow', fx.x, fx.y, 0.3, (r() - 0.5) * 1.5, (r() - 0.5) * 1.5, 1 + r(), 0.2, 0.9, [1, 1, 1]);
-        this.shake = Math.max(this.shake, kind === 'hare' ? 1.4 : 2.6);
+        this.shake = Math.max(this.shake, kind === 'hare' ? 1.4 : 2.6 * scale);
         this.hitstopUntil = time + 0.05;
         this.impactAt = time;
         break;
       }
       case 'strike': {
         this.strike = { x: fx.x, y: fx.y, t: time };
-        this.blood(fx.x, fx.y, dx, dy, 6);
+        this.blood(fx.x, fx.y, dx, dy, 6, true);
         this.shake = Math.max(this.shake, 2);
         this.hitstopUntil = time + 0.07;
         this.impactAt = time;
@@ -496,7 +517,7 @@ export class SceneRenderer {
       case 'bite': {
         // fx.x, fx.y is the victim; (hx, hy) the predator.
         this.blood(fx.x, fx.y, dx, dy, 5);
-        this.shake = Math.max(this.shake, fx.animal === 'bear' ? 4 : 2.4);
+        this.shake = Math.max(this.shake, 2.4 + Math.min(3, ((fx.scale ?? 1) - 0.6) * 2.5));
         break;
       }
       case 'arrow': {
@@ -519,7 +540,31 @@ export class SceneRenderer {
             2.2 + r() * 2.4, 0.8 + r() * 0.5, r() < 0.6 ? [0.9, 0.75, 0.52] : [0.42, 0.27, 0.15]);
         }
         this.spawn('dust', fx.x, fx.y, 0.4, (r() - 0.5) * 0.5, (r() - 0.5) * 0.5, 0.4, 0.22, 0.7, [0.8, 0.76, 0.7]);
-        this.shake = Math.max(this.shake, fx.animal === 'bear' ? 3 : 1.4);
+        this.shake = Math.max(this.shake, 1.4 + Math.min(3, ((fx.scale ?? 1) - 0.6) * 2.5));
+        break;
+      }
+      case 'glow': {
+        // The horizon glows green on the side the attack will come from (fx.x, fx.y is out on that side of the furnace at hx, hy).
+        const l = Math.hypot(fx.x - fx.hx, fx.y - fx.hy) || 1;
+        this.glows.push({ x: fx.hx, y: fx.hy, ux: (fx.x - fx.hx) / l, uy: (fx.y - fx.hy) / l, t0: time });
+        break;
+      }
+      case 'howl': this.shake = Math.max(this.shake, 1.2); break;
+      case 'drum': {
+        // A brute's leaking drum: it tumbles through the air from the brute (hx, hy) to where it lands (x, y), and leaves a cold pool there.
+        this.drums.push({ x0: fx.hx, y0: fx.hy, x1: fx.x, y1: fx.y, t0: time });
+        this.sludge.push({ x: fx.x, y: fx.y, t0: time + DRUM_FLIGHT });
+        break;
+      }
+      case 'crack': this.cracks.push({ x: fx.x, y: fx.y, t0: time }); break;
+      case 'surface': {
+        // The worm bursts up through the ice.
+        for (let i = 0; i < 16; i++) {
+          const a = r() * Math.PI * 2;
+          this.spawn('snow', fx.x + Math.cos(a) * 0.4, fx.y + Math.sin(a) * 0.4, 0.1, Math.cos(a) * (1 + r()), Math.sin(a) * (1 + r()), 1.5 + r() * 2, 0.25 + r() * 0.2, 0.9 + r() * 0.5, [0.85, 0.95, 1]);
+          this.spawn('chip', fx.x, fx.y, 0.3, Math.cos(a) * (1 + r() * 2), Math.sin(a) * (1 + r() * 2), 2 + r() * 2.5, 2 + r() * 2, 1 + r(), [0.55, 0.8, 0.95]);
+        }
+        this.shake = Math.max(this.shake, 4);
         break;
       }
       case 'collapse': {
@@ -590,6 +635,19 @@ export class SceneRenderer {
     }
     this.dying = this.dying.filter((d) => time - d.t0 < DIE_GONE);
     this.arrows = this.arrows.filter((a) => time - a.t0 < ARROW_FLIGHT);
+    this.drums = this.drums.filter((d) => time - d.t0 < DRUM_FLIGHT);
+    this.sludge = this.sludge.filter((p) => time - p.t0 < SLUDGE_LIFE);
+    this.cracks = this.cracks.filter((c) => time - c.t0 < CRACK_LIFE);
+    this.glows = this.glows.filter((g) => time - g.t0 < GLOW_LIFE);
+    // The glow on the horizon: a green haze rising out of the forest on the side the attack will come from.
+    for (const g of this.glows) {
+      const k = Math.min(1, (time - g.t0) / 2) * (1 - Math.max(0, (time - g.t0 - GLOW_LIFE + 2) / 2));
+      if (Math.random() > dt * 26 * k) continue;
+      const out = 9 + Math.random() * 7;
+      const side = (Math.random() - 0.5) * 14;
+      this.spawn('dust', g.x + g.ux * out - g.uy * side, g.y + g.uy * out + g.ux * side, 0.2, (Math.random() - 0.5) * 0.3, (Math.random() - 0.5) * 0.3, 0.35 + Math.random() * 0.3,
+        0.9 + Math.random() * 0.8, 2.2 + Math.random() * 1.5, [0.55, 1, 0.45]);
+    }
     for (const [k, v] of this.wobble) if (time - v.t0 > 1) this.wobble.delete(k);
   }
 
@@ -641,13 +699,22 @@ export class SceneRenderer {
     const who = this.outfit(s, game, isHero);
     const working = s.state === 'working' && !s.sick && (isHero || s.task.startsWith('Build'));
     const hold = isHero && time < this.hitstopUntil;
+    // Every blow with the axe (a tree, coal, a deer, a wolf) is the spin, a full circle a blow (pushSpin,
+    // which also draws the pack, on the turning body). Building keeps the hammer sheet below.
+    const spin = working && isHero && !s.task.startsWith('Build');
     // The stack stays on their back while they work, so each new log lands there straight away.
-    if (working && s.woodStack + s.meatStack > 0) this.pushBackpack(s, ix, iy, depth, false);
-    if (working && isHero && !s.task.startsWith('Build')) {
+    if (working && !spin && s.woodStack + s.meatStack > 0) this.pushBackpack(s, ix, iy, depth, false);
+    if (spin) {
       // One tool for everything: trees, coal, deer, and whatever comes out of the forest for you.
-      const cycle = s.task === 'Chopping' ? game.chopSeconds : s.task === 'Mining coal' ? HERO.mineSeconds
+      const cycle = s.task === 'Chopping' || s.task === 'Swinging' ? game.chopSeconds : s.task === 'Mining coal' ? HERO.mineSeconds
         : s.task === 'Fighting' ? game.fightSeconds : s.task === 'Hunting' && game.heroTarget?.kind === 'hare' ? ANIMALS.hare.huntSeconds : HERO.huntSeconds;
-      this.pushChop(s, ix, iy, depth, Math.min(0.999, (s.workT + alpha * TICK_DT) / cycle), hold, time, tint, game.armed.axe);
+      const p = Math.min(0.999, (s.workT + alpha * TICK_DT) / cycle);
+      // The circle ends on the target: aim at it exactly, not just along one of the eight facings.
+      const t = game.heroTarget;
+      const dx = t ? t.x - x : 0;
+      const dy = t ? t.y - y : 0;
+      const aim = t && Math.hypot(dx, dy) > 0.05 ? Math.atan2((dx + dy) * 0.5, dx - dy) : Math.PI / 2 + (s.dir * Math.PI) / 4;
+      this.pushSpin(s, x, y, ix, iy, depth, p, hold, time, tint, game.armed.axe, aim);
       return;
     }
     if (working) {
@@ -691,82 +758,126 @@ export class SceneRenderer {
     if (s.health < 70 && !isHero) this.hpBar(depth + 0.01, ix, iy - 42, s.health / 100);
   }
 
-  /** The legs and the upper body of a character frame as two sprites (cut at the belt), for the swing rig. */
-  private rigParts = new Map<SpriteFrame, [SpriteFrame, SpriteFrame]>();
-  private rig(f: SpriteFrame): [SpriteFrame, SpriteFrame] {
-    let parts = this.rigParts.get(f);
-    if (!parts) {
-      const cut = f.ay - HIP_Y; // sprite row of the belt
-      const v = (y: number) => f.v0 + ((f.v1 - f.v0) * y) / f.h;
-      // The legs keep a strip above the belt so no gap opens behind the hips when the body bows;
-      // the upper body turns about the middle of the belt.
-      const legs: SpriteFrame = { ...f, v0: v(cut - 7), h: f.h - (cut - 7), ay: f.ay - (cut - 7) };
-      const top: SpriteFrame = { ...f, v1: v(cut + 3), h: cut + 3, ay: cut };
-      parts = [legs, top];
-      this.rigParts.set(f, parts);
-    }
-    return parts;
-  }
-
   /**
-   * The controlled villager swinging the axe: felling a tree, hacking at coal, hunting, or fighting
-   * off a bear. The body is drawn in two pieces. The legs stay planted; everything above the belt
-   * (the carry pose: both hands raised, holding no tool) swings about the hips, leaning back on the
-   * wind-up and bowing deep into the blow. The axe is held in those hands, so hands and axe travel
-   * through the arc together, with a motion smear and a white swoosh on the whip.
+   * The spin: the controlled villager working with the axe (a tree, coal, a deer, a wolf), held out level and
+   * swung in a full circle, the way a whirling axe-fighter does it. Everything follows the one
+   * angle `psi`, the direction the axe points on screen (0 = right, clockwise), which ends each
+   * blow on the target (`aim`):
+   *  - the body faces the axe with both arms out and both fists on the handle (char_hero_spin),
+   *    and turns with it through sixteen headings, its feet shuffling round, crouching as it
+   *    gathers and rising onto its toes in the spin. The axe starts in the nearer fist: on the
+   *    half of the turn towards the camera it is drawn over the body and the two mittens again
+   *    over the handle, so the hands close round it; on the far half it is behind the body, whose
+   *    own mittens cover it;
+   *  - the axe lies along a level circle seen from the iso camera: an ellipse twice as wide as
+   *    it is tall, so the axe is long out to the sides, short towards and away from the camera,
+   *    and passes behind the body on the far half of the turn;
+   *  - a ribbon follows the blade (dark edge, bright core, a thinner one inside it), longer the
+   *    faster it turns, with fading copies of the axe in it, a shadow of the sweep on the snow,
+   *    and loose snow thrown off the ground along the way;
+   *  - at the blow everything holds for the hit-stop with the whole ribbon out, then the axe
+   *    carries on past the target while the ribbon dies away.
    */
-  private pushChop(s: Survivor, ix: number, iy: number, depth: number, p: number, hold: boolean, time: number, tint: number, axeTier = 0): void {
+  private pushSpin(s: Survivor, wx: number, wy: number, ix: number, iy: number, depth: number, p: number, hold: boolean, time: number, tint: number, axeTier: number, aim: number): void {
     const A = this.atlas;
-    const [axeTint, axeBig] = AXE_LOOK[Math.min(axeTier, AXE_LOOK.length - 1)];
-    const face = facesLeft(s.dir) ? -1 : s.dir === 0 || s.dir === 4 ? (s.facing < 0 ? -1 : 1) : 1;
-    const pose = hold ? IMPACT : chopPose(p);
-    // Squash on impact.
+    const tier = Math.min(axeTier, AXE_LOOK.length - 1);
+    const [axeTint, axeBig] = AXE_LOOK[tier];
+    const pose = hold ? { turn: 0, crouch: 0, lift: 0 } : spinPose(p);
+    const psi = aim + pose.turn;
+    // How fast it is turning (0..1 of the fastest), from the pose a moment ago.
+    const speed = hold || p < 0.4 ? 0 : clamp01((pose.turn - spinPose(p - 0.02).turn) / 0.02 / SPIN_PEAK);
+
+    // ---- the body ----
     const since = (time - this.impactAt) / 0.16;
     const squash = since >= 0 && since < 1 ? 1 - since : 0;
-    const sx = 1 + squash * 0.09;
-    const sy = 1 - squash * 0.1;
-    const lean = pose.lean * face;
-    const [legs, top] = this.rig(A.dirFrame('char_hero_carry', s.dir, 0));
-    const hipY = iy - HIP_Y * sy;
-    this.pushRot(depth, legs, ix, iy, 0, sx, sy, tint);
-    this.pushRot(depth + 0.0004, top, ix, hipY, lean, sx, sy, tint);
-    // The hands are at the end of the raised arms, carried round by the upper body.
-    const grip = (l: number): [number, number] => [ix + Math.sin(l) * ARM_Y * sy, hipY - Math.cos(l) * ARM_Y * sy];
-    const [gx, gy] = grip(lean);
-    const head = (a: number, l: number): [number, number] => {
-      const [hx, hy] = grip(l * face);
-      const r = a * DEG * face;
-      return [hx + Math.sin(r) * AXE_HEAD, hy - Math.cos(r) * AXE_HEAD];
-    };
-    const behind = pose.angle < -20;
-    const axeDepth = depth + (behind ? -0.002 : 0.003);
+    const sx = 1 + squash * 0.09 + pose.crouch * 0.06 - pose.lift * 0.03;
+    const sy = 1 - squash * 0.1 - pose.crouch * 0.09 + pose.lift * 0.04;
+    const by = iy - pose.lift * 2.5;
+    // Facing the axe with both fists on its handle: the heading nearest to where the axe points.
+    const step = (Math.PI * 2) / SPIN_HEADINGS;
+    const j = ((Math.round(psi / step) % SPIN_HEADINGS) + SPIN_HEADINGS) % SPIN_HEADINGS;
+    const faced = j * step;
+    const body = A.dirFrame('char_hero_spin', j, 0);
+    // The pack turns with the body (its eight facings start facing the camera, a quarter turn on).
+    if (s.woodStack + s.meatStack > 0) this.pushBackpack({ ...s, dir: (Math.round(j / 2) + 6) % 8 }, ix, by, depth, false);
+    // Leaning out against the weight of the axe (the pose itself already leans back a little).
+    const lean = -Math.cos(psi) * (0.02 + 0.07 * pose.lift);
+    this.pushRot(depth, body, ix, by, lean, sx, sy, tint);
+
+    // ---- the circle ----
+    const hand = by - SPIN_GRIP_Z * sy; // the middle of the circle, at the height of the fists
+    const r0 = SPIN_GRIP_R; // the nearer fist, out from the middle of the body
+    // The axe sprite's pivot is a little up its handle. Moved out by nearly all of that, the butt
+    // end stops inside the nearer fist and does not show against the sleeve behind it.
+    const out = 4.8 * axeBig - 2;
+    const r1 = r0 + out + AXE_HEAD * axeBig; // the blade
+    const on = (a: number, r: number, y0 = hand): [number, number] => [ix + Math.cos(a) * r, y0 + Math.sin(a) * 0.5 * r];
+    const layer = (a: number) => depth + (Math.sin(a) < -0.12 ? -0.0025 : 0.0025); // behind the body on the far half
     const axe = A.frames.tool_axe;
-    // Motion smear: fading copies of the axe trailing the whip.
-    if (!hold && p > 0.8) {
-      for (const [lag, a] of [[0.03, 0.42], [0.06, 0.26], [0.09, 0.14], [0.12, 0.06]] as const) {
-        const gp = chopPose(p - lag);
-        const [lx, ly] = grip(gp.lean * face);
-        this.pushRot(axeDepth - 0.0005, axe, lx, ly, gp.angle * DEG * face, AXE_SCALE, AXE_SCALE, rgba(1, 1, 1, a), face < 0);
-      }
-    }
-    // A white swoosh along the blade's path: while whipping, and lingering just after the hit.
-    const arc = !hold && p > 0.82 ? [Math.max(0.78, p - 0.17), p, 1] : p < 0.12 ? [0.83, 1, 1 - p / 0.12] : null;
-    if (arc) {
-      const [q0, q1, fadeK] = arc;
-      const n = 10;
-      let prev = head(chopPose(q0).angle, chopPose(q0).lean);
+    // The grip is the nearer fist of the body frame, leaning and squashing with it.
+    const hx = Math.cos(faced) * SPIN_GRIP_R * sx;
+    const hy = (Math.sin(faced) * 0.5 * SPIN_GRIP_R - SPIN_GRIP_Z) * sy;
+    const gx = ix + hx * Math.cos(lean) - hy * Math.sin(lean);
+    const gy = by + hx * Math.sin(lean) + hy * Math.cos(lean);
+    // Held out towards the camera (or straight to the side) the axe is in front of the body, else behind it.
+    const front = j <= SPIN_HEADINGS / 2;
+    const axeLayer = depth + (front ? 0.0025 : -0.0025);
+    const drawAxe = (a: number, color: number, bias: number): void => {
+      const ex = Math.cos(a);
+      const ey = Math.sin(a) * 0.5;
+      // The sprite stands upright with its blade to the right: laid along (ex, ey) the blade leads the turn.
+      this.pushRot(axeLayer + bias, axe, gx + ex * out, gy + ey * out, Math.atan2(ey, ex) + Math.PI / 2, AXE_SCALE * axeBig, AXE_SCALE * axeBig * Math.hypot(ex, ey), color);
+    };
+
+    // The ribbon: as long as the turn is fast; all of it at the blow, dying away after it.
+    const after = !hold && p < 0.14 ? 1 - p / 0.14 : 0;
+    const fade = hold ? 1 : p < 0.14 ? after : 1;
+    const span = hold ? 2.5 : p < 0.14 ? 2.5 * after : Math.min(2.7 * speed, Math.max(0, pose.turn - SPIN_BACK));
+    if (span > 0.06) {
+      const [gr, gg, gb] = SPIN_GLINT[tier];
+      // Many short pieces: a wide line is a straight quad, and coarse ones leave a saw edge on the curve.
+      const n = Math.max(10, Math.round(span * 30));
+      let prev = on(psi - span, r1);
+      let prevIn = on(psi - span * 0.8, r1 * 0.72);
+      let prevShade = on(psi - span, r1, iy);
       for (let k = 1; k <= n; k++) {
-        const q = q0 + ((q1 - q0) * k) / n;
-        const pp = chopPose(Math.min(0.999, q));
-        const cur = head(pp.angle, pp.lean);
         const t = k / n;
-        // A dark under-stroke so the swoosh still reads against white snow, then a bright core.
-        this.pushLine(depth + 0.003, prev[0], prev[1], cur[0], cur[1], 3 + t * 7, rgba(0.16, 0.24, 0.42, 0.35 * t * fadeK));
-        this.pushLine(depth + 0.0031, prev[0], prev[1], cur[0], cur[1], 1 + t * 4, rgba(1, 0.95, 0.75, 0.9 * t * fadeK));
+        const a = psi - span * (1 - t);
+        const d = layer(a);
+        const cur = on(a, r1);
+        // A dark edge so it reads against white snow, then the bright core.
+        this.pushLine(d, prev[0], prev[1], cur[0], cur[1], 2 + t * 7, rgba(0.14, 0.22, 0.42, 0.3 * t * t * fade));
+        this.pushLine(d + 0.0001, prev[0], prev[1], cur[0], cur[1], 0.8 + t * 4, rgba(gr, gg, gb, 0.92 * t * fade));
+        // A thinner ribbon inside it: the inner corner of the blade.
+        const curIn = on(psi - span * 0.8 * (1 - t), r1 * 0.72);
+        this.pushLine(d + 0.0002, prevIn[0], prevIn[1], curIn[0], curIn[1], 0.6 + t * 1.8, rgba(1, 1, 1, 0.45 * t * fade));
+        // The shadow of the sweep on the snow, under everything.
+        const curShade = on(a, r1, iy);
+        this.pushLine(depth - 0.02, prevShade[0], prevShade[1], curShade[0], curShade[1], 1.5 + t * 4, rgba(0.2, 0.32, 0.56, 0.16 * t * fade));
         prev = cur;
+        prevIn = curIn;
+        prevShade = curShade;
       }
     }
-    this.pushRot(axeDepth, axe, gx, gy, pose.angle * DEG * face, AXE_SCALE * axeBig * (1 + squash * 0.05), AXE_SCALE * axeBig, axeTint, face < 0);
+    // Fading copies of the axe trailing it, while it whips round: behind the body, so none of them
+    // crosses the arms that hold it.
+    if (speed > 0.25) {
+      for (const [lag, al] of [[0.22, 0.4], [0.46, 0.24], [0.74, 0.12]] as const) drawAxe(psi - lag * speed, rgba(1, 1, 1, al * speed), (front ? -0.005 : 0) - 0.0006);
+    }
+    drawAxe(psi, axeTint, 0.0005);
+    // The hands close round the handle: the two mittens drawn again, over it.
+    if (front) this.pushRot(axeLayer + 0.001, A.dirFrame('char_hero_spin_hands', j, 0), ix, by, lean, sx, sy, tint);
+
+    // Loose snow thrown up along the circle (tiles: half a tile is HX px across, HY px down).
+    if (speed > 0.45 && snowCover(s.temp) > 0.3 && Math.random() < 0.55) {
+      const HX = isoX(1, 0);
+      const HY = isoY(1, 0);
+      const world = (qx: number, qy: number): [number, number] => [(qx / HX + qy / HY) / 2, (qy / HY - qx / HX) / 2];
+      const [ox, oy] = world(Math.cos(psi) * r1, Math.sin(psi) * 0.5 * r1);
+      const [vx, vy] = world(-Math.sin(psi) * 44, Math.cos(psi) * 22); // the way the blade is travelling
+      this.spawn('snow', wx + ox, wy + oy, 0.05, vx + (Math.random() - 0.5) * 0.5, vy + (Math.random() - 0.5) * 0.5,
+        0.7 + Math.random() * 0.9, 0.14 + Math.random() * 0.1, 0.35 + Math.random() * 0.3, [1, 1, 1]);
+    }
   }
 
   /**
@@ -820,24 +931,33 @@ export class SceneRenderer {
 
   // ---- animals ---------------------------------------------------------------------------------
 
+  /**
+   * A hare, or a mutant of the attack: its sheets from the mutant pack (idle, walk, attack in eight
+   * facings), a boss or leader drawn larger, a raven in the air over its own shadow, and a health
+   * bar once it is hurt. A worm under the ice is not drawn at all.
+   */
   private pushAnimal(a: Animal, time: number): void {
-    const name = a.kind === 'bear' ? 'animal_polar_bear' : `animal_${a.kind}`;
     const ix = isoX(a.x, a.y);
-    const iy = isoY(a.x, a.y);
     const depth = a.x + a.y;
-    let frame: SpriteFrame;
-    if (a.state === 'attack' && a.kind !== 'hare') {
-      const def = ANIMALS[a.kind];
-      frame = this.atlas.dirFrame(`${name}_attack`, a.dir, Math.min(5, Math.floor((a.attackT / def.biteEvery) * 6)));
-    } else if (a.state === 'walk' || a.state === 'flee') frame = this.atlas.dirFrame(`${name}_walk`, a.dir, Math.floor(time * (a.state === 'flee' ? 14 : 10) + a.id));
-    else frame = this.atlas.dirFrame(`${name}_idle`, a.dir, Math.floor(time * 5 + a.id));
+    const anim = (sheet: string, every: number) => (a.state === 'attack'
+      ? this.atlas.dirFrame(`${sheet}_attack`, a.dir, Math.min(5, Math.floor((a.attackT / every) * 6)))
+      : a.state === 'walk' || a.state === 'flee' ? this.atlas.dirFrame(`${sheet}_walk`, a.dir, Math.floor(time * (a.state === 'flee' ? 14 : 10) + a.id))
+        : this.atlas.dirFrame(`${sheet}_idle`, a.dir, Math.floor(time * 5 + a.id)));
+    if (a.kind === 'hare') { this.push(depth, anim('animal_hare', 1), ix, isoY(a.x, a.y)); return; }
+    const m = a.mob;
+    const d = MOBS[a.kind];
+    if (m?.under) return;
+    const sprite = m?.sprite ?? d.sprite;
+    const scale = m?.scale ?? d.scale;
+    const max = m?.maxHp ?? d.hp;
+    const flying = (m?.traits ?? d.traits).includes('flying');
+    const lift = flying ? TRAIT.flying.height + Math.sin(time * 3 + a.id) * 0.1 : 0;
+    const iy = isoY(a.x, a.y, lift);
     const st = this.strike;
     const red = time - st.t < 0.25 && Math.hypot(st.x - a.x, st.y - a.y) < 1 ? rgba(1.3, 0.7, 0.7) : WHITE;
-    this.push(depth, frame, ix, iy, 1, red);
-    if (a.kind !== 'hare') {
-      const max = ANIMALS[a.kind].hp;
-      if (a.hp < max || a.state === 'attack') this.hpBar(depth + 0.01, ix, iy - (a.kind === 'bear' ? 46 : 38), a.hp / max);
-    }
+    if (flying) this.push(depth - 0.01, this.f('fx_shadow'), ix, isoY(a.x, a.y), scale, rgba(1, 1, 1, 0.75));
+    this.push(depth, anim(sprite, m?.biteEvery ?? d.biteEvery), ix, iy, scale, red);
+    if (a.hp < max || a.state === 'attack') this.hpBar(depth + 0.01, ix, iy - d.barY * scale, a.hp / max);
   }
 
   // ---- buildings --------------------------------------------------------------------------------
@@ -1175,7 +1295,7 @@ export class SceneRenderer {
     if (selB) {
       heatRing(selB.type, selB.x + selB.w / 2, selB.y + selB.h / 2, 0.8);
       // A watchtower shows how far its arrows reach.
-      if (selB.type === 'watchtower') this.ring('zone_attack_ring', selB.x + 1, selB.y + 1, RAID.towerRange + selB.level - 1, rgba(1, 1, 1, 0.5));
+      if (selB.type === 'watchtower') this.ring('zone_attack_ring', selB.x + 1, selB.y + 1, game.towerStats(selB).range, rgba(1, 1, 1, 0.5));
     }
     if (ghost) {
       const def = BUILDINGS[ghost.type];
@@ -1185,7 +1305,20 @@ export class SceneRenderer {
     }
     // The villager you control stands on a pulsing ring.
     if (me) this.ring('zone_select_ring', lx(me), ly(me), 0.55, rgba(1, 1, 1, 0.65 + 0.3 * Math.sin(time * 4)), 0.6);
-    for (const a of game.animals) if (a.state === 'attack' && vis(isoX(a.x, a.y), isoY(a.x, a.y))) this.ring('zone_attack_ring', a.x, a.y, 1.1, rgba(1, 0.5, 0.5, 0.8), 0.5);
+    for (const a of game.animals) if (a.state === 'attack' && !a.mob?.under && vis(isoX(a.x, a.y), isoY(a.x, a.y))) this.ring('zone_attack_ring', a.x, a.y, 1.1 * (a.mob?.scale ?? 1), rgba(1, 0.5, 0.5, 0.8), 0.5);
+    // What the mutants leave on the ground: the cold pools of the brutes' drums, and the ice cracking where a worm is about to come up.
+    for (const p of this.sludge) {
+      const age = time - p.t0;
+      if (age < 0 || !vis(isoX(p.x, p.y), isoY(p.x, p.y))) continue;
+      const k = Math.min(1, age * 3) * clamp01((SLUDGE_LIFE - age) / 1.5);
+      this.batch.draw(this.f('fx_sludge'), isoX(p.x, p.y), isoY(p.x, p.y), 0.6 + 0.4 * Math.min(1, age * 2), rgba(1, 1, 1, 0.9 * k), 0.15);
+    }
+    for (const c of this.cracks) {
+      const age = time - c.t0;
+      if (!vis(isoX(c.x, c.y), isoY(c.x, c.y))) continue;
+      const k = 0.55 + 0.45 * Math.abs(Math.sin(age * 9));
+      this.batch.draw(this.f('fx_crack'), isoX(c.x, c.y), isoY(c.x, c.y), 0.7 + 0.5 * Math.min(1, age / CRACK_LIFE), rgba(1, 1, 1, k), 0.2);
+    }
 
     // ---- 2. depth-sorted sprites ----
     for (const s of visibleStatics) {
@@ -1283,7 +1416,7 @@ export class SceneRenderer {
         ang = d.dir * (1.45 - 0.08 * Math.sin(t * 40) * Math.exp(-t * 14) + (t > 0.3 && t < 0.4 ? 0.03 * Math.sin((t - 0.3) * 62) : 0));
       }
       const a = clamp01(age > DIE_GONE - DIE_FADE ? (DIE_GONE - age) / DIE_FADE : 1);
-      this.pushRot(d.x + d.y, A.frame(d.frame), ix, iy + lift, ang, 1, 1, rgba(1, 1, 1, a), d.flip);
+      this.pushRot(d.x + d.y, A.frame(d.frame), ix, iy + lift, ang, d.scale, d.scale, rgba(1, 1, 1, a), d.flip);
     }
 
     if (ghost) {
@@ -1319,6 +1452,15 @@ export class SceneRenderer {
       const len = Math.hypot(bx - ax, by - ay);
       this.solidQuad((ax + bx) / 2, (ay + by) / 2, len, 1.6, ang, rgba(0.2, 0.14, 0.1, 1));
       this.solidQuad(bx, by, 3, 1.8, ang, rgba(0.92, 0.95, 1, 1), 1);
+    }
+    // A brute's drum: it tumbles through the air on a high arc and lands on what it was thrown at.
+    for (const d of this.drums) {
+      const t = clamp01((time - d.t0) / DRUM_FLIGHT);
+      const x = d.x0 + (d.x1 - d.x0) * t;
+      const y = d.y0 + (d.y1 - d.y0) * t;
+      const z = 1.6 * (1 - t) + Math.sin(t * Math.PI) * 2.2;
+      this.solidQuad(isoX(x, y), isoY(x, y), 14, 6, 0, rgba(0.2, 0.25, 0.4, 0.2 * (1 - z / 4)));
+      this.batch.drawRotated(this.f('fx_drum'), isoX(x, y), isoY(x, y, z), t * 9, 1, 1, WHITE, 0);
     }
 
     // ---- 3. particles: wood chips, bark, coal, sparks, snow and dust ----

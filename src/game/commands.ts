@@ -29,7 +29,12 @@ export type Command =
   /** Eat one piece of cooked meat from the food store (the Inventory tab; campaign only). */
   | { t: 'eat' }
   /** Take the cooked meat waiting on the furnace into the food store (tapping the furnace; campaign only). */
-  | { t: 'collect' };
+  | { t: 'collect' }
+  /** Campaign: the relic chosen from the three a dead boss left, and playing on after the seventh dawn. */
+  | { t: 'relic'; id: string }
+  | { t: 'continue' }
+  /** Campaign: a level of armour for the hero (dollars alone, without end). */
+  | { t: 'armour' };
 
 export interface RecordedCommand {
   tick: number;

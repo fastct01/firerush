@@ -1,5 +1,7 @@
 import type { App } from '../main';
-import { BUILDINGS, BUILD_MENU, CAMPAIGN, HERO, FURNACE_LEVELS, MAX_LEVEL, RAID, RESOURCE_KEYS, STOCKPILE_BOOST, SURVIVOR, WEAPONS, WEAPON_IDS, WEAPON_LINES, biteFactor, type BuildingType, type ResourceKey, type WeaponDef, type WeaponId } from '../game/config';
+import { BUILDINGS, BUILD_MENU, CAMPAIGN, HERO, FURNACE_LEVELS, MAX_LEVEL, RAID, RESOURCE_KEYS, STOCKPILE_BOOST, SURVIVOR, WEAPONS, WEAPON_IDS, WEAPON_LINES, type BuildingType, type ResourceKey, type WeaponDef, type WeaponId } from '../game/config';
+import { RULES } from '../game/defences';
+import { RELIC_POOL } from '../game/game';
 import { maxHp } from '../game/world';
 import { spriteImage } from '../render/atlas';
 import { CARD_PARTS, COST_ICON, RES_ICON, composeImage, ic, installSkin } from './kit';
@@ -20,6 +22,8 @@ const RES_NAME: Record<ResourceKey, string> = { food: 'Food', wood: 'Wood', coal
 /** mm:ss for a countdown in real seconds. */
 const mmss = (sec: number): string => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
 /** What a floating "+1 wood" shows as its icon. */
+/** Notices about the mutants get the paw icon. */
+const BEAST = /wolf|wolves|bear|boar|fox|twinjaw|raven|musk ox|mammoth|brute|fume|worm|mutant|pack|attack|straggler|Den Mother|Old White|Matriarch|Drummer|Plume/i;
 const FLOAT_ICON: Record<string, string> = { chop: 'icon_wood', mine: 'icon_coal', hunt: 'icon_meat_stack', deposit: 'icon_wood', gear: 'icon_upgrade', eat: 'icon_heart' };
 /** What a weapon does, in a line for its card in the Character panel. */
 const weaponStats = (d: WeaponDef): string => (d.line === 'axe'
@@ -136,7 +140,7 @@ export class Hud {
     r.append(h(`<div class="modal hidden" id="modal"><div class="box surface" id="modalBox"></div></div>`));
     for (const id of ['status', 'sheet', 'inspect', 'confirm', 'perf', 'perfText', 'toasts', 'modal', 'modalBox', 'benchBadge', 'peopleDot', 'b-pause', 'heroCard', 'me', 'reminder', 'story', 'prompt', 'actBtn', 'floaters', 'joy', 'rotBtn']) this.els[id] = r.querySelector(`#${id}`)!;
     this.setupJoystick();
-    // Touch: hold the work button.
+    // Touch: the work button (one press starts the work, as E does; it carries on by itself).
     const act = this.els.actBtn;
     const on = (e: Event) => { e.preventDefault(); this.app.setAct(true); act.classList.add('on'); };
     const off = () => { this.app.setAct(false); act.classList.remove('on'); };
@@ -220,6 +224,7 @@ export class Hud {
       case 'collect': app.issue({ t: 'collect' }); break;
       case 'gearPick': this.gearSel = v as WeaponId; break;
       case 'gearBuy': app.issue({ t: 'weapon', id: v as WeaponId }); break;
+      case 'armour': app.issue({ t: 'armour' }); break;
       case 'level': app.issue({ t: 'furnace', level: g.furnaceLevel + Number(v) }); break;
       case 'assign': app.issue({ t: 'assign', id: Number(el.dataset.id), delta: Number(v) }); break;
       case 'toggle': app.issue({ t: 'toggle', id: Number(v) }); break;
@@ -242,6 +247,8 @@ export class Hud {
       case 'benchJson': app.exportBench('json'); break;
       case 'replay': app.exportReplay(); break;
       case 'restart': this.hideModal(); app.restart(); break;
+      case 'continue': this.hideModal(); app.keepPlaying(); break;
+      case 'relic': app.issue({ t: 'relic', id: v! }); this.hideModal(); break;
       case 'closeModal': this.hideModal(); app.speed = app.speed || 1; break;
       case 'focus': app.focusTile(Number(el.dataset.x), Number(el.dataset.y)); break;
     }
@@ -337,11 +344,11 @@ export class Hud {
     if (g.campaign) {
       // Your level: every kill fills the bar, and a new level brings more animals.
       const [have, need] = g.levelProgress;
-      status += `<span class="chip surface lvl" title="Kills count towards your next level. A new level heals you and sharpens your axe, and more animals come.">${ic('icon_star')}<span>Level ${g.level}</span><i class="lvbar"><u style="width:${Math.round((have / need) * 100)}%"></u></i><span class="dim">${have}/${need}</span></span>`;
+      status += `<span class="chip surface lvl" title="Kills count towards your next level. A new level heals you, sharpens your axe and thickens your skin."><span>Level ${g.level}</span><i class="lvbar"><u style="width:${Math.round((have / need) * 100)}%"></u></i><span class="dim">${have}/${need}</span></span>`;
       // The next attack: a countdown you can plan around, then how many attackers are left.
       const wave = g.nextWave;
-      if (g.raid.active) status += `<span class="chip surface danger">${ic('icon_paw')}<span>Under attack: ${g.raiders} ${g.raiders === 1 ? 'animal' : 'animals'} left</span></span>`;
-      else if (wave) status += `<span class="chip surface ${g.attackIn < 10 ? 'danger' : ''}" title="${wave.wolves ? `${wave.wolves} wolves` : ''}${wave.wolves && wave.bears ? ' and ' : ''}${wave.bears ? `${wave.bears} bears` : ''} on the night of day ${wave.day}">${ic('icon_paw')}<span>${wave.name} in ${mmss(g.attackIn)}</span></span>`;
+      if (g.raid.active) status += `<span class="chip surface danger">${ic('icon_paw')}<span>Under attack: ${g.raiders} ${g.raiders === 1 ? 'mutant' : 'mutants'} left</span></span>`;
+      else if (wave) status += `<span class="chip surface ${g.attackIn < 10 ? 'danger' : ''}" title="Wave ${wave.wave}: ${wave.detail}">${ic('icon_paw')}<span>${wave.name} in ${mmss(g.attackIn)}</span></span>`;
       if (g.trader) status += `<span class="chip surface click" data-a="trade">${ic('icon_cash')}<span>Trader at the stall until ${CAMPAIGN.traderHours[1]}:00</span></span>`;
     }
     const prowl = g.animals.filter((a) => a.kind !== 'hare' && !a.raid).length;
@@ -377,6 +384,7 @@ export class Hud {
       app.endShown = true;
       this.endModal();
     }
+    if (g.relicOffer && g.relicOffer !== this.relicShown && this.els.modal.classList.contains('hidden')) this.relicModal();
   }
 
   private floaters: { el: HTMLElement; x: number; y: number; t0: number }[] = [];
@@ -728,7 +736,7 @@ export class Hud {
     // Meat goes to the Meat Larder (raw, in the campaign: the furnace cooks it from there by itself).
     const where = s.woodStack && s.meatStack ? 'to the wood pallet and the Meat Larder' : s.woodStack ? 'to the wood pallet' : 'to the Meat Larder';
     if (s.task === 'Chopping' || s.task === 'Mining coal') text = load;
-    else if (s.task && s.task !== 'Frostbitten') text = `${s.task}…`;
+    else if (s.task && s.task !== 'Frostbitten' && s.task !== 'Swinging') text = `${s.task}…`;
     else if (s.woodStack >= max) text = `${load}Arms full: take the wood ${where.replace(' and the Meat Larder', '')}`;
     else if (load && !g.heroTarget) text = `${load}Take it ${where}`;
     else if (g.heroTarget) {
@@ -751,7 +759,7 @@ export class Hud {
     this.lastSeq = fresh[fresh.length - 1].seq;
     if (!this.showReminders) return;
     for (const e of fresh.slice(-3)) {
-      const t = h(`<div class="toast surface ${e.kind}">${ic(/wolf|wolves|bear/.test(e.text) ? 'icon_paw' : TOAST_ICON[e.kind] ?? 'icon_star')}<span></span></div>`);
+      const t = h(`<div class="toast surface ${e.kind}">${ic(BEAST.test(e.text) ? 'icon_paw' : TOAST_ICON[e.kind] ?? 'icon_star')}<span></span></div>`);
       t.querySelector('span')!.textContent = e.text;
       box.prepend(t);
       setTimeout(() => t.remove(), 5000);
@@ -947,7 +955,7 @@ export class Hud {
     // Nothing picked yet: show the next thing worth saving for.
     const sel = this.gearSel ?? WEAPON_IDS.find((id) => g.weaponState(id) === 'ok') ?? WEAPON_IDS.find((id) => g.weaponState(id) !== 'owned') ?? null;
     let html = `<div class="kv">
-      <b>Level</b><span>${g.level} · bites hurt ${Math.round((1 - biteFactor(g.level)) * 100)}% less</span>
+      <b>Level</b><span>${g.level} · with ${g.armour ? `armour ${g.armour}, ` : ''}bites hurt ${Math.round((1 - g.biteMul) * 100)}% less <button class="blue" data-a="armour" style="margin-left:8px" ${g.resources.cash >= g.armourCost ? '' : 'disabled'}>${ic('icon_upgrade')}Armour ${g.armour + 1} ${ic('icon_cash')}$${g.armourCost}</button></span>
       <b>Axe</b><span>${axe ? axe.name : WEAPON_LINES.axe.base} · ${g.axeBlow} damage a blow</span>
       <b>Crossbow</b><span>${bow ? `${bow.name} · ${bow.bolt} damage, every ${bow.every} s, ${bow.range} tiles` : WEAPON_LINES.bow.base}</span></div>`;
     // One row of cards, axes then crossbows, so the text and the Buy button below stay in view.
@@ -1038,16 +1046,17 @@ export class Hud {
         const row = (o: { text: string; done: boolean }) => `<div class="row">${o.done ? ic('icon_check', 'uic state') : ic('icon_star', 'uic state todo')}<span class="grow">${o.text}</span></div>`;
         const days = g.plan().map((d) => {
           const done = d.goals.filter((o) => o.done).length;
-          if (d.day === today) return `<h3>Today, day ${d.day} of ${CAMPAIGN.days}: ${d.title}</h3>${d.goals.map(row).join('')}`;
+          if (d.day === Math.min(today, CAMPAIGN.days)) return `<h3>${today > CAMPAIGN.days ? `Day ${today}, the long winter` : `Today, day ${d.day} of ${CAMPAIGN.days}: ${d.title}`}</h3>${d.goals.map(row).join('')}`;
           const open = d.day < today ? d.goals.filter((o) => !o.done).map(row).join('') : '';
           return `<div class="row dayline ${d.day < today ? 'past' : 'ahead'}"><span class="grow"><b>Day ${d.day}</b> ${d.title}</span><span>${d.day < today ? `${done}/${d.goals.length} done` : ''}</span></div>${open}`;
         }).join('');
         const wave = g.nextWave;
-        const attack = g.raid.active ? `The camp is under attack: ${g.raiders} left.` : wave ? `Next attack: ${wave.name.toLowerCase()}, on the night of day ${wave.day}, in ${mmss(g.attackIn)}.` : 'No more attacks are coming.';
-        page = `<div class="desc" style="margin:0 0 6px">${attack}</div>${days}
-          <div class="desc">You win by keeping at least one survivor alive and the furnace standing until dawn after night ${CAMPAIGN.days}.</div>`;
+        const attack = g.raid.active ? `The camp is under attack: ${g.raiders} left.` : wave ? `Next attack in ${mmss(g.attackIn)}: ${wave.detail}.${wave.wave % 10 === 0 ? ' A boss leaves a relic when it dies.' : ''}` : 'No more attacks are coming.';
+        const relics = g.relics.length ? `<div class="desc" style="margin:0 0 6px">Relics: ${[...new Set(g.relics)].map((id) => { const n = g.relicCount(id); return `${RELIC_POOL.find((r) => r.id === id)?.name ?? id}${n > 1 ? ` ×${n}` : ''}`; }).join(', ')}.</div>` : '';
+        page = `<div class="desc" style="margin:0 0 6px">${attack}</div>${relics}${days}
+          <div class="desc">You win by keeping at least one survivor alive and the furnace standing until dawn after night ${CAMPAIGN.days}; after that the waves go on for as long as you hold out.</div>`;
       } else {
-        const icon = (e: { text: string; kind: string }) => (/wolf|wolves|bear/i.test(e.text) ? 'icon_paw' : /trader|\$/i.test(e.text) ? 'icon_cash' : TOAST_ICON[e.kind] ?? 'icon_star');
+        const icon = (e: { text: string; kind: string }) => (BEAST.test(e.text) ? 'icon_paw' : /trader|\$/i.test(e.text) ? 'icon_cash' : TOAST_ICON[e.kind] ?? 'icon_star');
         page = [...g.events].reverse().map((e) => `<div class="note ${e.kind}">${ic(icon(e))}<div><i>Day ${e.day}</i>${esc(e.text)}</div></div>`).join('')
           || '<div class="desc">Nothing has happened yet. Messages about the camp are kept here.</div>';
       }
@@ -1118,7 +1127,7 @@ export class Hud {
     const up = g.upgradeCost(b);
     const condition = b.built && max ? `<b>Condition</b><span class="${hpPct < 50 ? 'bad' : hpPct < 100 ? 'warn' : ''}">${hpPct}%${hpPct < 100 ? ' (damaged)' : ''}</span>` : '';
     const fixBtn = repair ? `<button data-a="repair" data-v="${b.id}" class="primary" ${g.resources.wood >= repair ? '' : 'disabled'}>${ic('icon_hammer')}Repair ${ic('icon_wood')}${repair}</button>` : '';
-    const upBtn = up ? `<button data-a="upgrade" data-v="${b.id}" class="blue" ${g.resources.wood >= (up.wood ?? 0) && g.resources.cash >= (up.cash ?? 0) ? '' : 'disabled'}>${ic('icon_upgrade')}Level ${b.level + 1} ${ic('icon_wood')}${up.wood} ${ic('icon_cash')}$${up.cash}</button>` : '';
+    const upBtn = up ? `<button data-a="upgrade" data-v="${b.id}" class="blue" ${g.resources.wood >= (up.wood ?? 0) && g.resources.cash >= (up.cash ?? 0) ? '' : 'disabled'}>${ic('icon_upgrade')}Level ${b.level + 1} ${up.wood ? `${ic('icon_wood')}${up.wood} ` : ''}${ic('icon_cash')}$${up.cash}</button>` : '';
     if (!b.built) {
       html += `<b>Construction</b><span>${Math.floor((b.progress / d.buildHours) * 100)}%</span></div>
         <div class="hbar prog" style="margin-top:6px"><i style="width:${Math.floor((b.progress / d.buildHours) * 100)}%"></i></div>
@@ -1150,7 +1159,9 @@ export class Hud {
       if (d.needsWarmth) html += `<b>Warmth</b><span class="${warm < 0.5 ? 'bad' : warm < 1 ? 'warn' : 'good'}">${Math.round(warm * 100)}%${warm < 1 ? ' (too cold: build it nearer the furnace, or raise the heat)' : ' (warm enough to grow)'}</span>`;
       if (d.produces && !d.needsWarmth) html += `<b>Stockpile</b><span>${boost > 1 ? `<span class="good">+${Math.round((STOCKPILE_BOOST - 1) * 100)}% (stockpile nearby)</span>` : 'none nearby'}</span>`;
       if (d.boosts) html += `<b>Speeds up</b><span>${d.boosts.map((t) => BUILDINGS[t].name).join(', ')} within 10 tiles</span>`;
-      if (b.type === 'watchtower') html += `<b>Shoots</b><span>${ic('icon_paw')} wolves and bears within ${RAID.towerRange + b.level - 1} tiles, every ${(RAID.towerEvery / ((b.workers.length ? RAID.guardBonus : 1) * lf)).toFixed(1)} s</span>`;
+      if (b.type === 'watchtower') { const ts = g.towerStats(b); html += `<b>Shoots</b><span>${ic('icon_paw')} any mutant within ${ts.range} tiles: ${ts.shot.toFixed(1)} damage every ${ts.every.toFixed(1)} s${(g.gummed.get(b.id) ?? 0) > g.secs ? ' <span class="bad">(gummed up with sludge)</span>' : ''}</span>`; }
+      if (b.type === 'heater' && g.campaign) html += `<b>Burns</b><span>${ic('icon_paw')} any mutant within ${RAID.brazier.range} tiles while it is lit${g.snuffed.has(b.id) ? ' <span class="bad">(put out by a fume)</span>' : ''}</span>`;
+      if ((b.type === 'wall' || b.type === 'gate' || b.type === 'gatev') && b.level >= RULES.stoneFromLevel) html += `<b>Stone</b><span>holds a mammoth</span>`;
       if (b.type === 'storage') html += `<b>Holds</b><span>${ic('icon_wood')} +${Math.round(CAMPAIGN.storageBonus.wood * lf)} ${ic('icon_meat_stack')} +${Math.round(CAMPAIGN.storageBonus.food * lf)}</span>`;
       if (b.type === 'larder' && g.campaign) {
         // What this level gives, and what the next one would.
@@ -1167,7 +1178,7 @@ export class Hud {
       if (d.workers) html += `<button data-a="assign" data-id="${b.id}" data-v="-1">− Worker</button><button class="blue" data-a="assign" data-id="${b.id}" data-v="1">${ic('icon_plus')}Worker</button>`;
       if (b.type === 'heater') html += `<button data-a="toggle" data-v="${b.id}" class="${b.on ? 'heat' : ''}">${b.on ? 'Switch off' : 'Switch on'}</button>`;
       html += `${fixBtn}${upBtn}<button data-a="demolish" data-v="${b.id}" class="danger">Demolish</button><button data-a="deselect">Close</button></div>`;
-      if (b.level >= MAX_LEVEL && d.upgradable) html += `<div class="desc">Fully upgraded.</div>`;
+      if (!up && d.upgradable) html += `<div class="desc">Fully upgraded.</div>`;
     }
     if (html !== this.inspectSig) { el.innerHTML = html; this.inspectSig = html; }
   }
@@ -1185,11 +1196,23 @@ export class Hud {
     const won = g.status === 'won';
     this.showModal(`<h1>${won ? 'The fire endures' : 'The fire is out'}</h1>
       <p>${won ? `You kept the camp alive for ${g.daysToSurvive} days. ${g.alive.length} ${g.alive.length === 1 ? 'survivor greets' : 'survivors greet'} the dawn.` : `${g.lostReason || 'Everyone was lost.'} The camp fell on day ${Math.min(g.day, g.daysToSurvive)}.`}</p>
-      ${g.campaign ? `<p>Attacks beaten off: ${g.raid.survived} of 3. Wood sold: ${g.sold}.</p>` : ''}
+      ${g.campaign ? `<p>Waves beaten off: ${g.raid.survived}. Wood sold: ${g.sold}.</p>` : ''}
       <p>Lost: ${g.deaths}</p><p>Produced: ${ic('icon_coal')} ${fmt(g.produced.coal)} ${ic('icon_wood')} ${fmt(g.produced.wood)} ${ic('icon_meat_stack')} ${fmt(g.produced.food)} ${ic('icon_iron')} ${fmt(g.produced.iron)} ${ic('icon_coin')} ${fmt(g.produced.cash)}</p>
       <p style="text-align:center">${[0, 1, 2].map((i) => ic('icon_star', `uic ${i < (won ? 1 + (g.deaths === 0 ? 1 : 0) + (g.alive.length >= (g.campaign ? 6 : 18) ? 1 : 0) : 0) ? '' : 'todo'}`)).join(' ')}</p>
-      <div class="btns"><button class="primary" data-a="restart">Play again</button><button data-a="replay">Export replay</button></div>`);
+      <div class="btns">${won && g.campaign ? `<button class="primary" data-a="continue">Keep playing</button><button data-a="restart">Play again</button>` : `<button class="primary" data-a="restart">Play again</button>`}<button data-a="replay">Export replay</button></div>`);
   }
+
+  /** A boss is dead: one relic of three, and the countdown to the next attack waits for the choice. */
+  private relicModal(): void {
+    const g = this.app.game;
+    const offer = g.relicOffer;
+    if (!offer) return;
+    this.relicShown = offer;
+    this.showModal(`<h1>A relic</h1>
+      <p>The boss is dead and has left something behind. Take one; it is yours for the rest of the game, and a relic taken twice counts twice.</p>
+      <div class="cards">${offer.map((r) => `<div class="card" data-a="relic" data-v="${r.id}">${ic('icon_star', 'gear')}<div class="nm">${r.name}</div><div class="cost">${r.note}</div></div>`).join('')}</div>`);
+  }
+  private relicShown: unknown = null;
 
   benchDone(r: BenchResult): void {
     this.benchResult = r;

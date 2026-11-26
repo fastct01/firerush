@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { Rng } from '../src/engine/rng';
-import { ANIMALS, CAMPAIGN, HERO, HUNT, STOCKPILE_BOOST, Terrain, WEAPONS, axeDamage, huntPack, killsForLevel, type WeaponId } from '../src/game/config';
+import { ANIMALS, CAMPAIGN, HERO, HUNT, STOCKPILE_BOOST, Terrain, WEAPONS, axeDamage, killsForLevel, lullAfter, type WeaponId } from '../src/game/config';
+import { bounty } from '../src/game/balance';
+import { MOBS, mobAt } from '../src/game/mobs';
+import { planWave } from '../src/game/waves';
 import { maxHp } from '../src/game/world';
 import { Game, dirOf } from '../src/game/game';
 import { weatherAt, COLD_FRONTS } from '../src/game/weather';
@@ -117,14 +120,14 @@ describe('game', () => {
 
     it('meat is scarce in the campaign (never below one piece) but the settlement scenario keeps the full amounts', () => {
       const solo = new Game(1234);
-      for (const full of [ANIMALS.hare.food, ANIMALS.wolf.food, ANIMALS.bear.food, HERO.deerFood]) {
+      for (const full of [ANIMALS.hare.food, MOBS.wolf.meat, MOBS.bear.meat, HERO.deerFood]) {
         expect(solo.meatFrom(full)).toBeGreaterThanOrEqual(1);
         expect(solo.meatFrom(full)).toBeLessThanOrEqual(Math.ceil(full / 2)); // a big cut, not a trim
       }
       expect(solo.meatFrom(HERO.deerFood)).toBe(Math.round(HERO.deerFood * CAMPAIGN.meatYield));
       const bench = new Game(1234, { scenario: 'settlement' });
       expect(bench.meatFrom(HERO.deerFood)).toBe(HERO.deerFood);
-      expect(bench.meatFrom(ANIMALS.bear.food)).toBe(ANIMALS.bear.food);
+      expect(bench.meatFrom(MOBS.bear.meat)).toBe(MOBS.bear.meat);
     });
 
     it('the villager walks with input and chops a tree for wood', () => {
@@ -146,6 +149,60 @@ describe('game', () => {
       expect(g.resources.wood).toBeGreaterThan(wood0 - 3); // campfire burnt a little
       expect(w.treeAt(best[0], best[1])).toBe(0); // the tree fell…
       expect(w.stumpAt(best[0], best[1])).toBe(1); // …leaving a stump
+    });
+
+    it('one press of E next to a tree starts the chopping, which carries on after the key is let go, until you walk off', () => {
+      const g = new Game(1234);
+      g.raid.at = Infinity; // no attack during the test
+      const hero = g.hero!;
+      const w = g.world;
+      // Stand on an open tile right beside the nearest tree.
+      let spot: [number, number] | null = null, bestD = Infinity;
+      for (let y = -10; y < 80; y++) for (let x = -10; x < 80; x++) if (w.treeAt(x, y) && w.passable(x + 1, y) && !w.treeAt(x + 1, y)) {
+        const d = Math.hypot(x + 0.5 - hero.x, y + 0.5 - hero.y);
+        if (d < bestD) { bestD = d; spot = [x + 1, y]; }
+      }
+      hero.x = spot![0] + 0.5; hero.y = spot![1] + 0.5;
+      // A tap: pressed for one tick, then let go.
+      g.issue({ t: 'input', mx: 0, my: 0, act: true });
+      g.step();
+      g.issue({ t: 'input', mx: 0, my: 0, act: false });
+      for (let i = 0; i < 200 && hero.woodStack < 2; i++) g.step();
+      expect(hero.woodStack).toBe(2);
+      expect(hero.state).toBe('working');
+      // Walking off stops it, and standing still again does not start it by itself.
+      g.issue({ t: 'input', mx: 1, my: 0, act: false });
+      g.step();
+      g.issue({ t: 'input', mx: 0, my: 0, act: false });
+      const stack = hero.woodStack;
+      for (let i = 0; i < 200; i++) g.step();
+      expect(hero.state).not.toBe('working');
+      expect(hero.woodStack).toBe(stack);
+    });
+
+    it('E with nothing in reach still swings the axe: once for a tap, on and on while held', () => {
+      const g = new Game(1234);
+      g.raid.at = Infinity; // no attack during the test
+      const hero = g.hero!;
+      // Out in the open: nothing to work on.
+      expect(g.findWork(hero)).toBeNull();
+      const swing = Math.round(g.chopSeconds * 20);
+      g.issue({ t: 'input', mx: 0, my: 0, act: true });
+      g.step();
+      g.issue({ t: 'input', mx: 0, my: 0, act: false });
+      expect(hero.state).toBe('working');
+      expect(hero.task).toBe('Swinging');
+      g.fx.length = 0;
+      for (let i = 0; i < swing + 2; i++) g.step();
+      expect(g.fx.filter((f) => f.kind === 'swing').length).toBe(1); // one whoosh
+      expect(hero.state).not.toBe('working'); // the swing finished, and that was all
+      expect(hero.task).toBe('');
+      // Held, it keeps going: three swings' worth of time, three whooshes.
+      g.fx.length = 0;
+      g.issue({ t: 'input', mx: 0, my: 0, act: true });
+      for (let i = 0; i < swing * 3; i++) g.step();
+      expect(hero.task).toBe('Swinging');
+      expect(g.fx.filter((f) => f.kind === 'swing').length).toBe(3);
     });
 
     it('placed buildings are construction sites until someone builds them', () => {
@@ -416,16 +473,18 @@ describe('game', () => {
       expect(s.animals.length).toBe(0);
     });
 
-    it('a bear at the camp can be killed with the axe, for meat, a pelt and a kill towards the next level', () => {
+    it('a bear at the camp can be killed with the axe, for meat, a bounty and a kill towards the next level', () => {
       const g = new Game(1234);
       for (let i = 0; i < 100; i++) g.step();
       expect(g.animals.some((a) => a.kind === 'hare')).toBe(true);
       expect(g.animals.some((a) => a.kind !== 'hare')).toBe(false); // the first seconds are quiet
       g.raid.at = g.time; // the hunt begins
-      g.step();
+      // The bodies of a wave come out of the forest one group after another: the bear a few seconds after the wolves.
+      for (let i = 0; i < 20 * 10 && !g.animals.some((a) => a.kind === 'bear'); i++) g.step();
       const h = g.hero!;
       const bear = g.animals.find((a) => a.kind === 'bear')!;
       expect(bear).toBeTruthy();
+      expect(bear.mob!.sprite).toBe('mutant_bear'); // drawn from the mutant pack
       // Put the bear next to the hero and hold E until it is dead.
       bear.x = h.x + 0.6; bear.y = h.y;
       const cash0 = g.resources.cash;
@@ -434,8 +493,8 @@ describe('game', () => {
       let hp = bear.hp;
       for (let i = 0; i < 20 * 8 && g.animals.includes(bear); i++) { g.step(); if (bear.hp < hp) { blows++; hp = bear.hp; } }
       expect(g.animals.includes(bear)).toBe(false);
-      expect(blows).toBe(Math.ceil(ANIMALS.bear.hp / axeDamage(1)));
-      expect(g.resources.cash).toBe(cash0 + ANIMALS.bear.cash);
+      expect(blows).toBe(Math.ceil(MOBS.bear.hp / axeDamage(1)));
+      expect(g.resources.cash).toBe(cash0 + Math.round(bounty(MOBS.bear.hp, 1))); // the bounty, paid at once
       expect(h.meatStack).toBeGreaterThan(0); // the meat is on your back until you cook it at the furnace
       expect(g.kills).toBe(1);
     });
@@ -547,9 +606,9 @@ describe('game', () => {
 
     it('the bears come within the first minute, with a countdown, and break through a wall to reach the furnace', () => {
       const g = new Game(1234);
-      const pack = huntPack(1);
-      expect(pack.bears).toBeGreaterThanOrEqual(1); // bears from the very first attack
-      expect(g.nextWave).toMatchObject(pack);
+      const plan = planWave(1, 1, g.seed);
+      expect(plan.groups.some((p) => p.mob === 'bear')).toBe(true); // a bear from the very first attack
+      expect(g.nextWave).toMatchObject({ wave: 1, bodies: plan.bodies, bears: plan.groups.find((p) => p.mob === 'bear')!.count });
       expect(g.attackIn).toBeCloseTo(HUNT.firstAfter, 0);
       expect(HUNT.firstAfter).toBeLessThan(60);
       // Wall the furnace in completely, then let the first attack come.
@@ -565,7 +624,8 @@ describe('game', () => {
       for (let i = 0; i < 20 * (HUNT.firstAfter + 1) && !g.raid.active; i++) { away(); g.step(); }
       expect(g.raid.active).toBe(true);
       expect(g.attackIn).toBe(0);
-      expect(g.raiders).toBe(pack.bears + pack.wolves);
+      for (let i = 0; i < 20 * 25 && g.raiders < plan.bodies; i++) { away(); g.step(); }
+      expect(g.raiders).toBe(plan.bodies); // all of them out of the forest, in their own time
       for (let i = 0; i < 20 * 60 && walls() === before; i++) { away(); g.step(); }
       expect(walls()).toBeLessThan(before); // a wall came down
     });
@@ -578,20 +638,22 @@ describe('game', () => {
       g.raid.at = g.time;
       g.step();
       expect(g.raid.active).toBe(true);
-      const pack = huntPack(1);
+      const plan = planWave(1, 1, g.seed);
       for (let i = 0; i < 20 * 90 && g.raid.active; i++) { for (const s of g.survivors) s.inside = f.id; g.step(); }
       expect(g.raid.active).toBe(false);
       expect(g.raid.survived).toBe(1);
-      expect(g.kills).toBe(pack.bears + pack.wolves); // tower kills count too
-      expect(g.attackIn).toBeCloseTo(HUNT.gap, 0);
+      expect(g.kills).toBe(plan.bodies); // tower kills count too
+      expect(g.resources.cash).toBeCloseTo(Math.round(plan.purse), -1); // and pay their bounties
+      expect(g.attackIn).toBeCloseTo(lullAfter(1), 0); // a long quiet after the first wave, 45 s from the eighth on
+      expect(lullAfter(1)).toBeGreaterThan(HUNT.gap);
+      expect(lullAfter(HUNT.rampUntil)).toBe(HUNT.gap);
       expect(g.status).toBe('playing');
     });
 
-    it('the more you kill, the higher your level, the sharper your axe, and the more animals come', () => {
+    it('the more you kill, the higher your level and the sharper your axe; the waves grow by themselves', () => {
       const g = new Game(1234);
       expect(g.level).toBe(1);
       expect(g.levelProgress).toEqual([0, killsForLevel(1)]);
-      const before = huntPack(g.level);
       // Kill animals one by one with the axe until the level goes up.
       const h = g.hero!;
       h.health = 40;
@@ -604,9 +666,8 @@ describe('game', () => {
       expect(g.level).toBe(2);
       expect(g.levelProgress[0]).toBe(0);
       expect(h.health).toBeGreaterThan(40); // a new level patches you up
-      const after = huntPack(g.level);
-      expect(after.bears + after.wolves).toBeGreaterThan(before.bears + before.wolves);
-      expect(g.nextWave).toMatchObject(after);
+      expect(g.nextWave!.wave).toBe(1); // the level changes nothing about the waves...
+      expect(planWave(5, 1, g.seed).bodies).toBeGreaterThan(planWave(1, 1, g.seed).bodies); // ...which grow by their number
       expect(axeDamage(5)).toBeGreaterThan(axeDamage(1));
       expect(g.events.some((e) => /Level 2/.test(e.text))).toBe(true);
     });
@@ -624,7 +685,7 @@ describe('game', () => {
       /** An attacker dx tiles from you (a raider: a prowler would slink off into the wilds in daylight). */
       const beast = (g: Game, kind: 'wolf' | 'bear', dx: number): void => {
         const h = g.hero!;
-        g.animals.push({ id: 900 + g.animals.length, kind, x: h.x + dx, y: h.y, tx: h.x + dx, ty: h.y, wait: 0, dir: 0, hp: ANIMALS[kind].hp, state: 'idle', target: 0, attackT: 0, bitten: false, raid: true });
+        g.animals.push({ id: 900 + g.animals.length, kind, x: h.x + dx, y: h.y, tx: h.x + dx, ty: h.y, wait: 0, dir: 0, hp: mobAt(kind, 1).hp, state: 'idle', target: 0, attackT: 0, bitten: false, raid: true });
       };
 
       it('are bought in order within a line, for wood and dollars, and only in the campaign', () => {
@@ -675,7 +736,7 @@ describe('game', () => {
         };
         const plain = rich();
         expect(plain.axeBlow).toBe(axeDamage(1));
-        expect(blows(plain)).toBe(Math.ceil(ANIMALS.bear.hp / axeDamage(1)));
+        expect(blows(plain)).toBe(Math.ceil(MOBS.bear.hp / axeDamage(1)));
 
         const g = rich();
         buy(g, 'steelAxe');
@@ -704,10 +765,10 @@ describe('game', () => {
         for (let i = 0; i < 20 * 6 && g.kills === 0; i++) g.step();
         expect(g.kills).toBe(1);
         // Two bolts for a wolf: the first is in the air as soon as the crossbow is bought.
-        expect(g.fx.filter((f) => f.kind === 'bolt').length).toBe(Math.ceil(ANIMALS.wolf.hp / WEAPONS.crossbow.bolt));
-        expect(g.resources.cash).toBe(cash + ANIMALS.wolf.cash);
-        expect(h.meatStack).toBe(meat + g.meatFrom(ANIMALS.wolf.food));
-        expect(g.events.some((e) => /shot a wolf/.test(e.text))).toBe(true);
+        expect(g.fx.filter((f) => f.kind === 'bolt').length).toBe(Math.ceil(MOBS.wolf.hp / WEAPONS.crossbow.bolt));
+        expect(g.resources.cash).toBe(cash + Math.round(bounty(MOBS.wolf.hp, 1)));
+        expect(h.meatStack).toBe(meat + g.meatFrom(MOBS.wolf.meat));
+        expect(g.fx.some((f) => f.kind === 'hunt' && /\$/.test(f.gain ?? ''))).toBe(true); // the bounty pops up where it fell
 
         // Out of reach it does nothing, and it never wastes a bolt on a hare.
         const bolts = g.fx.filter((f) => f.kind === 'bolt').length;

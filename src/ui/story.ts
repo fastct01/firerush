@@ -11,6 +11,7 @@
  */
 import { BUILDINGS, CAMPAIGN } from '../game/config';
 import type { Game } from '../game/game';
+import { BOSSES } from '../game/mobs';
 
 /** What the story has seen the player do that the game state does not record. */
 export interface StorySeen {
@@ -76,8 +77,8 @@ export const STORY: StoryStep[] = [
     id: 'bear', chapter: 0, icon: 'icon_paw',
     title: (g) => (g.raid.active ? 'Fight the bear!' : 'A bear is coming'),
     text: (g) => g.raid.active
-      ? 'Tap the bear and you go for it with your axe (or stand beside it and hold E). Keep swinging until it drops.'
-      : `It will reach the camp in ${mmss(g.attackIn)}. Stay near the furnace. When it comes, tap it to fight with your axe.`,
+      ? 'Tap the bear and you go for it with your axe (or stand beside it and press E). You keep swinging until it drops. Every kill pays a bounty.'
+      : `The animals of the valley have mutated. It reaches the camp in ${mmss(g.attackIn)}, with wolves. Stay near the furnace, and tap it to fight with your axe.`,
     urgent: (g) => g.raid.active || (g.attackIn >= 0 && g.attackIn < 10),
     done: (g) => g.kills >= 1,
   },
@@ -99,7 +100,7 @@ export const STORY: StoryStep[] = [
     id: 'tent', chapter: 0, icon: 'icon_bed',
     title: () => 'Build a Tent',
     text: (g) => site(g, 'tent')
-      ? 'The site is marked. Tap it, or stand beside it and hold E, and you hammer it together.'
+      ? 'The site is marked. Tap it, or stand beside it and press E, and you hammer it together.'
       : `Press the hammer, pick the Tent (${cost('tent')}) and place it near the furnace, so you do not sleep in the snow.`,
     done: (g) => g.housing > 0,
     covers: ['no-roof', 'site'],
@@ -108,7 +109,7 @@ export const STORY: StoryStep[] = [
   {
     id: 'level', chapter: 1, icon: 'icon_upgrade',
     title: () => 'Reach level 2',
-    text: () => 'Every animal you kill counts towards your next level. A new level heals you and sharpens your axe, but the forest answers with more animals.',
+    text: () => 'Every mutant you kill counts towards your next level. A new level heals you, sharpens your axe and thickens your skin. Every wave is bigger than the last, with new creatures in it.',
     progress: (g) => (g.level >= 2 ? [1, 1] : g.levelProgress),
     done: (g) => g.level >= 2,
   },
@@ -136,15 +137,15 @@ export const STORY: StoryStep[] = [
     id: 'tower', chapter: 1, icon: 'icon_tools',
     title: () => 'Build a Watchtower',
     text: (g) => site(g, 'watchtower')
-      ? 'The Watchtower is going up. Once it stands it shoots at any wolf or bear in range, by itself.'
-      : `You cannot fight them all by hand for long. A Watchtower (${cost('watchtower')}) shoots every animal in range by itself, and its kills count for your level.`,
+      ? 'The Watchtower is going up. Once it stands it shoots at any mutant in range, by itself.'
+      : `You cannot fight them all by hand for long. A Watchtower (${cost('watchtower')}) shoots every mutant in range by itself, and its levels cost dollars alone, without end.`,
     done: (g) => built(g, 'watchtower') > 0,
     covers: ['wave-tower', 'site'],
   },
   {
     id: 'walls', chapter: 1, icon: 'icon_hammer',
     title: () => 'Put up palisades',
-    text: () => `Walls hold the animals back while the tower shoots. Place ${WALLS} or more between the forest and the furnace (${cost('wall')} each). A Gate lets people through.`,
+    text: () => `Walls hold the mutants back while the tower shoots. Place ${WALLS} or more between the forest and the furnace (${cost('wall')} each). A Gate lets people through.`,
     progress: (g) => [Math.min(WALLS, built(g, 'wall')), WALLS],
     done: (g) => built(g, 'wall') >= WALLS,
     covers: ['wave-walls', 'site'],
@@ -299,11 +300,16 @@ export class Story {
     const day = Math.min(g.day, CAMPAIGN.days);
     if (g.raid.active) {
       const left = g.raiders;
+      // A boss on the field: its name, and its health as the ring.
+      const boss = g.animals.find((a) => a.mob?.boss);
+      const bm = boss?.mob;
       return {
-        id: `raid-${g.raid.next}`, kind: 'raid', icon: 'icon_paw', kicker: `Day ${day} · level ${g.level}`,
-        title: 'The camp is under attack!',
-        text: `${left} ${left === 1 ? 'animal is' : 'animals are'} left. Fight beside your towers and walls, and repair what you can afterwards.`,
-        step: 0, steps: 0, progress: null, urgent: true,
+        id: `raid-${g.raid.next}`, kind: 'raid', icon: 'icon_paw', kicker: `Day ${day} · wave ${g.waveNo} · level ${g.level}`,
+        title: bm ? `${bm.name} is at the camp!` : 'The camp is under attack!',
+        text: bm
+          ? `${BOSSES[bm.boss!].note} ${left - 1 > 0 ? `${left - 1} more ${left - 1 === 1 ? 'mutant is' : 'mutants are'} with it. ` : ''}When it dies it leaves a relic.`
+          : `${left} ${left === 1 ? 'mutant is' : 'mutants are'} left. Fight beside your towers and walls, and repair what you can afterwards.`,
+        step: 0, steps: 0, progress: bm && boss ? [Math.max(0, Math.round(boss.hp)), Math.round(bm.maxHp)] : null, urgent: true,
       };
     }
     const today = g.plan()[day - 1];
@@ -315,7 +321,7 @@ export class Story {
       id: `goal-${today.day}-${today.goals.indexOf(todo)}`, kind: 'goal', icon: 'icon_star',
       kicker: `Day ${today.day} of ${CAMPAIGN.days} · ${today.title}`,
       title: todo.text,
-      text: wave ? `Next attack: ${wave.name.toLowerCase()}, in ${mmss(g.attackIn)}.` : 'Hold on until dawn.',
+      text: wave ? `Next attack in ${mmss(g.attackIn)}: ${wave.detail}.` : 'Hold on until dawn.',
       step: 0, steps: 0, progress: [got, today.goals.length], urgent: false,
     };
   }

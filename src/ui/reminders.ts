@@ -54,10 +54,14 @@ export function remindersFor(g: Game): Reminder[] {
   if (h && !h.inside) {
     const biter = g.animals.find((a) => a.kind !== 'hare' && a.target === h.id && a.state === 'attack');
     if (biter) {
-      const beast = biter.kind === 'bear' ? 'bear' : 'wolf';
-      add({ id: 'bitten', icon: 'icon_paw', urgent: true, every: 9, lines: [
-        `A ${beast} is attacking you. Tap it, or hold E, to hit back with your axe.`,
-        `You are being bitten. Tapping the animal (or holding E) swings your axe at it.`,
+      const beast = (biter.mob?.name ?? biter.kind).toLowerCase();
+      const flyer = !!biter.mob?.traits.includes('flying');
+      add({ id: 'bitten', icon: 'icon_paw', urgent: true, every: 9, lines: flyer ? [
+        'A raven is at you, out of reach of the axe. Get under a watchtower, or indoors.',
+        'The ravens fly over walls, and only towers and crossbows reach them. Stay near a tower.',
+      ] : [
+        `A ${beast} is attacking you. Tap it, or press E, to hit back with your axe.`,
+        `You are being bitten. Tapping the mutant (or pressing E) swings your axe at it.`,
       ] });
     }
     if (h.sick) {
@@ -171,17 +175,17 @@ export function remindersFor(g: Game): Reminder[] {
       const tower = BUILDINGS.watchtower.cost;
       if (g.kills >= 2 && towers === 0) {
         add({ id: 'wave-tower', icon: 'icon_paw', every: 70, after: 6, lines: [
-          `The attacks will keep growing, and the camp has no watchtower yet. A tower shoots animals by itself; it costs ${tower.wood} wood and $${tower.cash}.`,
-          `${wave.name} will be next. A watchtower would take some of them for you; selling wood to the trader pays for it.`,
+          `The waves keep growing, and the camp has no watchtower yet. A tower shoots mutants by itself; it costs ${tower.wood} wood and $${tower.cash}.`,
+          `${wave.name} will be next. A watchtower would take some of them for you; bounties and the trader pay for it.`,
         ] });
       } else if (g.level >= 3 && towers > 0 && walls < 6) {
         add({ id: 'wave-walls', icon: 'icon_paw', every: 80, after: 6, lines: [
-          'More animals come with every level. A line of palisade walls would hold them back while your towers shoot.',
+          'Every wave is bigger than the last. A line of palisade walls would hold them back while your towers shoot.',
           'Walls cost only 3 wood each. A few between the forest and the furnace give your defences more time.',
         ] });
       } else if (g.level >= 4 && towers < 3) {
         add({ id: 'wave-more-towers', icon: 'icon_paw', every: 90, after: 10, lines: [
-          `At level ${g.level} the packs are big. Another watchtower, or an upgrade to one you have, would help you keep up.`,
+          `The packs are big now. Another watchtower, or a few levels on one you have (dollars only, without end), would help you keep up.`,
           'Your towers have a lot to shoot at now. One more, or a guard on duty in each, makes a real difference.',
         ] });
       }
@@ -279,7 +283,7 @@ export function remindersFor(g: Game): Reminder[] {
   if (h && !h.task && g.sites.length > 0) {
     const site = g.sites[0];
     add({ id: 'site', icon: 'icon_hammer', every: 70, after: 40, lines: [
-      `The ${BUILDINGS[site.type].name} is still waiting to be built. Stand next to it and hold E, or tap it.`,
+      `The ${BUILDINGS[site.type].name} is still waiting to be built. Stand next to it and press E, or tap it.`,
       'You have an unfinished building site. Idle survivors will help once you start on it.',
     ] });
   }
