@@ -12,6 +12,7 @@
 import { BUILDINGS, CAMPAIGN } from '../game/config';
 import type { Game } from '../game/game';
 import { BOSSES } from '../game/mobs';
+import { ACT_TOUCH, CONTROLS } from './controls';
 
 /** What the story has seen the player do that the game state does not record. */
 export interface StorySeen {
@@ -40,6 +41,8 @@ export interface StoryStep {
   urgent?: (g: Game) => boolean;
   /** Reminders (id prefixes) this step already covers, so they stay quiet while it is on show. */
   covers?: string[];
+  /** Finish without the "Done" card: the next step simply comes in (the user, 2026-11-30, for "Chop down a tree"). */
+  quietDone?: boolean;
 }
 
 export const CHAPTERS = ['Alone in the cold', 'Hold the camp', 'Company', 'The long winter'];
@@ -63,22 +66,24 @@ export const STORY: StoryStep[] = [
   {
     id: 'walk', chapter: 0, icon: 'icon_worker', noMedal: true,
     title: () => 'Find your feet',
-    text: () => 'Tap the snow to walk there, or steer with WASD or the joystick. Hold Shift to run for a short while.',
+    text: () => (CONTROLS.touch
+      ? 'Drag your thumb in the lower left of the screen to walk; drag it further out to run for a short while.'
+      : 'Tap the snow to walk there, or steer with WASD. Hold Shift to run for a short while.'),
     done: (_g, seen) => seen.walked >= 3,
   },
   {
-    id: 'chop', chapter: 0, icon: 'icon_hero_axe',
+    id: 'chop', chapter: 0, icon: 'icon_hero_axe', quietDone: true,
     title: () => 'Chop down a tree',
-    text: (g) => `Tap a tree and ${g.hero?.name ?? 'your survivor'} walks over and starts swinging. Every swing is one log on your back, and a tree gives ${g.treeWood}.`,
+    text: (g) => `${CONTROLS.touch ? `Walk up to a tree and ${ACT_TOUCH} to swing.` : `Tap a tree and ${g.hero?.name ?? 'your survivor'} walks over and starts swinging.`} Every swing is one log on your back, and a tree gives ${g.treeWood}.`,
     progress: (g) => [Math.min(g.treeWood, Math.floor(g.produced.wood)), g.treeWood],
     done: (g) => g.produced.wood >= g.treeWood,
   },
   {
     id: 'bear', chapter: 0, icon: 'icon_paw',
-    title: (g) => (g.raid.active ? 'Fight the bear!' : 'A bear is coming'),
+    title: (g) => (g.raid.active ? 'Fight the mutated animals!' : 'Mutated animals are coming'),
     text: (g) => g.raid.active
-      ? 'Tap the bear and you go for it with your axe (or stand beside it and press E). You keep swinging until it drops. Every kill pays a bounty.'
-      : `The animals of the valley have mutated. It reaches the camp in ${mmss(g.attackIn)}, with wolves. Stay near the furnace, and tap it to fight with your axe.`,
+      ? (CONTROLS.touch ? `Walk up to one and ${ACT_TOUCH} to swing your axe. Keep at it until they all drop.` : 'Tap one and you go for it with your axe (or stand beside it and press E). You keep swinging until it drops.')
+      : `The animals of the valley have mutated. They reach the camp in ${mmss(g.attackIn)}. ${CONTROLS.touch ? 'Stay near the furnace and fight them with your axe.' : 'Stay near the furnace, and tap them to fight with your axe.'}`,
     urgent: (g) => g.raid.active || (g.attackIn >= 0 && g.attackIn < 10),
     done: (g) => g.kills >= 1,
   },
@@ -100,7 +105,7 @@ export const STORY: StoryStep[] = [
     id: 'tent', chapter: 0, icon: 'icon_bed',
     title: () => 'Build a Tent',
     text: (g) => site(g, 'tent')
-      ? 'The site is marked. Tap it, or stand beside it and press E, and you hammer it together.'
+      ? (CONTROLS.touch ? `The site is marked. Stand beside it and ${ACT_TOUCH} to hammer it together.` : 'The site is marked. Tap it, or stand beside it and press E, and you hammer it together.')
       : `Press the hammer, pick the Tent (${cost('tent')}) and place it near the furnace, so you do not sleep in the snow.`,
     done: (g) => g.housing > 0,
     covers: ['no-roof', 'site'],
@@ -138,7 +143,7 @@ export const STORY: StoryStep[] = [
     title: () => 'Build a Watchtower',
     text: (g) => site(g, 'watchtower')
       ? 'The Watchtower is going up. Once it stands it shoots at any mutant in range, by itself.'
-      : `You cannot fight them all by hand for long. A Watchtower (${cost('watchtower')}) shoots every mutant in range by itself, and its levels cost dollars alone, without end.`,
+      : `You cannot fight them all by hand for long. A Watchtower (${cost('watchtower')}) shoots every mutant in range by itself; the trader pays for it, and its levels cost dollars alone, without end.`,
     done: (g) => built(g, 'watchtower') > 0,
     covers: ['wave-tower', 'site'],
   },
@@ -170,7 +175,7 @@ export const STORY: StoryStep[] = [
   {
     id: 'jobs', chapter: 2, icon: 'icon_people',
     title: () => 'Give your people jobs',
-    text: () => 'Open Character (P) and its Crew tab. That is where you put each survivor to work: in the greenhouse, at a lumber camp, or on guard in a tower.',
+    text: () => 'Open Character (P) and its Base tab. That is where you put each survivor to work: in the greenhouse, at a lumber camp, or on guard in a tower.',
     done: (_g, seen) => seen.did('people'),
     covers: ['idle', 'greenhouse-empty'],
   },
@@ -272,7 +277,7 @@ export class Story {
       if (this.finished.has(step.id)) continue;
       if (!step.done(g, this.seen(step))) return step;
       this.finished.add(step.id);
-      if (step.id === this.shown) this.celebrated = step;
+      if (step.id === this.shown && !step.quietDone) this.celebrated = step;
     }
     return null;
   }
@@ -305,7 +310,7 @@ export class Story {
       const bm = boss?.mob;
       return {
         id: `raid-${g.raid.next}`, kind: 'raid', icon: 'icon_paw', kicker: `Day ${day} · wave ${g.waveNo} · level ${g.level}`,
-        title: bm ? `${bm.name} is at the camp!` : 'The camp is under attack!',
+        title: 'Mutated animals are attacking!',
         text: bm
           ? `${BOSSES[bm.boss!].note} ${left - 1 > 0 ? `${left - 1} more ${left - 1 === 1 ? 'mutant is' : 'mutants are'} with it. ` : ''}When it dies it leaves a relic.`
           : `${left} ${left === 1 ? 'mutant is' : 'mutants are'} left. Fight beside your towers and walls, and repair what you can afterwards.`,
@@ -321,7 +326,7 @@ export class Story {
       id: `goal-${today.day}-${today.goals.indexOf(todo)}`, kind: 'goal', icon: 'icon_star',
       kicker: `Day ${today.day} of ${CAMPAIGN.days} · ${today.title}`,
       title: todo.text,
-      text: wave ? `Next attack in ${mmss(g.attackIn)}: ${wave.detail}.` : 'Hold on until dawn.',
+      text: wave ? `Mutated animals attack again in ${mmss(g.attackIn)}.` : 'Hold on until dawn.',
       step: 0, steps: 0, progress: [got, today.goals.length], urgent: false,
     };
   }

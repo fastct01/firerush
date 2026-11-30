@@ -1,0 +1,293 @@
+/*
+ * The Character panel as a two-column dossier (the user, 2026-11-28: "rework and upgrade this panel", built
+ * from three design agents' variants; this is variant C): a hero card on the left, the tab's list of rows on
+ * the right, every weapon a row with its own Buy. Markup: hud.ts charSheet / dossier / gearPage / inventoryPage /
+ * peopleSheet / whoRow. Scoped to #sheet[data-sheet="people"]; one column on phones.
+ */
+/*
+ * Character panel, variant C: "Two-column dossier".
+ * Left, a tall hero card (portrait on a lit plate, the level badge pinned to it, name, level bar, then the
+ * stat lines with their icons). Right, the tab's list as rich rows: tile, name, one-line summary, and at
+ * the right the state (Owned / cost and Buy / a lock). Inventory and Crew use the same rows.
+ * Every rule is scoped to html #hud #sheet[data-sheet="people"] and loads after the project's CSS.
+ */
+
+/* ---------- the two columns ---------- */
+html #hud #sheet[data-sheet="people"] .dossier {
+  display: grid; grid-template-columns: 212px minmax(0, 1fr); gap: 14px; align-items: stretch;
+  min-height: 336px; margin-top: 0;
+}
+html #hud #sheet[data-sheet="people"] .dpage { min-width: 0; display: flex; flex-direction: column; }
+
+/* ---------- the hero card ---------- */
+html #hud #sheet[data-sheet="people"] .hero {
+  --cut: 14px;
+  --corner-line: transparent calc(var(--cut) * 0.62), var(--steel-line) calc(var(--cut) * 0.62) calc(var(--cut) * 0.8), transparent calc(var(--cut) * 0.8);
+  --corners: linear-gradient(135deg, var(--corner-line)) top left / calc(var(--cut) + 6px) calc(var(--cut) + 6px) no-repeat,
+    linear-gradient(225deg, var(--corner-line)) top right / calc(var(--cut) + 6px) calc(var(--cut) + 6px) no-repeat,
+    linear-gradient(45deg, var(--corner-line)) bottom left / calc(var(--cut) + 6px) calc(var(--cut) + 6px) no-repeat,
+    linear-gradient(315deg, var(--corner-line)) bottom right / calc(var(--cut) + 6px) calc(var(--cut) + 6px) no-repeat;
+  display: flex; flex-direction: column; gap: 6px; padding: 10px 12px 8px;
+  background: var(--corners), var(--frost), var(--plate-hi);
+  box-shadow: var(--frame);
+  clip-path: polygon(var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut));
+}
+
+/* The who block: a lit alcove with the portrait, the badge pinned on it, then the name and the level bar. */
+html #hud #sheet[data-sheet="people"] .hero .who {
+  display: flex; flex-direction: column; align-items: stretch; gap: 5px; margin: 0; padding: 0;
+  background: none; box-shadow: none; clip-path: none; border: 0; border-radius: 0;
+}
+html #hud #sheet[data-sheet="people"] .hero .pic {
+  --cut: 8px;
+  --corner-line: transparent calc(var(--cut) * 0.62), var(--steel-line) calc(var(--cut) * 0.62) calc(var(--cut) * 0.8), transparent calc(var(--cut) * 0.8);
+  --corners: linear-gradient(135deg, var(--corner-line)) top left / calc(var(--cut) + 6px) calc(var(--cut) + 6px) no-repeat,
+    linear-gradient(225deg, var(--corner-line)) top right / calc(var(--cut) + 6px) calc(var(--cut) + 6px) no-repeat,
+    linear-gradient(45deg, var(--corner-line)) bottom left / calc(var(--cut) + 6px) calc(var(--cut) + 6px) no-repeat,
+    linear-gradient(315deg, var(--corner-line)) bottom right / calc(var(--cut) + 6px) calc(var(--cut) + 6px) no-repeat;
+  position: relative; display: grid; place-items: end center; height: 92px; padding-bottom: 4px;
+  background: var(--corners), radial-gradient(ellipse 62% 62% at 50% 100%, rgba(255, 198, 124, 0.38), rgba(255, 198, 124, 0)), rgba(19, 5, 26, 0.55);
+  box-shadow: inset 0 0 0 1px rgba(232, 180, 110, 0.32);
+  clip-path: polygon(var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut));
+}
+html #hud #sheet[data-sheet="people"] .hero .pic::after {
+  content: ''; position: absolute; left: 50%; bottom: 6px; width: 66px; height: 11px; transform: translateX(-50%);
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0) 70%);
+}
+html #hud #sheet[data-sheet="people"] .hero .who .mini {
+  position: relative; z-index: 1; width: 88px; height: 88px; object-fit: contain; filter: drop-shadow(0 3px 2px rgba(0, 0, 0, 0.4));
+}
+/* The level badge (the HUD's own lv_badge art) pinned to the alcove's corner. */
+html #hud #sheet[data-sheet="people"] .hero .lv-emb {
+  position: absolute; z-index: 2; left: 9px; top: 9px; width: 40px; height: 34px; display: grid; place-items: center;
+  line-height: 1; font-size: 19px; font-weight: 800;
+}
+html #hud #sheet[data-sheet="people"] .hero .lv-emb small { display: block; font-size: 9px; font-weight: 800; margin-bottom: -3px; }
+html #hud #sheet[data-sheet="people"] .hero .lv-emb::before { width: 62px; height: 62px; }
+html #hud #sheet[data-sheet="people"] .hero .me-name { justify-content: center; font-size: 22px; letter-spacing: 0.3px; }
+html #hud #sheet[data-sheet="people"] .hero .lvl { display: flex; align-items: center; gap: 8px; padding: 0 2px; }
+html #hud #sheet[data-sheet="people"] .hero .lvbar { flex: 1; display: block; height: 8px; border-radius: 4px; background: rgba(19, 5, 26, 0.7); box-shadow: inset 0 0 0 1px rgba(232, 180, 110, 0.3); }
+html #hud #sheet[data-sheet="people"] .hero .lvbar u { display: block; height: 100%; border-radius: 4px; text-decoration: none; background: linear-gradient(180deg, #ffffff, #f0b45a); box-shadow: 0 0 6px rgba(255, 200, 122, 0.55); }
+html #hud #sheet[data-sheet="people"] .hero .lvl .dim { font-size: 11px; font-weight: 700; color: var(--ink-dim); white-space: nowrap; }
+/* "Tab switches who you play" shrinks to the key itself, on the alcove's corner (its sentence is the tooltip). */
+html #hud #sheet[data-sheet="people"] .hero .who { position: relative; }
+html #hud #sheet[data-sheet="people"] .hero .who .hint { position: absolute; z-index: 3; top: 7px; right: 7px; margin: 0; font-size: 0; }
+html #hud #sheet[data-sheet="people"] .hero .who .hint .tab { font-size: 11px; padding: 0 6px; border: 0; border-radius: 3px; color: var(--ink); background: rgba(19, 5, 26, 0.7); box-shadow: inset 0 0 0 1px rgba(232, 180, 110, 0.55); }
+
+/* ---------- the stat lines ---------- */
+html #hud #sheet[data-sheet="people"] .stats { display: flex; flex-direction: column; }
+html #hud #sheet[data-sheet="people"] .stat {
+  display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: 9px; align-items: center;
+  padding: 4px 0; border-top: 1px solid rgba(232, 180, 110, 0.2); font-size: 14px; line-height: 1.2; color: var(--ink-dim);
+}
+html #hud #sheet[data-sheet="people"] .stat > .uic { width: 23px; height: 23px; }
+html #hud #sheet[data-sheet="people"] .stat .v b { color: var(--ink); font-weight: 700; }
+html #hud #sheet[data-sheet="people"] .stat .v small { display: block; margin-top: 1px; font-size: 12px; color: var(--ink-dim); }
+html #hud #sheet[data-sheet="people"] .stat .v .dim { color: var(--ink-dim); }
+html #hud #sheet[data-sheet="people"] .stat.none > .uic { filter: grayscale(1) opacity(0.5); }
+html #hud #sheet[data-sheet="people"] .stat.health .v { display: flex; align-items: center; gap: 8px; }
+html #hud #sheet[data-sheet="people"] .stat.health .bar { flex: 1; width: auto; min-width: 40px; }
+/* The Armour upgrade sits straight under its own line, as wide as the card. */
+html #hud #sheet[data-sheet="people"] .stat.armour { border-bottom: 0; padding-bottom: 5px; }
+html #hud #sheet[data-sheet="people"] .stats > .up { width: 100%; min-height: 30px; padding: 3px 10px; margin: 0 0 4px; font-size: 14px; }
+
+/* ---------- section heads ---------- */
+html #hud #sheet[data-sheet="people"] .dpage h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 7px; padding: 0 2px; }
+html #hud #sheet[data-sheet="people"] .dpage h3:not(:first-child) { margin-top: 12px; }
+html #hud #sheet[data-sheet="people"] .dpage h3::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, rgba(232, 180, 110, 0.45), rgba(232, 180, 110, 0)); }
+
+/* ---------- the rows: one language for weapons, inventory, jobs and people ---------- */
+html #hud #sheet[data-sheet="people"] .rows { display: flex; flex-direction: column; gap: 6px; }
+html #hud #sheet[data-sheet="people"] .row {
+  --cut: 7px;
+  --corner-line: transparent calc(var(--cut) * 0.62), var(--steel-line) calc(var(--cut) * 0.62) calc(var(--cut) * 0.8), transparent calc(var(--cut) * 0.8);
+  --corners: linear-gradient(135deg, var(--corner-line)) top left / calc(var(--cut) + 6px) calc(var(--cut) + 6px) no-repeat,
+    linear-gradient(225deg, var(--corner-line)) top right / calc(var(--cut) + 6px) calc(var(--cut) + 6px) no-repeat,
+    linear-gradient(45deg, var(--corner-line)) bottom left / calc(var(--cut) + 6px) calc(var(--cut) + 6px) no-repeat,
+    linear-gradient(315deg, var(--corner-line)) bottom right / calc(var(--cut) + 6px) calc(var(--cut) + 6px) no-repeat;
+  position: relative; display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 6px 10px 6px 8px; margin: 0;
+  border: 0; border-radius: 0; font-size: 14px; color: var(--ink);
+  background: var(--corners), rgba(19, 5, 26, 0.45);
+  box-shadow: inset 0 0 0 1px rgba(232, 180, 110, 0.26);
+  clip-path: polygon(var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut));
+}
+html #hud #sheet[data-sheet="people"] .row.item { cursor: pointer; }
+html #hud #sheet[data-sheet="people"] .row.item:hover { background: var(--corners), linear-gradient(rgba(255, 200, 122, 0.09), rgba(255, 200, 122, 0.09)), rgba(19, 5, 26, 0.45); }
+/* The row in focus: the lit plate with a bright brass frame. */
+html #hud #sheet[data-sheet="people"] .row.sel {
+  --steel-line: #e8b46e;
+  background: var(--corners), var(--frost), var(--plate-hi);
+  box-shadow: inset 0 0 0 1.5px #e8b46e, inset 0 0 0 3px rgba(19, 5, 26, 0.55), inset 0 0 16px rgba(255, 200, 122, 0.22);
+}
+html #hud #sheet[data-sheet="people"] .row.empty { min-height: 40px; color: var(--ink-dim); font-size: 13px; }
+
+/* The tile: the picture on a dark well. */
+html #hud #sheet[data-sheet="people"] .row .tile {
+  position: relative; flex: none; display: grid; place-items: center; width: 54px; height: 48px;
+  background: radial-gradient(ellipse at 50% 100%, rgba(255, 198, 124, 0.2), rgba(255, 198, 124, 0) 70%), rgba(19, 5, 26, 0.55);
+  box-shadow: inset 0 0 0 1px rgba(232, 180, 110, 0.3); border-radius: 3px;
+}
+html #hud #sheet[data-sheet="people"] .row .tile img.gear { width: 46px; height: 40px; object-fit: contain; margin: 0; }
+html #hud #sheet[data-sheet="people"] .row .tile .mini { width: 42px; height: 42px; object-fit: contain; }
+html #hud #sheet[data-sheet="people"] .row .tile .lock { position: absolute; right: -6px; bottom: -6px; width: 19px; height: 19px; }
+html #hud #sheet[data-sheet="people"] .row.cant .tile img.gear { filter: grayscale(0.6) brightness(0.78); }
+
+/* Name, then one line of what it does. */
+html #hud #sheet[data-sheet="people"] .row .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+html #hud #sheet[data-sheet="people"] .row .nm { display: block; font-size: 17px; font-weight: 700; line-height: 1.1; color: var(--ink); }
+html #hud #sheet[data-sheet="people"] .row .sub { display: block; font-size: 12.5px; line-height: 1.25; color: var(--ink-dim); }
+html #hud #sheet[data-sheet="people"] .row .sub b { color: var(--ink); font-weight: 700; }
+/* A weapon's summary is a run of short facts; they wrap between facts, never inside one. */
+html #hud #sheet[data-sheet="people"] .row .sub:not(.meters) > span { display: inline-block; white-space: nowrap; margin-right: 10px; }
+html #hud #sheet[data-sheet="people"] .row.cant .nm { color: var(--ink-dim); }
+
+/* The right-hand side: the cost over Buy, or Owned, or a lock. */
+html #hud #sheet[data-sheet="people"] .row .act { flex: none; width: 108px; display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: 4px; }
+html #hud #sheet[data-sheet="people"] .row .cost { display: flex; justify-content: flex-end; gap: 4px; padding: 0; border: 0; background: none; box-shadow: none; }
+html #hud #sheet[data-sheet="people"] .row .cost span {
+  display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px 1px 5px; font-size: 13px; font-weight: 700; color: var(--ink);
+  background: rgba(19, 5, 26, 0.6); box-shadow: inset 0 0 0 1px rgba(232, 180, 110, 0.38); border-radius: 2px;
+}
+html #hud #sheet[data-sheet="people"] .row .cost span.lack { color: #ffb4ac; background: rgba(94, 24, 32, 0.6); box-shadow: inset 0 0 0 1px rgba(240, 122, 122, 0.75); }
+html #hud #sheet[data-sheet="people"] .row.locked .cost { opacity: 0.62; }
+html #hud #sheet[data-sheet="people"] .row .cost .uic { width: 15px; height: 15px; margin: 0; }
+html #hud #sheet[data-sheet="people"] .row .need { display: flex; align-items: center; justify-content: flex-end; gap: 4px; font-size: 12px; color: var(--ink-dim); white-space: nowrap; }
+html #hud #sheet[data-sheet="people"] .row .need .uic { width: 15px; height: 15px; margin: 0; }
+html #hud #sheet[data-sheet="people"] .row .state .uic { width: 20px; height: 20px; margin: 0; }
+html #hud #sheet[data-sheet="people"] .row .state { display: flex; align-items: center; justify-content: flex-end; gap: 6px; font-size: 15px; font-weight: 700; color: #7fe0b4; }
+html #hud #sheet[data-sheet="people"] .row .count { display: flex; justify-content: flex-end; align-items: baseline; gap: 4px; font-size: 13px; color: var(--ink-dim); }
+html #hud #sheet[data-sheet="people"] .row .count b { font-size: 22px; font-weight: 800; color: var(--ink); }
+html #hud #sheet[data-sheet="people"] .row .count i { font-style: normal; }
+html #hud #sheet[data-sheet="people"] .row button.buy:not(.sq):not(.roundbtn):not(.close) { width: 100%; min-height: 27px; padding: 2px 10px; font-size: 14.5px; }
+
+/* People: temperature and two bars under the name. */
+html #hud #sheet[data-sheet="people"] .row .pill { margin-left: 6px; }
+html #hud #sheet[data-sheet="people"] .row .meters { display: flex; align-items: center; gap: 8px; margin-top: 1px; }
+html #hud #sheet[data-sheet="people"] .row .meters .t { color: var(--ink); font-weight: 700; min-width: 40px; }
+html #hud #sheet[data-sheet="people"] .row .meters .m { display: inline-flex; align-items: center; gap: 4px; }
+html #hud #sheet[data-sheet="people"] .row .meters .uic { width: 15px; height: 15px; margin: 0; }
+html #hud #sheet[data-sheet="people"] .row .meters .bar { width: 58px; }
+/* Jobs: − 0/2 + */
+html #hud #sheet[data-sheet="people"] .row .act.step { width: auto; flex-direction: row; align-items: center; gap: 8px; }
+html #hud #sheet[data-sheet="people"] .row .step b { display: inline-flex; align-items: center; gap: 4px; min-width: 46px; justify-content: center; font-size: 15px; }
+html #hud #sheet[data-sheet="people"] .row .act.step button:not(.sq):not(.roundbtn):not(.close):not(.buy) { width: 40px; min-width: 0; min-height: 30px; padding: 0; }
+html #hud #sheet[data-sheet="people"] .row .step .uic { width: 16px; height: 16px; margin: 0; }
+html #hud #sheet[data-sheet="people"] .row .act button:not(.sq):not(.roundbtn):not(.close):not(.buy) { min-width: 64px; }
+html #hud #sheet[data-sheet="people"] .stat .bad { color: #ff9a9a; }
+html #hud #sheet[data-sheet="people"] .dpage > .desc { margin: 10px 2px 0; font-size: 13px; }
+
+/* ---------- one column: phones, and any window narrower than the two-column layout can bear ---------- */
+html #hud.touch #sheet[data-sheet="people"] .dossier { grid-template-columns: minmax(0, 1fr); gap: 8px; min-height: 0; }
+/* The hero card becomes an ID strip: portrait, badge, name, and the Armour button at its right end. */
+html #hud.touch #sheet[data-sheet="people"] .hero { --cut: 10px; position: relative; padding: 8px 10px 6px; gap: 4px; }
+html #hud.touch #sheet[data-sheet="people"] .hero .who { display: flex; flex-direction: row; align-items: center; gap: 8px; min-height: 46px; }
+html #hud.touch #sheet[data-sheet="people"] .hero .pic { display: contents; }
+html #hud.touch #sheet[data-sheet="people"] .hero .pic::after { display: none; }
+html #hud.touch #sheet[data-sheet="people"] .hero .who .mini { width: 46px; height: 46px; background: radial-gradient(ellipse 50% 30% at 50% 94%, rgba(255, 198, 124, 0.38), rgba(255, 198, 124, 0)); filter: none; }
+html #hud.touch #sheet[data-sheet="people"] .hero .lv-emb { position: relative; left: auto; top: auto; flex: none; width: 30px; height: 26px; font-size: 14px; }
+html #hud.touch #sheet[data-sheet="people"] .hero .lv-emb small { font-size: 7px; margin-bottom: -2px; }
+html #hud.touch #sheet[data-sheet="people"] .hero .lv-emb::before { width: 44px; height: 44px; }
+html #hud.touch #sheet[data-sheet="people"] .hero .me-name { justify-content: flex-start; font-size: 20px; }
+html #hud.touch #sheet[data-sheet="people"] .hero .lvl, html #hud.touch #sheet[data-sheet="people"] .hero .who .hint { display: none; }
+html #hud.touch #sheet[data-sheet="people"] .stats { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 12px; }
+html #hud.touch #sheet[data-sheet="people"] .stat { padding: 4px 0; font-size: 13px; column-gap: 7px; grid-template-columns: 22px minmax(0, 1fr); }
+html #hud.touch #sheet[data-sheet="people"] .stat > .uic { width: 21px; height: 21px; }
+html #hud.touch #sheet[data-sheet="people"] .stat .v small { font-size: 11.5px; }
+html #hud.touch #sheet[data-sheet="people"] .stat.meal small { display: none; }
+html #hud.touch #sheet[data-sheet="people"] .stats > .up { position: absolute; top: 15px; right: 10px; width: auto; min-height: 32px; margin: 0; padding: 3px 10px; }
+/* Section heads: only where they say something (Jobs, People); the weapons need no Axes / Crossbows. */
+html #hud.touch #sheet[data-sheet="people"] .dpage h3 { margin: 0 0 5px; font-size: 13px; }
+html #hud.touch #sheet[data-sheet="people"] .dpage h3:not(:first-child) { margin-top: 8px; }
+html #hud.touch #sheet[data-sheet="people"] .dpage h3.grp { display: none; }
+html #hud.touch #sheet[data-sheet="people"] .rows { gap: 5px; }
+html #hud.touch #sheet[data-sheet="people"] .row { --cut: 6px; min-height: 46px; padding: 5px 8px 5px 6px; gap: 8px; }
+html #hud.touch #sheet[data-sheet="people"] .row .tile { width: 42px; height: 38px; }
+html #hud.touch #sheet[data-sheet="people"] .row .tile img.gear { width: 36px; height: 32px; }
+html #hud.touch #sheet[data-sheet="people"] .row .tile .mini { width: 34px; height: 34px; }
+html #hud.touch #sheet[data-sheet="people"] .row .nm { font-size: 15.5px; }
+html #hud.touch #sheet[data-sheet="people"] .row .sub { font-size: 11.5px; }
+/* Weapons: only the row in focus shows its summary, so the whole list stays in view. */
+html #hud.touch #sheet[data-sheet="people"] .row.weapon:not(.sel) .sub, html #hud.touch #sheet[data-sheet="people"] .row .sub .more { display: none; }
+html #hud.touch #sheet[data-sheet="people"] .row .act, html #hud.touch #sheet[data-sheet="people"] .row .act.step { width: auto; max-width: 64%; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 6px; }
+html #hud.touch #sheet[data-sheet="people"] .row .need { width: 100%; }
+html #hud.touch #sheet[data-sheet="people"] .row .cost span { padding: 1px 5px 1px 4px; font-size: 12.5px; }
+html #hud.touch #sheet[data-sheet="people"] .row .cost .uic { width: 14px; height: 14px; }
+html #hud.touch #sheet[data-sheet="people"] .row button.buy:not(.sq):not(.roundbtn):not(.close) { width: 54px; min-height: 28px; }
+html #hud.touch #sheet[data-sheet="people"] .row .count b { font-size: 19px; }
+html #hud.touch #sheet[data-sheet="people"] .row .meters { gap: 6px; flex-wrap: wrap; }
+html #hud.touch #sheet[data-sheet="people"] .row .meters .bar { width: 40px; }
+
+/* The same, for a desktop window too narrow for two columns. */
+@media (max-width: 640px) {
+  html #hud #sheet[data-sheet="people"] .dossier { grid-template-columns: minmax(0, 1fr); gap: 8px; min-height: 0; }
+/* The hero card becomes an ID strip: portrait, badge, name, and the Armour button at its right end. */
+  html #hud #sheet[data-sheet="people"] .hero { --cut: 10px; position: relative; padding: 8px 10px 6px; gap: 4px; }
+  html #hud #sheet[data-sheet="people"] .hero .who { display: flex; flex-direction: row; align-items: center; gap: 8px; min-height: 46px; }
+  html #hud #sheet[data-sheet="people"] .hero .pic { display: contents; }
+  html #hud #sheet[data-sheet="people"] .hero .pic::after { display: none; }
+  html #hud #sheet[data-sheet="people"] .hero .who .mini { width: 46px; height: 46px; background: radial-gradient(ellipse 50% 30% at 50% 94%, rgba(255, 198, 124, 0.38), rgba(255, 198, 124, 0)); filter: none; }
+  html #hud #sheet[data-sheet="people"] .hero .lv-emb { position: relative; left: auto; top: auto; flex: none; width: 30px; height: 26px; font-size: 14px; }
+  html #hud #sheet[data-sheet="people"] .hero .lv-emb small { font-size: 7px; margin-bottom: -2px; }
+  html #hud #sheet[data-sheet="people"] .hero .lv-emb::before { width: 44px; height: 44px; }
+  html #hud #sheet[data-sheet="people"] .hero .me-name { justify-content: flex-start; font-size: 20px; }
+  html #hud #sheet[data-sheet="people"] .hero .lvl, html #hud #sheet[data-sheet="people"] .hero .who .hint { display: none; }
+  html #hud #sheet[data-sheet="people"] .stats { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 12px; }
+  html #hud #sheet[data-sheet="people"] .stat { padding: 4px 0; font-size: 13px; column-gap: 7px; grid-template-columns: 22px minmax(0, 1fr); }
+  html #hud #sheet[data-sheet="people"] .stat > .uic { width: 21px; height: 21px; }
+  html #hud #sheet[data-sheet="people"] .stat .v small { font-size: 11.5px; }
+  html #hud #sheet[data-sheet="people"] .stat.meal small { display: none; }
+  html #hud #sheet[data-sheet="people"] .stats > .up { position: absolute; top: 15px; right: 10px; width: auto; min-height: 32px; margin: 0; padding: 3px 10px; }
+/* Section heads: only where they say something (Jobs, People); the weapons need no Axes / Crossbows. */
+  html #hud #sheet[data-sheet="people"] .dpage h3 { margin: 0 0 5px; font-size: 13px; }
+  html #hud #sheet[data-sheet="people"] .dpage h3:not(:first-child) { margin-top: 8px; }
+  html #hud #sheet[data-sheet="people"] .dpage h3.grp { display: none; }
+  html #hud #sheet[data-sheet="people"] .rows { gap: 5px; }
+  html #hud #sheet[data-sheet="people"] .row { --cut: 6px; min-height: 46px; padding: 5px 8px 5px 6px; gap: 8px; }
+  html #hud #sheet[data-sheet="people"] .row .tile { width: 42px; height: 38px; }
+  html #hud #sheet[data-sheet="people"] .row .tile img.gear { width: 36px; height: 32px; }
+  html #hud #sheet[data-sheet="people"] .row .tile .mini { width: 34px; height: 34px; }
+  html #hud #sheet[data-sheet="people"] .row .nm { font-size: 15.5px; }
+  html #hud #sheet[data-sheet="people"] .row .sub { font-size: 11.5px; }
+/* Weapons: only the row in focus shows its summary, so the whole list stays in view. */
+  html #hud #sheet[data-sheet="people"] .row.weapon:not(.sel) .sub, html #hud #sheet[data-sheet="people"] .row .sub .more { display: none; }
+  html #hud #sheet[data-sheet="people"] .row .act, html #hud #sheet[data-sheet="people"] .row .act.step { width: auto; max-width: 64%; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 6px; }
+  html #hud #sheet[data-sheet="people"] .row .need { width: 100%; }
+  html #hud #sheet[data-sheet="people"] .row .cost span { padding: 1px 5px 1px 4px; font-size: 12.5px; }
+  html #hud #sheet[data-sheet="people"] .row .cost .uic { width: 14px; height: 14px; }
+  html #hud #sheet[data-sheet="people"] .row button.buy:not(.sq):not(.roundbtn):not(.close) { width: 54px; min-height: 28px; }
+  html #hud #sheet[data-sheet="people"] .row .count b { font-size: 19px; }
+  html #hud #sheet[data-sheet="people"] .row .meters { gap: 6px; flex-wrap: wrap; }
+  html #hud #sheet[data-sheet="people"] .row .meters .bar { width: 40px; }
+}
+
+/* The Upgrades tab: the shop alone, no hero card (the user, 2026-11-29: it told you about yourself again), so
+   its list is as wide as the panel, on every screen. Last in the file, so it wins over the one-column rules above. */
+html #hud #sheet[data-sheet="people"] .dossier.solo { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+/* The sharp portrait (ui/portrait_hero.png, 2026-11-29) fills its box more tightly than the atlas still did:
+   a little smaller, so the hood clears the alcove's top edge. */
+html #hud #sheet[data-sheet="people"] .hero .who .mini { width: 80px; height: 80px; }
+
+/* The Base tab's card has no portrait over its numbers (the user, 2026-11-29): no rule above its first line (its first
+   two on a phone, where they sit side by side). */
+html #hud #sheet[data-sheet="people"] .hero.nowho .stat:first-child { border-top: 0; }
+html #hud.touch #sheet[data-sheet="people"] .hero.nowho .stat:nth-child(2) { border-top: 0; }
+@media (max-width: 640px) { html #hud #sheet[data-sheet="people"] .hero.nowho .stat:nth-child(2) { border-top: 0; } }
+
+/* A bigger level badge on the hero card (the user, 2026-11-29: "make this badge bigger"): about 1.4 times, on
+   desktops and phones alike. */
+html #hud #sheet[data-sheet="people"] .hero .lv-emb { left: 14px; top: 13px; width: 56px; height: 48px; font-size: 27px; }
+html #hud #sheet[data-sheet="people"] .hero .lv-emb small { font-size: 12px; margin-bottom: -4px; }
+html #hud #sheet[data-sheet="people"] .hero .lv-emb::before { width: 88px; height: 88px; }
+html #hud.touch #sheet[data-sheet="people"] .hero .lv-emb { left: auto; top: auto; width: 40px; height: 34px; font-size: 19px; }
+html #hud.touch #sheet[data-sheet="people"] .hero .lv-emb small { font-size: 9px; margin-bottom: -3px; }
+html #hud.touch #sheet[data-sheet="people"] .hero .lv-emb::before { width: 60px; height: 60px; }
+@media (max-width: 640px) {
+  html #hud #sheet[data-sheet="people"] .hero .lv-emb { left: auto; top: auto; width: 40px; height: 34px; font-size: 19px; }
+  html #hud #sheet[data-sheet="people"] .hero .lv-emb small { font-size: 9px; margin-bottom: -3px; }
+  html #hud #sheet[data-sheet="people"] .hero .lv-emb::before { width: 60px; height: 60px; }
+}
+/* ...and on a desktop the portrait steps right to make room for it, its shadow with it (on a phone they sit in a row). */
+html #hud #sheet[data-sheet="people"] .hero .who .mini { transform: translateX(24px); }
+html #hud #sheet[data-sheet="people"] .hero .pic::after { margin-left: 24px; }
+html #hud.touch #sheet[data-sheet="people"] .hero .who .mini { transform: none; }
+@media (max-width: 640px) { html #hud #sheet[data-sheet="people"] .hero .who .mini { transform: none; } }

@@ -1,0 +1,27 @@
+/*
+ * One face for every piece of text (the user, 2026-11-28: "use this font for all characters", pointing at
+ * the story title): one face (below). frost.css and the skin files
+ * refer to it as --serif (the name is historic); titles drop the capitals, wide spacing and small caps
+ * they had, and are told apart by size, weight and colour.
+ */
+/* Since 2026-11-28 (the user: "change the whole font to something similar but still different") the face is
+   Baloo 2 (SIL Open Font License, @fontsource/baloo-2, Latin): bold and rounded like Firerush Survival but
+   wider and more open. Its digits are of one width with tabular-nums (set on :root), so counters do not
+   jump. Its own line spacing is tall, so the line height is set near the old face's, or every box would grow. */
+@font-face { font-family: 'Firerush Text'; src: url('../../../node_modules/@fontsource/baloo-2/files/baloo-2-latin-500-normal.woff2') format('woff2'); font-weight: 400 549; font-display: swap; }
+@font-face { font-family: 'Firerush Text'; src: url('../../../node_modules/@fontsource/baloo-2/files/baloo-2-latin-600-normal.woff2') format('woff2'); font-weight: 550 649; font-display: swap; }
+@font-face { font-family: 'Firerush Text'; src: url('../../../node_modules/@fontsource/baloo-2/files/baloo-2-latin-700-normal.woff2') format('woff2'); font-weight: 650 749; font-display: swap; }
+@font-face { font-family: 'Firerush Text'; src: url('../../../node_modules/@fontsource/baloo-2/files/baloo-2-latin-800-normal.woff2') format('woff2'); font-weight: 750 1000; font-display: swap; }
+:root {
+  --serif: 'Firerush Text', 'Firerush Survival', 'Arial Narrow', system-ui, sans-serif;
+  font-family: var(--serif);
+  line-height: 1.2;
+}
+html #hud .ribbon, html .modal h1, html #hud .sheet h3, html #hud .inspect h2, html #hud .st-title, html #hud .st-kicker,
+html #hud .jtabs button:not(.sq):not(.roundbtn):not(.close), html #hud .cl-lvl > span:first-child, html #hud .cl-row .num,
+html .boot-title {
+  font-family: var(--serif); font-variant: normal; text-transform: none; letter-spacing: 0.2px;
+}
+html #hud .ribbon, html .modal h1, html #hud .sheet h3, html #hud .inspect h2, html #hud .st-title, html .boot-title { font-weight: 800; }
+html #hud .jtabs button:not(.sq):not(.roundbtn):not(.close), html #hud .cl-lvl > span:first-child, html #hud .cl-row .num { font-weight: 700; }
+html #hud .sheet h3 { font-size: 15px; }

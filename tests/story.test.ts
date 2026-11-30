@@ -50,6 +50,18 @@ describe('the starter story', () => {
     expect(story.takeCompleted()).toBeNull(); // only once
   });
 
+  it('finishing "Chop down a tree" shows no Done card, the next step just comes in', () => {
+    const g = quiet();
+    const story = new Story();
+    walk(g, story);
+    expect(story.view(g)!.id).toBe('chop');
+    story.takeCompleted();
+    g.produced.wood = g.treeWood;
+    expect(story.view(g)!.id).toBe('bear');
+    expect(story.takeCompleted()).toBeNull();
+    for (let i = 0; i < 5; i++) { story.view(g); expect(story.takeCompleted()).toBeNull(); } // nor later on
+  });
+
   it('the first bear comes within the first minute and takes the card over, wherever the player has got to', () => {
     const g = new Game(1234);
     const story = new Story();
@@ -60,7 +72,7 @@ describe('the starter story', () => {
     expect(g.raid.active).toBe(true);
     expect(g.animals.filter((a) => a.raid).every((a) => a.kind === 'bear' || a.kind === 'wolf')).toBe(true);
     const v = story.view(g)!;
-    expect(v).toMatchObject({ id: 'bear', urgent: true, title: 'Fight the bear!' });
+    expect(v).toMatchObject({ id: 'bear', urgent: true, title: 'Fight the mutated animals!' });
     expect(v.text).toMatch(/axe/);
   });
 
@@ -70,7 +82,7 @@ describe('the starter story', () => {
     walk(g, story);
     g.produced.wood = g.treeWood;
     expect(story.view(g)!.id).toBe('bear');
-    expect(story.view(g)!.title).toBe('A bear is coming');
+    expect(story.view(g)!.title).toBe('Mutated animals are coming');
     g.raid.at = g.time;
     g.step();
     const h = g.hero!;
@@ -85,7 +97,7 @@ describe('the starter story', () => {
     expect(g.raid.survived).toBe(1);
     expect(h.alive).toBe(true);
     expect(g.kills).toBe(planWave(1, 1, g.seed).bodies);
-    expect(g.resources.cash).toBeGreaterThan(0); // the bounties
+    expect(g.resources.cash).toBe(0); // wolves and bears pay no bounty
     expect(story.view(g)!.id).toBe('haul'); // and the story moves on
   });
 

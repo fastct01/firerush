@@ -18,6 +18,9 @@ export interface FrameSample {
   quality: number;
   gridSize: number;
   particles: number;
+  /** Mutants on the field (0 in the settlement scenario, which has none), and sprites drawn: the siege benchmark's load. */
+  mobs: number;
+  sprites: number;
 }
 
 export function percentile(sorted: number[], p: number): number {

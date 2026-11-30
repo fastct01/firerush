@@ -1,0 +1,1007 @@
+/* Owned by session firerush-e7 (imported LAST in src/main.ts). Built once on 2026-11-29 by a design workflow (three
+   designers, two judges, an integrator, a critic) from a scratchpad source and build script that do not live in the
+   repo: edit THIS file directly from now on. The id is written twice on purpose (see below). */
+/*
+ * cold.inc: the Character panel (Inventory, Upgrades, Base), drawn after the user's mock-up (2026-11-29).
+ * A riveted gunmetal frame (kit --inc-frame) round a deep purple plate; one stepped steel header plate (the person
+ * glyph and "Character", then a lower ledge with "///" ending in a point), a lime light in a groove along the
+ * frame's top band and a hexagonal riveted close key; three steel folder tabs with glyphs, the open one framed in
+ * glowing lime with a hot lime foot; under them a chamfered inner panel in a lavender-steel rim holding the hero
+ * card (its own riveted frame, hazard stripes on its outer sides, a riveted chamfered name plate) and the list
+ * (purple plates, the chosen one rimmed in lime with stripes in its corner); lime keys in steel bezels; an info
+ * line; a bottom bar set into the frame's bottom band (a steel block with a hazard plate, two lime light strips).
+ *
+ * Markup: src/ui/hud.ts charSheet / dossier / whoRow / inventoryPage / gearPage / peopleSheet. Loads after every
+ * other stylesheet and sets frame, header, close key and tabs in full (it does not lean on panels.css or frost.css
+ * looks). Every rule is scoped to html #hud #sheet#sheet[data-sheet=people] (built by build.py from the single-id
+ * source): the id twice is one id more than any rule in the generic panels skin (inc/panels.css), whose .jtabs
+ * :not() chains outnumber these rules' classes, so they never win here.
+ *
+ * Scrolling: the sheet scrolls itself (its scrollTop survives the innerHTML refresh), so the frame stays put while
+ * the body moves. The header, the tabs and the bottom bar are sticky and repaint the frame's face and bands over
+ * what scrolls under them (the plate gradient is laid out from the box edges, so the repaint has no seam). Where
+ * scroll timelines exist the scroll bar is hidden and a lime chevron on the bottom bar shows while there is more
+ * below (a scroll-linked fade, nothing to restart); elsewhere a thin lime scroll bar shows on the right rail.
+ * Glyphs are CSS masks coloured with background-color (person, backpack, wrench and screwdriver, fort, info, "//").
+ *
+ * Motion (only with prefers-reduced-motion: no-preference): the panel's innerHTML is replaced on every change,
+ * so nothing inside it is animated. One clock on #sheet itself (never replaced) drives three registered custom
+ * properties that the parts read: --ch-breathe (the lights breathe; stepped, about 5 changes a second),
+ * --ch-glint (a glint over the name plate now and then), --ch-sweep (a soft light over the chosen row now and
+ * then). Phones keep only the breathing. The clock stops with the panel: the rule matches only while the sheet
+ * shows this panel, and a hidden sheet is display: none.
+ * Phones (#hud.touch) and desktop windows under 640px get one column and a slimmer frame (the same block twice).
+ */
+@property --ch-breathe { syntax: '<number>'; inherits: true; initial-value: 1; }
+@property --ch-glint { syntax: '<number>'; inherits: true; initial-value: -80; }
+@property --ch-sweep { syntax: '<number>'; inherits: true; initial-value: -40; }
+
+/* ---------- the sheet: frame, face, metrics ---------- */
+html #hud #sheet#sheet[data-sheet="people"] {
+  --chW: 30px;                 /* the frame's border-image width (steel band about 14px) */
+  --chP: 18px;                 /* side padding inside the frame */
+  --chB: 8px;                  /* where the face starts under the band */
+  /* Desktop: one height for all three tabs (the header never moves on a tab click). The sheet stands on the bottom
+     bar's band (94px at the foot of the window); vh - 300px keeps its top about 12px under the objective chip. */
+  --chSheetH: clamp(380px, calc(100vh - 300px), 620px);
+  --chH: calc(var(--chSheetH) - 2 * var(--chB));  /* the face gradient's length, so the sticky head, tabs and foot repaint the face */
+  --chHead: 50px;              /* the header's height (the tabs stick under it) */
+  --chTabs: 51px;              /* the tabs' height */
+  --chFoot: 30px;              /* the bottom bar's height (and 6px above it) */
+  --chPage: calc(var(--chSheetH) - var(--chHead) - var(--chTabs) - var(--chFoot) - 6px);  /* the page's visible height */
+  --rS: 12px; --rP: 16px; --rL: 96px;   /* the header plate: its step, the ledge's point, the ledge's length */
+  --ch-ink: var(--inc-ink, #120d18);
+  --ch-lime: var(--inc-green, #a6f52a);
+  --ch-lime-hi: var(--inc-green-hi, #eaffb4);
+  --ch-lime-lo: var(--inc-green-deep, #3f9a14);
+  --ch-glow: var(--inc-glow, rgba(150, 250, 40, 0.55));
+  /* Violet steel, as the mock-up's metal (the kit's frames are redrawn in it by build.py: --ch-frame-src). To go
+     back to the HUD's grey gunmetal, point --ch-frame-src / --ch-frame-thin-src at the kit's and grey these. */
+  --ch-steel: linear-gradient(180deg, #efe4f7 0, #b7a2cf 22%, #7d6895 50%, #574869 78%, #362b42 100%);
+  --ch-steel-dim: linear-gradient(180deg, #a593b5 0, #6f5a84 45%, #43345a 100%);
+  --ch-frame-src: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g1' gradientUnits='userSpaceOnUse' x1='32' y1='1.4' x2='32' y2='10'%3E%3Cstop offset='0' stop-color='%23e2d3f1'/%3E%3Cstop offset='0.2' stop-color='%23ad9ac1'/%3E%3Cstop offset='0.5' stop-color='%237d6a90'/%3E%3Cstop offset='0.78' stop-color='%235a4c67'/%3E%3Cstop offset='1' stop-color='%23352d3d'/%3E%3C/linearGradient%3E%3ClinearGradient id='g2' gradientUnits='userSpaceOnUse' x1='59.01' y1='4.99' x2='48.5' y2='15.5'%3E%3Cstop offset='0' stop-color='%23a894bd'/%3E%3Cstop offset='0.2' stop-color='%23927ca7'/%3E%3Cstop offset='0.5' stop-color='%23746285'/%3E%3Cstop offset='0.78' stop-color='%2360516f'/%3E%3Cstop offset='1' stop-color='%234f435b'/%3E%3C/linearGradient%3E%3ClinearGradient id='g3' gradientUnits='userSpaceOnUse' x1='62.6' y1='32' x2='54' y2='32'%3E%3Cstop offset='0' stop-color='%23382f41'/%3E%3Cstop offset='0.2' stop-color='%234b3f56'/%3E%3Cstop offset='0.5' stop-color='%235c4e6b'/%3E%3Cstop offset='0.78' stop-color='%23716082'/%3E%3Cstop offset='1' stop-color='%238d77a2'/%3E%3C/linearGradient%3E%3ClinearGradient id='g4' gradientUnits='userSpaceOnUse' x1='59.01' y1='59.01' x2='48.5' y2='48.5'%3E%3Cstop offset='0' stop-color='%2326202c'/%3E%3Cstop offset='0.2' stop-color='%23382f41'/%3E%3Cstop offset='0.5' stop-color='%2352455f'/%3E%3Cstop offset='0.78' stop-color='%237e6b91'/%3E%3Cstop offset='1' stop-color='%23b8a5ca'/%3E%3C/linearGradient%3E%3ClinearGradient id='g5' gradientUnits='userSpaceOnUse' x1='32' y1='62.6' x2='32' y2='54'%3E%3Cstop offset='0' stop-color='%231e1a23'/%3E%3Cstop offset='0.2' stop-color='%23312938'/%3E%3Cstop offset='0.5' stop-color='%234d4159'/%3E%3Cstop offset='0.78' stop-color='%23846f98'/%3E%3Cstop offset='1' stop-color='%23d0c0e1'/%3E%3C/linearGradient%3E%3ClinearGradient id='g6' gradientUnits='userSpaceOnUse' x1='4.99' y1='59.01' x2='15.5' y2='48.5'%3E%3Cstop offset='0' stop-color='%232a2330'/%3E%3Cstop offset='0.2' stop-color='%233d3346'/%3E%3Cstop offset='0.5' stop-color='%23554862'/%3E%3Cstop offset='0.78' stop-color='%23816d95'/%3E%3Cstop offset='1' stop-color='%23bcaace'/%3E%3C/linearGradient%3E%3ClinearGradient id='g7' gradientUnits='userSpaceOnUse' x1='1.4' y1='32' x2='10' y2='32'%3E%3Cstop offset='0' stop-color='%23443a4f'/%3E%3Cstop offset='0.2' stop-color='%23594b67'/%3E%3Cstop offset='0.5' stop-color='%23695979'/%3E%3Cstop offset='0.78' stop-color='%237a678d'/%3E%3Cstop offset='1' stop-color='%239a85af'/%3E%3C/linearGradient%3E%3ClinearGradient id='g8' gradientUnits='userSpaceOnUse' x1='4.99' y1='4.99' x2='15.5' y2='15.5'%3E%3Cstop offset='0' stop-color='%23ac98c0'/%3E%3Cstop offset='0.2' stop-color='%239680ab'/%3E%3Cstop offset='0.5' stop-color='%2377658a'/%3E%3Cstop offset='0.78' stop-color='%23635472'/%3E%3Cstop offset='1' stop-color='%23534660'/%3E%3C/linearGradient%3E%3ClinearGradient id='g9' gradientUnits='userSpaceOnUse' x1='0' y1='6.75' x2='0' y2='13.95'%3E%3Cstop offset='0' stop-color='%23292330'/%3E%3Cstop offset='1' stop-color='%239681ab'/%3E%3C/linearGradient%3E%3CradialGradient id='g10' gradientUnits='userSpaceOnUse' cx='9.09' cy='8.91' r='5.4'%3E%3Cstop offset='0' stop-color='%23fff7ff'/%3E%3Cstop offset='0.3' stop-color='%23d2c1e2'/%3E%3Cstop offset='0.7' stop-color='%23816d95'/%3E%3Cstop offset='1' stop-color='%2342374c'/%3E%3C/radialGradient%3E%3ClinearGradient id='g11' gradientUnits='userSpaceOnUse' x1='0' y1='6.75' x2='0' y2='13.95'%3E%3Cstop offset='0' stop-color='%23292330'/%3E%3Cstop offset='1' stop-color='%239681ab'/%3E%3C/linearGradient%3E%3CradialGradient id='g12' gradientUnits='userSpaceOnUse' cx='52.39' cy='8.91' r='5.4'%3E%3Cstop offset='0' stop-color='%23fff7ff'/%3E%3Cstop offset='0.3' stop-color='%23d2c1e2'/%3E%3Cstop offset='0.7' stop-color='%23816d95'/%3E%3Cstop offset='1' stop-color='%2342374c'/%3E%3C/radialGradient%3E%3ClinearGradient id='g13' gradientUnits='userSpaceOnUse' x1='0' y1='50.05' x2='0' y2='57.25'%3E%3Cstop offset='0' stop-color='%23292330'/%3E%3Cstop offset='1' stop-color='%239681ab'/%3E%3C/linearGradient%3E%3CradialGradient id='g14' gradientUnits='userSpaceOnUse' cx='52.39' cy='52.21' r='5.4'%3E%3Cstop offset='0' stop-color='%23fff7ff'/%3E%3Cstop offset='0.3' stop-color='%23d2c1e2'/%3E%3Cstop offset='0.7' stop-color='%23816d95'/%3E%3Cstop offset='1' stop-color='%2342374c'/%3E%3C/radialGradient%3E%3ClinearGradient id='g15' gradientUnits='userSpaceOnUse' x1='0' y1='50.05' x2='0' y2='57.25'%3E%3Cstop offset='0' stop-color='%23292330'/%3E%3Cstop offset='1' stop-color='%239681ab'/%3E%3C/linearGradient%3E%3CradialGradient id='g16' gradientUnits='userSpaceOnUse' cx='9.09' cy='52.21' r='5.4'%3E%3Cstop offset='0' stop-color='%23fff7ff'/%3E%3Cstop offset='0.3' stop-color='%23d2c1e2'/%3E%3Cstop offset='0.7' stop-color='%23816d95'/%3E%3Cstop offset='1' stop-color='%2342374c'/%3E%3C/radialGradient%3E%3C/defs%3E%3Cpath d='M8,0 L56,0 L64,8 L64,56 L56,64 L8,64 L0,56 L0,8 Z M21.54,11.3 L42.46,11.3 L52.7,21.54 L52.7,42.46 L42.46,52.7 L21.54,52.7 L11.3,42.46 L11.3,21.54 Z' fill='%23120d18' fill-rule='evenodd'/%3E%3Cpath d='M8.58,1.4 L55.42,1.4 L62.6,8.58 L62.6,55.42 L55.42,62.6 L8.58,62.6 L1.4,55.42 L1.4,8.58 Z M21,10 L43,10 L54,21 L54,43 L43,54 L21,54 L10,43 L10,21 Z' fill='%236a5a7b' fill-rule='evenodd'/%3E%3Cpolygon points='8.58,1.4 55.42,1.4 43,10 21,10' fill='url(%23g1)' stroke='url(%23g1)' stroke-width='.35' stroke-linejoin='round'/%3E%3Cpolygon points='55.42,1.4 62.6,8.58 54,21 43,10' fill='url(%23g2)' stroke='url(%23g2)' stroke-width='.35' stroke-linejoin='round'/%3E%3Cpolygon points='62.6,8.58 62.6,55.42 54,43 54,21' fill='url(%23g3)' stroke='url(%23g3)' stroke-width='.35' stroke-linejoin='round'/%3E%3Cpolygon points='62.6,55.42 55.42,62.6 43,54 54,43' fill='url(%23g4)' stroke='url(%23g4)' stroke-width='.35' stroke-linejoin='round'/%3E%3Cpolygon points='55.42,62.6 8.58,62.6 21,54 43,54' fill='url(%23g5)' stroke='url(%23g5)' stroke-width='.35' stroke-linejoin='round'/%3E%3Cpolygon points='8.58,62.6 1.4,55.42 10,43 21,54' fill='url(%23g6)' stroke='url(%23g6)' stroke-width='.35' stroke-linejoin='round'/%3E%3Cpolygon points='1.4,55.42 1.4,8.58 10,21 10,43' fill='url(%23g7)' stroke='url(%23g7)' stroke-width='.35' stroke-linejoin='round'/%3E%3Cpolygon points='1.4,8.58 8.58,1.4 21,10 10,21' fill='url(%23g8)' stroke='url(%23g8)' stroke-width='.35' stroke-linejoin='round'/%3E%3Cpath d='M21,10 L43,10 L54,21 L54,43 L43,54 L21,54 L10,43 L10,21 Z M21.54,11.3 L42.46,11.3 L52.7,21.54 L52.7,42.46 L42.46,52.7 L21.54,52.7 L11.3,42.46 L11.3,21.54 Z' fill='%23120d18' fill-rule='evenodd' fill-opacity='.92'/%3E%3Cpath d='M20.5,1.4 L20.5,10.5' stroke='%23120d18' stroke-opacity='.85' stroke-width='1.1'/%3E%3Cpath d='M21.4,1.4 L21.4,10.5' stroke='%23fff7ff' stroke-opacity='.28' stroke-width='.6'/%3E%3Cpath d='M43.5,1.4 L43.5,10.5' stroke='%23120d18' stroke-opacity='.85' stroke-width='1.1'/%3E%3Cpath d='M42.6,1.4 L42.6,10.5' stroke='%23fff7ff' stroke-opacity='.28' stroke-width='.6'/%3E%3Cpath d='M20.5,62.6 L20.5,53.5' stroke='%23120d18' stroke-opacity='.85' stroke-width='1.1'/%3E%3Cpath d='M21.4,62.6 L21.4,53.5' stroke='%23fff7ff' stroke-opacity='.28' stroke-width='.6'/%3E%3Cpath d='M43.5,62.6 L43.5,53.5' stroke='%23120d18' stroke-opacity='.85' stroke-width='1.1'/%3E%3Cpath d='M42.6,62.6 L42.6,53.5' stroke='%23fff7ff' stroke-opacity='.28' stroke-width='.6'/%3E%3Cpath d='M1.4,20.5 L10.5,20.5' stroke='%23120d18' stroke-opacity='.85' stroke-width='1.1'/%3E%3Cpath d='M1.4,21.4 L10.5,21.4' stroke='%23fff7ff' stroke-opacity='.28' stroke-width='.6'/%3E%3Cpath d='M62.6,20.5 L53.5,20.5' stroke='%23120d18' stroke-opacity='.85' stroke-width='1.1'/%3E%3Cpath d='M62.6,21.4 L53.5,21.4' stroke='%23fff7ff' stroke-opacity='.28' stroke-width='.6'/%3E%3Cpath d='M1.4,43.5 L10.5,43.5' stroke='%23120d18' stroke-opacity='.85' stroke-width='1.1'/%3E%3Cpath d='M1.4,42.6 L10.5,42.6' stroke='%23fff7ff' stroke-opacity='.28' stroke-width='.6'/%3E%3Cpath d='M62.6,43.5 L53.5,43.5' stroke='%23120d18' stroke-opacity='.85' stroke-width='1.1'/%3E%3Cpath d='M62.6,42.6 L53.5,42.6' stroke='%23fff7ff' stroke-opacity='.28' stroke-width='.6'/%3E%3C/svg%3E");
+  --ch-frame-thin-src: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'%3E%3Cdefs%3E%3ClinearGradient id='g1' gradientUnits='userSpaceOnUse' x1='20' y1='1.4' x2='20' y2='6'%3E%3Cstop offset='0' stop-color='%23e3d5f2'/%3E%3Cstop offset='0.2' stop-color='%23b19dc4'/%3E%3Cstop offset='0.5' stop-color='%23836f98'/%3E%3Cstop offset='0.78' stop-color='%23625371'/%3E%3Cstop offset='1' stop-color='%233f3649'/%3E%3C/linearGradient%3E%3ClinearGradient id='g2' gradientUnits='userSpaceOnUse' x1='36.51' y1='3.49' x2='30.5' y2='9.5'%3E%3Cstop offset='0' stop-color='%23ac98c0'/%3E%3Cstop offset='0.2' stop-color='%239781ac'/%3E%3Cstop offset='0.5' stop-color='%237a688d'/%3E%3Cstop offset='0.78' stop-color='%23695879'/%3E%3Cstop offset='1' stop-color='%23584b66'/%3E%3C/linearGradient%3E%3ClinearGradient id='g3' gradientUnits='userSpaceOnUse' x1='38.6' y1='20' x2='34' y2='20'%3E%3Cstop offset='0' stop-color='%2342384d'/%3E%3Cstop offset='0.2' stop-color='%23544761'/%3E%3Cstop offset='0.5' stop-color='%23655574'/%3E%3Cstop offset='0.78' stop-color='%2378668b'/%3E%3Cstop offset='1' stop-color='%23927da8'/%3E%3C/linearGradient%3E%3ClinearGradient id='g4' gradientUnits='userSpaceOnUse' x1='36.51' y1='36.51' x2='30.5' y2='30.5'%3E%3Cstop offset='0' stop-color='%23312a39'/%3E%3Cstop offset='0.2' stop-color='%2342384d'/%3E%3Cstop offset='0.5' stop-color='%235b4d69'/%3E%3Cstop offset='0.78' stop-color='%23847099'/%3E%3Cstop offset='1' stop-color='%23bba8cd'/%3E%3C/linearGradient%3E%3ClinearGradient id='g5' gradientUnits='userSpaceOnUse' x1='20' y1='38.6' x2='20' y2='34'%3E%3Cstop offset='0' stop-color='%232a2431'/%3E%3Cstop offset='0.2' stop-color='%233c3245'/%3E%3Cstop offset='0.5' stop-color='%23574964'/%3E%3Cstop offset='0.78' stop-color='%238a759f'/%3E%3Cstop offset='1' stop-color='%23d3c3e3'/%3E%3C/linearGradient%3E%3ClinearGradient id='g6' gradientUnits='userSpaceOnUse' x1='3.49' y1='36.51' x2='9.5' y2='30.5'%3E%3Cstop offset='0' stop-color='%23352d3d'/%3E%3Cstop offset='0.2' stop-color='%23473c52'/%3E%3Cstop offset='0.5' stop-color='%235d4f6c'/%3E%3Cstop offset='0.78' stop-color='%2387729c'/%3E%3Cstop offset='1' stop-color='%23c0aed2'/%3E%3C/linearGradient%3E%3ClinearGradient id='g7' gradientUnits='userSpaceOnUse' x1='1.4' y1='20' x2='6' y2='20'%3E%3Cstop offset='0' stop-color='%234e425a'/%3E%3Cstop offset='0.2' stop-color='%23615270'/%3E%3Cstop offset='0.5' stop-color='%23705f81'/%3E%3Cstop offset='0.78' stop-color='%23816d95'/%3E%3Cstop offset='1' stop-color='%239f8ab4'/%3E%3C/linearGradient%3E%3ClinearGradient id='g8' gradientUnits='userSpaceOnUse' x1='3.49' y1='3.49' x2='9.5' y2='9.5'%3E%3Cstop offset='0' stop-color='%23af9bc3'/%3E%3Cstop offset='0.2' stop-color='%239a85af'/%3E%3Cstop offset='0.5' stop-color='%237e6b91'/%3E%3Cstop offset='0.78' stop-color='%236b5a7b'/%3E%3Cstop offset='1' stop-color='%235c4d6a'/%3E%3C/linearGradient%3E%3ClinearGradient id='g9' gradientUnits='userSpaceOnUse' x1='0' y1='4.3' x2='0' y2='8.9'%3E%3Cstop offset='0' stop-color='%23292330'/%3E%3Cstop offset='1' stop-color='%239681ab'/%3E%3C/linearGradient%3E%3CradialGradient id='g10' gradientUnits='userSpaceOnUse' cx='5.79' cy='5.68' r='3.45'%3E%3Cstop offset='0' stop-color='%23fff7ff'/%3E%3Cstop offset='0.3' stop-color='%23d2c1e2'/%3E%3Cstop offset='0.7' stop-color='%23816d95'/%3E%3Cstop offset='1' stop-color='%2342374c'/%3E%3C/radialGradient%3E%3ClinearGradient id='g11' gradientUnits='userSpaceOnUse' x1='0' y1='4.3' x2='0' y2='8.9'%3E%3Cstop offset='0' stop-color='%23292330'/%3E%3Cstop offset='1' stop-color='%239681ab'/%3E%3C/linearGradient%3E%3CradialGradient id='g12' gradientUnits='userSpaceOnUse' cx='32.59' cy='5.68' r='3.45'%3E%3Cstop offset='0' stop-color='%23fff7ff'/%3E%3Cstop offset='0.3' stop-color='%23d2c1e2'/%3E%3Cstop offset='0.7' stop-color='%23816d95'/%3E%3Cstop offset='1' stop-color='%2342374c'/%3E%3C/radialGradient%3E%3ClinearGradient id='g13' gradientUnits='userSpaceOnUse' x1='0' y1='31.1' x2='0' y2='35.7'%3E%3Cstop offset='0' stop-color='%23292330'/%3E%3Cstop offset='1' stop-color='%239681ab'/%3E%3C/linearGradient%3E%3CradialGradient id='g14' gradientUnits='userSpaceOnUse' cx='32.59' cy='32.48' r='3.45'%3E%3Cstop offset='0' stop-color='%23fff7ff'/%3E%3Cstop offset='0.3' stop-color='%23d2c1e2'/%3E%3Cstop offset='0.7' stop-color='%23816d95'/%3E%3Cstop offset='1' stop-color='%2342374c'/%3E%3C/radialGradient%3E%3ClinearGradient id='g15' gradientUnits='userSpaceOnUse' x1='0' y1='31.1' x2='0' y2='35.7'%3E%3Cstop offset='0' stop-color='%23292330'/%3E%3Cstop offset='1' stop-color='%239681ab'/%3E%3C/linearGradient%3E%3CradialGradient id='g16' gradientUnits='userSpaceOnUse' cx='5.79' cy='32.48' r='3.45'%3E%3Cstop offset='0' stop-color='%23fff7ff'/%3E%3Cstop offset='0.3' stop-color='%23d2c1e2'/%3E%3Cstop offset='0.7' stop-color='%23816d95'/%3E%3Cstop offset='1' stop-color='%2342374c'/%3E%3C/radialGradient%3E%3C/defs%3E%3Cpath d='M5,0 L35,0 L40,5 L40,35 L35,40 L5,40 L0,35 L0,5 Z M13.54,7.3 L26.46,7.3 L32.7,13.54 L32.7,26.46 L26.46,32.7 L13.54,32.7 L7.3,26.46 L7.3,13.54 Z' fill='%23120d18' fill-rule='evenodd'/%3E%3Cpath d='M5.58,1.4 L34.42,1.4 L38.6,5.58 L38.6,34.42 L34.42,38.6 L5.58,38.6 L1.4,34.42 L1.4,5.58 Z M13,6 L27,6 L34,13 L34,27 L27,34 L13,34 L6,27 L6,13 Z' fill='%236a5a7b' fill-rule='evenodd'/%3E%3Cpolygon points='5.58,1.4 34.42,1.4 27,6 13,6' fill='url(%23g1)' stroke='url(%23g1)' stroke-width='.35' stroke-linejoin='round'/%3E%3Cpolygon points='34.42,1.4 38.6,5.58 34,13 27,6' fill='url(%23g2)' stroke='url(%23g2)' stroke-width='.35' stroke-linejoin='round'/%3E%3Cpolygon points='38.6,5.58 38.6,34.42 34,27 34,13' fill='url(%23g3)' stroke='url(%23g3)' stroke-width='.35' stroke-linejoin='round'/%3E%3Cpolygon points='38.6,34.42 34.42,38.6 27,34 34,27' fill='url(%23g4)' stroke='url(%23g4)' stroke-width='.35' stroke-linejoin='round'/%3E%3Cpolygon points='34.42,38.6 5.58,38.6 13,34 27,34' fill='url(%23g5)' stroke='url(%23g5)' stroke-width='.35' stroke-linejoin='round'/%3E%3Cpolygon points='5.58,38.6 1.4,34.42 6,27 13,34' fill='url(%23g6)' stroke='url(%23g6)' stroke-width='.35' stroke-linejoin='round'/%3E%3Cpolygon points='1.4,34.42 1.4,5.58 6,13 6,27' fill='url(%23g7)' stroke='url(%23g7)' stroke-width='.35' stroke-linejoin='round'/%3E%3Cpolygon points='1.4,5.58 5.58,1.4 13,6 6,13' fill='url(%23g8)' stroke='url(%23g8)' stroke-width='.35' stroke-linejoin='round'/%3E%3Cpath d='M13,6 L27,6 L34,13 L34,27 L27,34 L13,34 L6,27 L6,13 Z M13.54,7.3 L26.46,7.3 L32.7,13.54 L32.7,26.46 L26.46,32.7 L13.54,32.7 L7.3,26.46 L7.3,13.54 Z' fill='%23120d18' fill-rule='evenodd' fill-opacity='.92'/%3E%3Cpath d='M12.5,1.4 L12.5,6.5' stroke='%23120d18' stroke-opacity='.85' stroke-width='1.1'/%3E%3Cpath d='M13.4,1.4 L13.4,6.5' stroke='%23fff7ff' stroke-opacity='.28' stroke-width='.6'/%3E%3Cpath d='M27.5,1.4 L27.5,6.5' stroke='%23120d18' stroke-opacity='.85' stroke-width='1.1'/%3E%3Cpath d='M26.6,1.4 L26.6,6.5' stroke='%23fff7ff' stroke-opacity='.28' stroke-width='.6'/%3E%3Cpath d='M12.5,38.6 L12.5,33.5' stroke='%23120d18' stroke-opacity='.85' stroke-width='1.1'/%3E%3Cpath d='M13.4,38.6 L13.4,33.5' stroke='%23fff7ff' stroke-opacity='.28' stroke-width='.6'/%3E%3Cpath d='M27.5,38.6 L27.5,33.5' stroke='%23120d18' stroke-opacity='.85' stroke-width='1.1'/%3E%3Cpath d='M26.6,38.6 L26.6,33.5' stroke='%23fff7ff' stroke-opacity='.28' stroke-width='.6'/%3E%3Cpath d='M1.4,12.5 L6.5,12.5' stroke='%23120d18' stroke-opacity='.85' stroke-width='1.1'/%3E%3Cpath d='M1.4,13.4 L6.5,13.4' stroke='%23fff7ff' stroke-opacity='.28' stroke-width='.6'/%3E%3Cpath d='M38.6,12.5 L33.5,12.5' stroke='%23120d18' stroke-opacity='.85' stroke-width='1.1'/%3E%3Cpath d='M38.6,13.4 L33.5,13.4' stroke='%23fff7ff' stroke-opacity='.28' stroke-width='.6'/%3E%3Cpath d='M1.4,27.5 L6.5,27.5' stroke='%23120d18' stroke-opacity='.85' stroke-width='1.1'/%3E%3Cpath d='M1.4,26.6 L6.5,26.6' stroke='%23fff7ff' stroke-opacity='.28' stroke-width='.6'/%3E%3Cpath d='M38.6,27.5 L33.5,27.5' stroke='%23120d18' stroke-opacity='.85' stroke-width='1.1'/%3E%3Cpath d='M38.6,26.6 L33.5,26.6' stroke='%23fff7ff' stroke-opacity='.28' stroke-width='.6'/%3E%3C/svg%3E");
+  --ch-cream: #f1e8d4;         /* the mock-up's warm cream for the title, tab labels, names and heads */
+  --ch-face-row: linear-gradient(180deg, rgba(60, 36, 84, 0.96), rgba(38, 22, 57, 0.97));
+  --ch-face-sel: linear-gradient(180deg, rgba(72, 42, 100, 0.98), rgba(44, 24, 66, 0.98));
+  --ch-text: #f6f2fb;
+  --ch-text-dim: #d3cbe0;
+  --ch-glyph-dim: #b6b1c4;
+  /* The face and its shading, laid out from the box edges so the sticky head, tabs and foot repaint them exactly. */
+  --ch-shade-l: linear-gradient(90deg, rgba(8, 2, 14, 0.42), rgba(8, 2, 14, 0)) 12px 0 / 12px 100% no-repeat;
+  --ch-shade-r: linear-gradient(270deg, rgba(8, 2, 14, 0.42), rgba(8, 2, 14, 0)) right 12px top 0 / 12px 100% no-repeat;
+  --ch-shade-t: linear-gradient(180deg, rgba(8, 2, 14, 0.42), rgba(8, 2, 14, 0)) 0 12px / 100% 12px no-repeat;
+  --ch-shade-b: linear-gradient(0deg, rgba(8, 2, 14, 0.42), rgba(8, 2, 14, 0)) left 0 bottom 12px / 100% 12px no-repeat;
+  --ch-under: #160a1f;              /* a solid ground under the 95%-opaque plate: nothing ghosts through the sticky parts */
+  --ch-glow-top: radial-gradient(ellipse 60% 150px at 50% 0, rgba(156, 100, 210, 0.18), rgba(156, 100, 210, 0)) 0 0 / 100% 300px no-repeat;
+  --chg-person: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2.2c-3.1 0-5.3 2.1-5.5 4.9H5.6v1.7h1.1c.5 2.6 2.6 4.4 5.3 4.4s4.8-1.8 5.3-4.4h1.1V7.1h-.9C17.3 4.3 15.1 2.2 12 2.2z'/%3E%3Cpath d='M2.8 22c0-4.6 3.8-7.6 9.2-7.6s9.2 3 9.2 7.6z'/%3E%3C/svg%3E");
+  --chg-bag: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cdefs%3E%3Cmask id='m'%3E%3Crect width='24' height='24' fill='white'/%3E%3Crect x='3.5' y='11.2' width='17' height='1.3' fill='black'/%3E%3Crect x='7.6' y='14.4' width='8.8' height='5.6' rx='1.4' fill='none' stroke='black' stroke-width='1.3'/%3E%3Crect x='11.2' y='14.4' width='1.6' height='2.2' fill='black'/%3E%3C/mask%3E%3C/defs%3E%3Cpath d='M9 6.6V4.6a2.2 2.2 0 0 1 2.2-2.2h1.6A2.2 2.2 0 0 1 15 4.6v2' fill='none' stroke='black' stroke-width='1.9'/%3E%3Crect x='3.5' y='6' width='17' height='16.2' rx='4.4' mask='url(%23m)'/%3E%3Crect x='1.4' y='12.6' width='2.6' height='7' rx='1.2'/%3E%3Crect x='20' y='12.6' width='2.6' height='7' rx='1.2'/%3E%3C/svg%3E");
+  --chg-tools: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cdefs%3E%3Cmask id='m'%3E%3Crect width='24' height='24' fill='white'/%3E%3Crect x='-2' y='-2' width='4' height='4.4' transform='translate(3.9 3.9) rotate(45)' fill='black'/%3E%3C/mask%3E%3C/defs%3E%3Cg mask='url(%23m)'%3E%3Ccircle cx='6.4' cy='6.4' r='4.6'/%3E%3C/g%3E%3Cpath d='M7.5 7.5L19.6 19.6' stroke='black' stroke-width='3.4' stroke-linecap='round'/%3E%3Cpath d='M20.6 2.4l1 1-1.6 3.2-1.8.6-5.2 5.2-1.4-1.4 5.2-5.2.6-1.8z'/%3E%3Cpath d='M11.9 10.2l1.9 1.9-1 1 .6.6-6.4 6.4a2 2 0 0 1-2.9-2.9l6.4-6.4.6.6z'/%3E%3C/svg%3E");
+  --chg-fort: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M1.8 22V8.4h1.7v1.7h1.5V8.4h1.7v1.7h1.6V12h1.4V5.6h1.5v1.6h1.1V2h.8l3.4 1.3-3.4 1.3v2.6h1.1V5.6h1.5V12h1.4v-1.9h1.6V8.4h1.7v1.7h1.5V8.4h1.7V22h-7.7v-3.6a2.2 2.2 0 0 0-4.4 0V22z'/%3E%3C/svg%3E");
+  --chg-info: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='9.8' fill='none' stroke='black' stroke-width='2.1'/%3E%3Ccircle cx='12' cy='7.4' r='1.55'/%3E%3Crect x='10.65' y='10.2' width='2.7' height='7.6' rx='1.1'/%3E%3C/svg%3E");
+  --chg-slash: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 16'%3E%3Cpath d='M6.6 0H11L5.4 16H1z M15.6 0H20l-5.6 16H10z'/%3E%3C/svg%3E");
+  --chg-slash3: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 46 16'%3E%3Cdefs%3E%3ClinearGradient id='l' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23eaffb4'/%3E%3Cstop offset='.4' stop-color='%23a6f52a'/%3E%3Cstop offset='1' stop-color='%235fb81a'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg stroke='%23120d18' stroke-width='1.2' stroke-linejoin='round' fill='url(%23l)'%3E%3Cpath d='M8.5 1h7.2L8.7 15H1.5z'/%3E%3Cpath d='M22.5 1h7.2l-7 14h-7.2z'/%3E%3Cpath d='M36.5 1h7.2l-7 14h-7.2z'/%3E%3C/g%3E%3C/svg%3E");
+  --chg-x: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 5L19 19M19 5L5 19' stroke='black' stroke-width='4.4' stroke-linecap='round'/%3E%3C/svg%3E");
+  --chg-chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 14'%3E%3Cpath d='M2.5 2l8.5 5.5L19.5 2M2.5 7.5l8.5 5L19.5 7.5' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --chg-well: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cdefs%3E%3ClinearGradient id='r' gradientUnits='userSpaceOnUse' x1='0' y1='0' x2='0' y2='48'%3E%3Cstop offset='0' stop-color='%23b9aecb'/%3E%3Cstop offset='0.5' stop-color='%237d6f93'/%3E%3Cstop offset='1' stop-color='%234e4163'/%3E%3C/linearGradient%3E%3ClinearGradient id='f' gradientUnits='userSpaceOnUse' x1='0' y1='4' x2='0' y2='44'%3E%3Cstop offset='0' stop-color='%23a787d6' stop-opacity='0.15'/%3E%3Cstop offset='0.35' stop-color='%238f6fc0' stop-opacity='0.1'/%3E%3Cstop offset='1' stop-color='%236e4f9a' stop-opacity='0.08'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpolygon points='13.66,4.00 34.34,4.00 44.00,13.66 44.00,34.34 34.34,44.00 13.66,44.00 4.00,34.34 4.00,13.66' fill='url(%23f)'/%3E%3Cpolygon points='12.21,0.50 35.79,0.50 47.50,12.21 47.50,35.79 35.79,47.50 12.21,47.50 0.50,35.79 0.50,12.21' fill='none' stroke='%23120d18' stroke-opacity='1' stroke-width='1'/%3E%3Cpolygon points='12.89,2.15 35.11,2.15 45.85,12.89 45.85,35.11 35.11,45.85 12.89,45.85 2.15,35.11 2.15,12.89' fill='none' stroke='url(%23r)' stroke-opacity='1' stroke-width='2.3'/%3E%3Cpolygon points='13.53,3.70 34.47,3.70 44.30,13.53 44.30,34.47 34.47,44.30 13.53,44.30 3.70,34.47 3.70,13.53' fill='none' stroke='%23120d18' stroke-opacity='0.9' stroke-width='0.7999999999999998'/%3E%3Cpolyline points='12.91,1.6 35.09,1.6' stroke='%23efe6fb' stroke-opacity='0.45' stroke-width='0.8'/%3E%3C/svg%3E");
+  --chg-key: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='34' viewBox='0 0 60 34'%3E%3Cdefs%3E%3ClinearGradient id='r' gradientUnits='userSpaceOnUse' x1='0' y1='0' x2='0' y2='34'%3E%3Cstop offset='0' stop-color='%23dfd0ee'/%3E%3Cstop offset='0.2' stop-color='%23a894bc'/%3E%3Cstop offset='0.5' stop-color='%237b688e'/%3E%3Cstop offset='0.8' stop-color='%23564863'/%3E%3Cstop offset='1' stop-color='%23372e3f'/%3E%3C/linearGradient%3E%3ClinearGradient id='f' gradientUnits='userSpaceOnUse' x1='0' y1='4' x2='0' y2='30'%3E%3Cstop offset='0' stop-color='%235a4772'/%3E%3Cstop offset='0.5' stop-color='%2341315a'/%3E%3Cstop offset='1' stop-color='%232d2140'/%3E%3C/linearGradient%3E%3ClinearGradient id='h' gradientUnits='userSpaceOnUse' x1='0' y1='4' x2='0' y2='19.0'%3E%3Cstop offset='0' stop-color='%23ffffff' stop-opacity='0.18'/%3E%3Cstop offset='0.5' stop-color='%23ffffff' stop-opacity='0'/%3E%3Cstop offset='1' stop-color='%23ffffff' stop-opacity='0'/%3E%3C/linearGradient%3E%3CclipPath id='k'%3E%3Cpolygon points='11.70,4.00 48.30,4.00 53.50,9.20 53.50,24.80 48.30,30.00 11.70,30.00 6.50,24.80 6.50,9.20'/%3E%3C/clipPath%3E%3C/defs%3E%3Cpolygon points='10.00,0.00 50.00,0.00 60.00,10.00 60.00,24.00 50.00,34.00 10.00,34.00 0.00,24.00 0.00,10.00' fill='%23120d18'/%3E%3Cpolygon points='10.41,1.00 49.59,1.00 59.00,10.41 59.00,23.59 49.59,33.00 10.41,33.00 1.00,23.59 1.00,10.41' fill='url(%23r)'/%3E%3Cpolygon points='11.70,4.00 48.30,4.00 53.50,9.20 53.50,24.80 48.30,30.00 11.70,30.00 6.50,24.80 6.50,9.20' fill='%23120d18' stroke='%23120d18' stroke-width='1.6' stroke-linejoin='round'/%3E%3Cpolygon points='11.70,4.00 48.30,4.00 53.50,9.20 53.50,24.80 48.30,30.00 11.70,30.00 6.50,24.80 6.50,9.20' fill='url(%23f)'/%3E%3Crect x='0' y='4' width='60' height='15.0' fill='url(%23h)' clip-path='url(%23k)'/%3E%3C/svg%3E");
+  --chg-key-lime: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='34' viewBox='0 0 60 34'%3E%3Cdefs%3E%3ClinearGradient id='r' gradientUnits='userSpaceOnUse' x1='0' y1='0' x2='0' y2='34'%3E%3Cstop offset='0' stop-color='%23dfd0ee'/%3E%3Cstop offset='0.2' stop-color='%23a894bc'/%3E%3Cstop offset='0.5' stop-color='%237b688e'/%3E%3Cstop offset='0.8' stop-color='%23564863'/%3E%3Cstop offset='1' stop-color='%23372e3f'/%3E%3C/linearGradient%3E%3ClinearGradient id='f' gradientUnits='userSpaceOnUse' x1='0' y1='4' x2='0' y2='30'%3E%3Cstop offset='0' stop-color='%23dcff92'/%3E%3Cstop offset='0.4' stop-color='%23aef23a'/%3E%3Cstop offset='0.72' stop-color='%2386d61f'/%3E%3Cstop offset='1' stop-color='%234fa814'/%3E%3C/linearGradient%3E%3ClinearGradient id='h' gradientUnits='userSpaceOnUse' x1='0' y1='4' x2='0' y2='19.0'%3E%3Cstop offset='0' stop-color='%23ffffff' stop-opacity='0.55'/%3E%3Cstop offset='0.5' stop-color='%23ffffff' stop-opacity='0'/%3E%3Cstop offset='1' stop-color='%23ffffff' stop-opacity='0'/%3E%3C/linearGradient%3E%3CclipPath id='k'%3E%3Cpolygon points='11.70,4.00 48.30,4.00 53.50,9.20 53.50,24.80 48.30,30.00 11.70,30.00 6.50,24.80 6.50,9.20'/%3E%3C/clipPath%3E%3C/defs%3E%3Cpolygon points='10.00,0.00 50.00,0.00 60.00,10.00 60.00,24.00 50.00,34.00 10.00,34.00 0.00,24.00 0.00,10.00' fill='%23120d18'/%3E%3Cpolygon points='10.41,1.00 49.59,1.00 59.00,10.41 59.00,23.59 49.59,33.00 10.41,33.00 1.00,23.59 1.00,10.41' fill='url(%23r)'/%3E%3Cpolygon points='11.70,4.00 48.30,4.00 53.50,9.20 53.50,24.80 48.30,30.00 11.70,30.00 6.50,24.80 6.50,9.20' fill='%23120d18' stroke='%23120d18' stroke-width='1.6' stroke-linejoin='round'/%3E%3Cpolygon points='11.70,4.00 48.30,4.00 53.50,9.20 53.50,24.80 48.30,30.00 11.70,30.00 6.50,24.80 6.50,9.20' fill='url(%23f)'/%3E%3Crect x='0' y='4' width='60' height='15.0' fill='url(%23h)' clip-path='url(%23k)'/%3E%3CclipPath id='e'%3E%3Crect x='1.7' y='11.2' width='4.1' height='11.6'/%3E%3C/clipPath%3E%3Crect x='1.7' y='11.2' width='4.1' height='11.6' fill='%2316171d'/%3E%3Cpath d='M0 12 L1.9 12 L5.9 8 L4 8Z M0 16 L1.9 16 L5.9 12 L4 12Z M0 20 L1.9 20 L5.9 16 L4 16Z M0 24 L1.9 24 L5.9 20 L4 20Z M0 28 L1.9 28 L5.9 24 L4 24Z' fill='%23a6f52a' clip-path='url(%23e)'/%3E%3C/svg%3E");
+  --chg-key-step: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='34' viewBox='0 0 60 34'%3E%3Cdefs%3E%3ClinearGradient id='r' gradientUnits='userSpaceOnUse' x1='0' y1='0' x2='0' y2='34'%3E%3Cstop offset='0' stop-color='%23eaffb4'/%3E%3Cstop offset='0.35' stop-color='%23a6f52a'/%3E%3Cstop offset='0.7' stop-color='%2386d61f'/%3E%3Cstop offset='1' stop-color='%233f9a14'/%3E%3C/linearGradient%3E%3ClinearGradient id='f' gradientUnits='userSpaceOnUse' x1='0' y1='4' x2='0' y2='30'%3E%3Cstop offset='0' stop-color='%235a4772'/%3E%3Cstop offset='0.5' stop-color='%2341315a'/%3E%3Cstop offset='1' stop-color='%232d2140'/%3E%3C/linearGradient%3E%3ClinearGradient id='h' gradientUnits='userSpaceOnUse' x1='0' y1='4' x2='0' y2='19.0'%3E%3Cstop offset='0' stop-color='%23ffffff' stop-opacity='0.18'/%3E%3Cstop offset='0.5' stop-color='%23ffffff' stop-opacity='0'/%3E%3Cstop offset='1' stop-color='%23ffffff' stop-opacity='0'/%3E%3C/linearGradient%3E%3CclipPath id='k'%3E%3Cpolygon points='11.70,4.00 48.30,4.00 53.50,9.20 53.50,24.80 48.30,30.00 11.70,30.00 6.50,24.80 6.50,9.20'/%3E%3C/clipPath%3E%3C/defs%3E%3Cpolygon points='10.00,0.00 50.00,0.00 60.00,10.00 60.00,24.00 50.00,34.00 10.00,34.00 0.00,24.00 0.00,10.00' fill='%23120d18'/%3E%3Cpolygon points='10.41,1.00 49.59,1.00 59.00,10.41 59.00,23.59 49.59,33.00 10.41,33.00 1.00,23.59 1.00,10.41' fill='url(%23r)'/%3E%3Cpolygon points='11.70,4.00 48.30,4.00 53.50,9.20 53.50,24.80 48.30,30.00 11.70,30.00 6.50,24.80 6.50,9.20' fill='%23120d18' stroke='%23120d18' stroke-width='1.6' stroke-linejoin='round'/%3E%3Cpolygon points='11.70,4.00 48.30,4.00 53.50,9.20 53.50,24.80 48.30,30.00 11.70,30.00 6.50,24.80 6.50,9.20' fill='url(%23f)'/%3E%3Crect x='0' y='4' width='60' height='15.0' fill='url(%23h)' clip-path='url(%23k)'/%3E%3C/svg%3E");
+  --chg-key-dis: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='34' viewBox='0 0 60 34'%3E%3Cdefs%3E%3ClinearGradient id='r' gradientUnits='userSpaceOnUse' x1='0' y1='0' x2='0' y2='34'%3E%3Cstop offset='0' stop-color='%238d889b'/%3E%3Cstop offset='0.45' stop-color='%23625d71'/%3E%3Cstop offset='1' stop-color='%233d3849'/%3E%3C/linearGradient%3E%3ClinearGradient id='f' gradientUnits='userSpaceOnUse' x1='0' y1='4' x2='0' y2='30'%3E%3Cstop offset='0' stop-color='%23433d4b'/%3E%3Cstop offset='0.55' stop-color='%23312c38'/%3E%3Cstop offset='1' stop-color='%2325212b'/%3E%3C/linearGradient%3E%3ClinearGradient id='h' gradientUnits='userSpaceOnUse' x1='0' y1='4' x2='0' y2='19.0'%3E%3Cstop offset='0' stop-color='%23ffffff' stop-opacity='0.08'/%3E%3Cstop offset='0.5' stop-color='%23ffffff' stop-opacity='0'/%3E%3Cstop offset='1' stop-color='%23ffffff' stop-opacity='0'/%3E%3C/linearGradient%3E%3CclipPath id='k'%3E%3Cpolygon points='11.70,4.00 48.30,4.00 53.50,9.20 53.50,24.80 48.30,30.00 11.70,30.00 6.50,24.80 6.50,9.20'/%3E%3C/clipPath%3E%3C/defs%3E%3Cpolygon points='10.00,0.00 50.00,0.00 60.00,10.00 60.00,24.00 50.00,34.00 10.00,34.00 0.00,24.00 0.00,10.00' fill='%23120d18'/%3E%3Cpolygon points='10.41,1.00 49.59,1.00 59.00,10.41 59.00,23.59 49.59,33.00 10.41,33.00 1.00,23.59 1.00,10.41' fill='url(%23r)'/%3E%3Cpolygon points='11.70,4.00 48.30,4.00 53.50,9.20 53.50,24.80 48.30,30.00 11.70,30.00 6.50,24.80 6.50,9.20' fill='%23120d18' stroke='%23120d18' stroke-width='1.6' stroke-linejoin='round'/%3E%3Cpolygon points='11.70,4.00 48.30,4.00 53.50,9.20 53.50,24.80 48.30,30.00 11.70,30.00 6.50,24.80 6.50,9.20' fill='url(%23f)'/%3E%3Crect x='0' y='4' width='60' height='15.0' fill='url(%23h)' clip-path='url(%23k)'/%3E%3C/svg%3E");
+  --chg-bio-dark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='60' viewBox='0 0 60 60'%3E%3Cdefs%3E%3Cmask id='m1' maskUnits='userSpaceOnUse' x='-40' y='-40' width='80' height='80'%3E%3Crect x='-40' y='-40' width='80' height='80' fill='black'/%3E%3Ccircle cx='0' cy='-14.8' r='12.06' fill='white'/%3E%3Ccircle cx='12.82' cy='7.4' r='12.06' fill='white'/%3E%3Ccircle cx='-12.82' cy='7.4' r='12.06' fill='white'/%3E%3Ccircle cx='0' cy='0' r='11.51' fill='none' stroke='white' stroke-width='2.85'/%3E%3Ccircle cx='0' cy='-18.64' r='9.43' fill='black'/%3E%3Ccircle cx='16.14' cy='9.32' r='9.43' fill='black'/%3E%3Ccircle cx='-16.14' cy='9.32' r='9.43' fill='black'/%3E%3Ccircle cx='0' cy='0' r='3.73' fill='black'/%3E%3C/mask%3E%3CradialGradient id='g2' gradientUnits='userSpaceOnUse' cx='0' cy='-4' r='30'%3E%3Cstop offset='0' stop-color='%230b0512'/%3E%3Cstop offset='0.45' stop-color='%230b0512'/%3E%3Cstop offset='1' stop-color='%230b0512'/%3E%3C/radialGradient%3E%3C/defs%3E%3Cg opacity='0.5' transform='translate(30 33.52) scale(1)'%3E%3Crect x='-30' y='-30' width='60' height='60' fill='url(%23g2)' mask='url(%23m1)'/%3E%3C/g%3E%3C/svg%3E");
+  --chg-bio-light: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='60' viewBox='0 0 60 60'%3E%3Cdefs%3E%3Cmask id='m1' maskUnits='userSpaceOnUse' x='-40' y='-40' width='80' height='80'%3E%3Crect x='-40' y='-40' width='80' height='80' fill='black'/%3E%3Ccircle cx='0' cy='-14.8' r='12.06' fill='white'/%3E%3Ccircle cx='12.82' cy='7.4' r='12.06' fill='white'/%3E%3Ccircle cx='-12.82' cy='7.4' r='12.06' fill='white'/%3E%3Ccircle cx='0' cy='0' r='11.51' fill='none' stroke='white' stroke-width='2.85'/%3E%3Ccircle cx='0' cy='-18.64' r='9.43' fill='black'/%3E%3Ccircle cx='16.14' cy='9.32' r='9.43' fill='black'/%3E%3Ccircle cx='-16.14' cy='9.32' r='9.43' fill='black'/%3E%3Ccircle cx='0' cy='0' r='3.73' fill='black'/%3E%3C/mask%3E%3CradialGradient id='g2' gradientUnits='userSpaceOnUse' cx='0' cy='-4' r='30'%3E%3Cstop offset='0' stop-color='%23d9c4f2'/%3E%3Cstop offset='0.45' stop-color='%23d9c4f2'/%3E%3Cstop offset='1' stop-color='%23d9c4f2'/%3E%3C/radialGradient%3E%3C/defs%3E%3Cg opacity='0.18' transform='translate(30 33.52) scale(1)'%3E%3Crect x='-30' y='-30' width='60' height='60' fill='url(%23g2)' mask='url(%23m1)'/%3E%3C/g%3E%3C/svg%3E");
+  --chg-job: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='52' height='48' viewBox='0 0 52 48'%3E%3Cdefs%3E%3ClinearGradient id='r' gradientUnits='userSpaceOnUse' x1='0' y1='0' x2='0' y2='48'%3E%3Cstop offset='0' stop-color='%23dfd0ee'/%3E%3Cstop offset='0.2' stop-color='%23a894bc'/%3E%3Cstop offset='0.5' stop-color='%237b688e'/%3E%3Cstop offset='0.8' stop-color='%23564863'/%3E%3Cstop offset='1' stop-color='%23372e3f'/%3E%3C/linearGradient%3E%3ClinearGradient id='f' gradientUnits='userSpaceOnUse' x1='0' y1='4' x2='0' y2='44'%3E%3Cstop offset='0' stop-color='%232a1d38'/%3E%3Cstop offset='1' stop-color='%2317101f'/%3E%3C/linearGradient%3E%3CradialGradient id='g' cx='0.5' cy='0.6' r='0.6'%3E%3Cstop offset='0' stop-color='%239664c8' stop-opacity='0.28'/%3E%3Cstop offset='1' stop-color='%239664c8' stop-opacity='0'/%3E%3C/radialGradient%3E%3ClinearGradient id='k' gradientUnits='userSpaceOnUse' x1='0' y1='12' x2='0' y2='36'%3E%3Cstop offset='0' stop-color='%23c8bcd8'/%3E%3Cstop offset='1' stop-color='%238a7c9f'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpolygon points='7.00,0.00 45.00,0.00 52.00,7.00 52.00,41.00 45.00,48.00 7.00,48.00 0.00,41.00 0.00,7.00' fill='%23120d18'/%3E%3Cpolygon points='7.41,1.00 44.59,1.00 51.00,7.41 51.00,40.59 44.59,47.00 7.41,47.00 1.00,40.59 1.00,7.41' fill='url(%23r)'/%3E%3Cpolygon points='8.66,4.00 43.34,4.00 48.00,8.66 48.00,39.34 43.34,44.00 8.66,44.00 4.00,39.34 4.00,8.66' fill='%23120d18'/%3E%3Cpolygon points='8.91,4.60 43.09,4.60 47.40,8.91 47.40,39.09 43.09,43.40 8.91,43.40 4.60,39.09 4.60,8.91' fill='url(%23f)'/%3E%3Cpolygon points='8.91,4.60 43.09,4.60 47.40,8.91 47.40,39.09 43.09,43.40 8.91,43.40 4.60,39.09 4.60,8.91' fill='url(%23g)'/%3E%3Cpath d='M35.01,23.12 L38.03,23.00 L38.03,27.00 L35.01,26.88 L33.70,30.04 L35.93,32.09 L33.09,34.93 L31.04,32.70 L27.88,34.01 L28.00,37.03 L24.00,37.03 L24.12,34.01 L20.96,32.70 L18.91,34.93 L16.07,32.09 L18.30,30.04 L16.99,26.88 L13.97,27.00 L13.97,23.00 L16.99,23.12 L18.30,19.96 L16.07,17.91 L18.91,15.07 L20.96,17.30 L24.12,15.99 L24.00,12.97 L28.00,12.97 L27.88,15.99 L31.04,17.30 L33.09,15.07 L35.93,17.91 L33.70,19.96Z M30.20,25.00 A4.2,4.2 0 1 0 21.80,25.00 A4.2,4.2 0 1 0 30.20,25.00Z' fill='%230b0710' fill-rule='evenodd'/%3E%3Cpath d='M35.01,22.12 L38.03,22.00 L38.03,26.00 L35.01,25.88 L33.70,29.04 L35.93,31.09 L33.09,33.93 L31.04,31.70 L27.88,33.01 L28.00,36.03 L24.00,36.03 L24.12,33.01 L20.96,31.70 L18.91,33.93 L16.07,31.09 L18.30,29.04 L16.99,25.88 L13.97,26.00 L13.97,22.00 L16.99,22.12 L18.30,18.96 L16.07,16.91 L18.91,14.07 L20.96,16.30 L24.12,14.99 L24.00,11.97 L28.00,11.97 L27.88,14.99 L31.04,16.30 L33.09,14.07 L35.93,16.91 L33.70,18.96Z M30.20,24.00 A4.2,4.2 0 1 0 21.80,24.00 A4.2,4.2 0 1 0 30.20,24.00Z' fill='url(%23k)' fill-rule='evenodd'/%3E%3C/svg%3E");
+  --chg-stripes: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='74' height='20' viewBox='0 0 74 20'%3E%3Cdefs%3E%3ClinearGradient id='a' gradientUnits='userSpaceOnUse' x1='0' y1='0' x2='74' y2='0'%3E%3Cstop offset='0' stop-color='%23a6f52a' stop-opacity='0'/%3E%3Cstop offset='0.75' stop-color='%23a6f52a' stop-opacity='0.42'/%3E%3Cstop offset='1' stop-color='%23a6f52a' stop-opacity='0.42'/%3E%3C/linearGradient%3E%3CclipPath id='c'%3E%3Cpolygon points='16,0 74,0 62,20 0,20'/%3E%3C/clipPath%3E%3C/defs%3E%3Cpath d='M-13.0,20 L-7.0,20 L6.0,0 L0.0,0Z M0.0,20 L6.0,20 L19.0,0 L13.0,0Z M13.0,20 L19.0,20 L32.0,0 L26.0,0Z M26.0,20 L32.0,20 L45.0,0 L39.0,0Z M39.0,20 L45.0,20 L58.0,0 L52.0,0Z M52.0,20 L58.0,20 L71.0,0 L65.0,0Z M65.0,20 L71.0,20 L84.0,0 L78.0,0Z M78.0,20 L84.0,20 L97.0,0 L91.0,0Z' fill='url(%23a)' clip-path='url(%23c)'/%3E%3C/svg%3E");
+
+  box-sizing: border-box;
+  height: min(var(--chSheetH), 100%);
+  padding: 0 var(--chP);
+  border: 0 solid transparent; border-radius: 0; clip-path: none; filter: none;
+  border-image: var(--ch-frame-src) 22 / var(--chW) / 0 stretch;
+  /* The face starts under the steel band, so the box's square corners stay hidden behind the chamfers. */
+  background: var(--ch-shade-l), var(--ch-shade-r), var(--ch-shade-t), var(--ch-shade-b), var(--ch-glow-top),
+    var(--plate) var(--chB) var(--chB) / calc(100% - 2 * var(--chB)) calc(100% - 2 * var(--chB)) no-repeat,
+    linear-gradient(var(--ch-under), var(--ch-under)) var(--chB) var(--chB) / calc(100% - 2 * var(--chB)) calc(100% - 2 * var(--chB)) no-repeat;
+  box-shadow: 0 14px 26px -12px rgba(6, 2, 10, 0.7);
+  color: var(--ch-text);
+  font-family: var(--serif);
+  text-shadow: 0 1px 2px rgba(8, 3, 12, 0.6);
+  overflow-x: hidden;
+}
+/* A column: the head, the tabs, the page (it takes what is left, so the bottom bar sits on the frame's bottom edge
+   on every tab), the bottom bar. Taller content scrolls the sheet. (.hidden still wins: it is !important.) */
+html #hud #sheet#sheet[data-sheet="people"]:has(> .ch-page) { display: flex; flex-direction: column; }
+html #hud #sheet#sheet[data-sheet="people"]:has(> .ch-page) > * { flex: none; }
+html #hud #sheet#sheet[data-sheet="people"]:has(> .ch-page) > .ch-page { flex: 1 0 auto; }
+/* The scroll hint: a chevron on the bottom bar where scroll timelines exist (see the foot), else a thin lime bar. */
+@supports (animation-timeline: scroll()) {
+  html #hud #sheet#sheet[data-sheet="people"] { scrollbar-width: none; }
+  html #hud #sheet#sheet[data-sheet="people"]::-webkit-scrollbar { display: none; }
+}
+@supports not (animation-timeline: scroll()) {
+  html #hud #sheet#sheet[data-sheet="people"] { scrollbar-width: thin; scrollbar-color: rgba(166, 245, 42, 0.5) transparent; }
+}
+
+/* ---------- the head: one stepped steel plate, a lime light in a groove, the close key; sticky ---------- */
+html #hud #sheet#sheet[data-sheet="people"] h2.ch-head {
+  position: sticky; top: 0; z-index: 5;
+  display: flex; align-items: flex-start; justify-content: flex-start; gap: 0;
+  box-sizing: border-box; height: var(--chHead); margin: 0 calc(-1 * var(--chP)) 0; padding: 0 0 0 24px;
+  border: 0 solid transparent; border-radius: 0; clip-path: none; box-shadow: none; filter: none;
+  border-image: var(--ch-frame-src) 22 / var(--chW) var(--chW) 0 var(--chW) / 0 stretch;
+  background: var(--ch-shade-l), var(--ch-shade-r), var(--ch-shade-t), var(--ch-glow-top),
+    var(--plate) var(--chB) var(--chB) / calc(100% - 2 * var(--chB)) var(--chH) no-repeat,
+    linear-gradient(var(--ch-under), var(--ch-under)) var(--chB) var(--chB) / calc(100% - 2 * var(--chB)) 100% no-repeat;
+  font-size: 24px; text-transform: none; letter-spacing: 0;
+}
+html #hud #sheet#sheet[data-sheet="people"] h2.ch-head::before { content: none; }
+
+/* The plate, in flow (so the step follows the label's width): ink outline, steel rim, purple face. Its outline
+   steps down at the right to the ledge, which ends in a point; each layer is the same shape inset (the cuts are
+   at 45 degrees, so an inset of t moves each cut by t * 0.586). */
+html #hud #sheet#sheet[data-sheet="people"] h2.ch-head .ribbon {
+  position: relative; z-index: 3; flex: none; box-sizing: border-box;
+  display: flex; align-items: center; gap: 9px; height: 44px; margin: 3px 0 0; padding: 0 calc(var(--rL) + var(--rS) + 14px) 2px 22px;
+  isolation: isolate; border: 0; border-image: none; border-radius: 0; box-shadow: none; filter: none;
+  background: var(--ch-ink);
+  clip-path: polygon(10px 0, calc(100% - var(--rL) - var(--rS)) 0, calc(100% - var(--rL)) var(--rS), calc(100% - var(--rP)) var(--rS), 100% calc(var(--rS) + var(--rP)), calc(100% - var(--rP)) 100%, 10px 100%, 0 calc(100% - 10px), 0 10px);
+  font-family: var(--serif); font-size: 23px; font-weight: 800; line-height: 1; letter-spacing: 0.2px;
+  text-transform: none; font-variant: normal; color: var(--ch-cream); white-space: nowrap;
+  text-shadow: 0 2px 0 rgba(10, 4, 16, 0.85), 0 0 10px rgba(0, 0, 0, 0.3);
+}
+html #hud #sheet#sheet[data-sheet="people"] h2.ch-head .ribbon::before {
+  content: ''; position: absolute; z-index: -1; inset: 1px; filter: none; width: auto; height: auto;
+  background: var(--ch-steel);
+  clip-path: polygon(9.41px 0, calc(100% - var(--rL) - var(--rS) + 0.59px) 0, calc(100% - var(--rL) + 0.59px) var(--rS), calc(100% - var(--rP) + 0.59px) var(--rS), calc(100% - 0.41px) calc(var(--rS) + var(--rP) - 1px), calc(100% - var(--rP) + 0.59px) 100%, 9.41px 100%, 0 calc(100% - 9.41px), 0 9.41px);
+}
+html #hud #sheet#sheet[data-sheet="people"] h2.ch-head .ribbon::after {
+  content: ''; position: absolute; z-index: -1; inset: 4px; width: auto; height: auto;
+  border-radius: 0; box-shadow: none;
+  background:
+    var(--chg-slash3) right 32px top calc(var(--rS) + 4.5px) / 42px 15px no-repeat,
+    radial-gradient(ellipse 70% 90% at 30% 0%, rgba(160, 120, 200, 0.28), transparent 70%),
+    linear-gradient(180deg, #4a3462 0, #35234a 55%, #261936 100%);
+  clip-path: polygon(7.66px 0, calc(100% - var(--rL) - var(--rS) + 2.34px) 0, calc(100% - var(--rL) + 2.34px) var(--rS), calc(100% - var(--rP) + 2.34px) var(--rS), calc(100% - 1.66px) calc(var(--rS) + var(--rP) - 4px), calc(100% - var(--rP) + 2.34px) 100%, 7.66px 100%, 0 calc(100% - 7.66px), 0 7.66px);
+}
+html #hud #sheet#sheet[data-sheet="people"] h2.ch-head .ribbon i.gl {
+  display: block; flex: none; width: 24px; height: 24px; margin: 0; padding: 0; border-radius: 0;
+  background: #ddd3e6;
+  -webkit-mask: var(--chg-person) center / contain no-repeat; mask: var(--chg-person) center / contain no-repeat;
+}
+/* The groove along the frame's top band, from the ledge's point to the close key: a dark channel holding the
+   lime light, then a steel cap with a screw (the close key covers its right end). In flow after the plate, so it
+   always starts at the point, whatever the label's width. */
+html #hud #sheet#sheet[data-sheet="people"] h2.ch-head .ch-stripes {
+  position: relative; z-index: 1; flex: 1 1 0; min-width: 120px; display: block; height: 20px;
+  margin: 2px 40px 0 calc(-1 * var(--rP)); padding: 0; isolation: isolate; font-style: normal;
+  border: 0; box-shadow: none; filter: none;
+  background:
+    var(--inc-screw) right 34px top 4px / 10px 10px no-repeat,
+    linear-gradient(180deg, transparent 0 18px, var(--ch-ink) 18px) right 0 top 0 / 92px 20px no-repeat,
+    linear-gradient(180deg, #ece0f5 0, #b29dca 20%, #7d6895 50%, #594a6c 80%, #3b2f47 100%) right 0 top 1px / 92px 17px no-repeat,
+    linear-gradient(180deg, var(--ch-lime-hi), var(--ch-lime) 45%, var(--ch-lime-lo)) left 6px top 5px / calc(100% - 98px) 3px no-repeat,
+    linear-gradient(180deg, #0d0812, #241b2d) left 0 top 2px / calc(100% - 88px) 8px no-repeat,
+    linear-gradient(180deg, #120d18, #120d18) left 0 top 1px / calc(100% - 86px) 10px no-repeat;
+  clip-path: polygon(0 1px, calc(100% - 84px) 1px, calc(100% - 78px) 0, 100% 0, 100% 19px, calc(100% - 92px) 19px, calc(100% - 84px) 11px, 0 11px);
+}
+html #hud #sheet#sheet[data-sheet="people"] h2.ch-head .ch-stripes::before { content: none; }
+/* No title plate (hud.ts renders h2.ch-head.notitle since the user asked to drop the "Character" sign): the groove
+   starts just inside the frame's corner bracket and runs to the close key. */
+html #hud #sheet#sheet[data-sheet="people"] h2.ch-head:is(.notitle, :not(:has(> .ribbon))) .ch-stripes { margin-left: 6px; }
+/* The light's halo, a layer of its own: it breathes (opacity only), and the header is not repainted for it. */
+html #hud #sheet#sheet[data-sheet="people"] h2.ch-head .ch-stripes::after {
+  content: ''; position: absolute; z-index: 1; pointer-events: none; left: 2px; right: 90px; top: 1px; height: 10px;
+  background: linear-gradient(180deg, rgba(166, 245, 42, 0), rgba(190, 255, 90, 0.5) 50%, rgba(166, 245, 42, 0));
+  opacity: calc(0.35 + 0.65 * var(--ch-breathe)); will-change: opacity;
+}
+
+/* The close key: a riveted steel hexagon (a plain steel rim) with a crisp lime X on a dark face. */
+html #hud #sheet#sheet[data-sheet="people"] h2.ch-head button.close {
+  position: absolute; z-index: 3; right: 2px; top: 0; width: 52px; height: 49px; min-width: 0; min-height: 0;
+  margin: 0; padding: 0; display: grid; place-items: center; isolation: isolate;
+  border: 0; border-image: none; border-radius: 0; box-shadow: none; filter: none; text-shadow: none;
+  background: var(--ch-ink);
+  clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
+  cursor: pointer; transform: none;
+}
+html #hud #sheet#sheet[data-sheet="people"] h2.ch-head button.close::before {
+  content: ''; position: absolute; z-index: -1; inset: 1.5px;
+  background: var(--inc-screw) left 11px top 6px / 7px 7px no-repeat, var(--inc-screw) right 11px bottom 6px / 7px 7px no-repeat,
+    var(--inc-screw) right 11px top 6px / 7px 7px no-repeat, var(--inc-screw) left 11px bottom 6px / 7px 7px no-repeat,
+    var(--ch-steel);
+  clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
+}
+html #hud #sheet#sheet[data-sheet="people"] h2.ch-head button.close::after {
+  content: ''; position: absolute; z-index: -1; inset: 8px 9px;
+  background: radial-gradient(circle at 50% 50%, rgba(166, 245, 42, 0.16), rgba(166, 245, 42, 0) 60%), linear-gradient(180deg, #33283f 0, #1d1527 100%);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.8);
+  clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
+}
+html #hud #sheet#sheet[data-sheet="people"] h2.ch-head button.close img {
+  display: block; width: 20px; height: 20px; margin: 0; object-position: -999px 0; filter: none;
+  background: linear-gradient(180deg, var(--ch-lime-hi), var(--ch-lime) 45%, #7fd11c);
+  -webkit-mask: var(--chg-x) center / contain no-repeat; mask: var(--chg-x) center / contain no-repeat;
+}
+html #hud #sheet#sheet[data-sheet="people"] h2.ch-head button.close:hover::after {
+  background: radial-gradient(circle at 50% 50%, rgba(166, 245, 42, 0.3), rgba(166, 245, 42, 0) 64%), linear-gradient(180deg, #3f3250 0, #241a30 100%);
+}
+html #hud #sheet#sheet[data-sheet="people"] h2.ch-head button.close:active { transform: translateY(1px); }
+
+/* ---------- the tabs: steel folder tabs on a steel ledge; the open one framed in glowing lime; sticky ---------- */
+/* Full width and opaque, sticky under the head: they repaint the frame's side bands and the face (the head's
+   layers, moved up by the head's height so the plate gradient runs on without a seam), and the strip under the
+   ledge, so nothing that scrolls shows through. */
+html #hud #sheet#sheet[data-sheet="people"] .jtabs {
+  position: sticky; top: var(--chHead); z-index: 4;
+  display: flex; gap: 12px; box-sizing: border-box; height: var(--chTabs);
+  margin: 0 calc(-1 * var(--chP)); padding: 2px calc(var(--chP) + 6px) 9px;
+  border: 0 solid transparent; border-radius: 0; clip-path: none; box-shadow: none; filter: none;
+  border-image: var(--ch-frame-src) 22 / 0 var(--chW) / 0 stretch;
+  background: var(--ch-shade-l), var(--ch-shade-r),
+    radial-gradient(ellipse 60% 150px at 50% 0, rgba(156, 100, 210, 0.18), rgba(156, 100, 210, 0)) 0 calc(-1 * var(--chHead)) / 100% 300px no-repeat,
+    var(--plate) var(--chB) calc(var(--chB) - var(--chHead)) / calc(100% - 2 * var(--chB)) var(--chH) no-repeat,
+    linear-gradient(var(--ch-under), var(--ch-under)) var(--chB) 0 / calc(100% - 2 * var(--chB)) 100% no-repeat;
+}
+html #hud #sheet#sheet[data-sheet="people"] .jtabs::before { content: none; }
+/* The ledge the tabs stand on: a steel lip, ink above and below. */
+html #hud #sheet#sheet[data-sheet="people"] .jtabs::after {
+  content: ''; position: absolute; z-index: 0; left: calc(var(--chP) - 4px); right: calc(var(--chP) - 4px); bottom: 4px; height: 5px;
+  background: linear-gradient(180deg, #0f0a14 0 1px, #b8a7cb 1px 2px, #6f5f85 2px 4px, #120d18 4px 5px);
+  clip-path: polygon(4px 0, calc(100% - 4px) 0, 100% 100%, 0 100%);
+}
+html #hud #sheet#sheet[data-sheet="people"] .jtabs button:not(.sq):not(.roundbtn):not(.close) {
+  position: relative; z-index: 1; isolation: isolate; flex: 1 1 0; min-width: 0; height: 40px; min-height: 0;
+  display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0; padding: 3px 10px 0;
+  border: 0; border-image: none; border-radius: 0; clip-path: none; box-shadow: none; background: none; opacity: 1;
+  font-family: var(--serif); font-size: 17.5px; font-weight: 700; font-variant: normal; letter-spacing: 0.3px; line-height: 1; text-transform: none;
+  color: #e7dcc8; text-shadow: 0 2px 0 rgba(10, 4, 16, 0.8);
+  filter: drop-shadow(0 2px 2px rgba(8, 3, 12, 0.45)); transform: none; cursor: pointer;
+}
+html #hud #sheet#sheet[data-sheet="people"] .jtabs button:not(.sq):not(.roundbtn):not(.close)::before {
+  content: ''; position: absolute; z-index: -1; inset: 0 0 -1px;
+  background: var(--ch-ink);
+  clip-path: polygon(12px 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%, 0 12px);
+}
+html #hud #sheet#sheet[data-sheet="people"] .jtabs button:not(.sq):not(.roundbtn):not(.close)::after {
+  content: ''; position: absolute; z-index: -1; inset: 1.5px 1.5px -1px;
+  background:
+    linear-gradient(180deg, #4a3960 0, #362a4b 55%, #291f3a 100%) 3px 3px / calc(100% - 6px) calc(100% - 3px) no-repeat,
+    var(--ch-steel-dim);
+  clip-path: polygon(11.4px 0, calc(100% - 11.4px) 0, 100% 11.4px, 100% 100%, 0 100%, 0 11.4px);
+}
+html #hud #sheet#sheet[data-sheet="people"] .jtabs button:not(.sq):not(.roundbtn):not(.close):hover::after {
+  background:
+    linear-gradient(180deg, #57446f 0, #413359 55%, #30243f 100%) 3px 3px / calc(100% - 6px) calc(100% - 3px) no-repeat,
+    var(--ch-steel-dim);
+}
+html #hud #sheet#sheet[data-sheet="people"] .jtabs button.on:not(.sq):not(.roundbtn):not(.close) {
+  z-index: 2; color: #f6eed8; background: none; box-shadow: none; border: 0; border-image: none; clip-path: none;
+  filter: drop-shadow(0 0 6px rgba(150, 250, 40, 0.62)) drop-shadow(0 0 1.5px rgba(200, 255, 120, 0.8));
+}
+html #hud #sheet#sheet[data-sheet="people"] .jtabs button.on:not(.sq):not(.roundbtn):not(.close)::before { inset: 0 0 -4px; background: var(--ch-ink); }
+/* The open tab: lit olive (as in the mock-up) in a lime rim, a faint lime glow from below, and a hot lime bar along
+   its foot (it breathes). */
+html #hud #sheet#sheet[data-sheet="people"] .jtabs button.on:not(.sq):not(.roundbtn):not(.close)::after {
+  inset: 1.5px 1.5px -3px;
+  background:
+    linear-gradient(90deg, rgba(255, 255, 255, 0), rgb(246 255 214 / calc(0.55 + 0.45 * var(--ch-breathe))) 12% 88%, rgba(255, 255, 255, 0)) center bottom 0.5px / calc(100% - 24px) 3px no-repeat,
+    radial-gradient(ellipse 60% 70% at 50% 110%, rgba(166, 245, 42, 0.30), transparent 70%) 3.5px 3.5px / calc(100% - 7px) calc(100% - 7px) no-repeat,
+    linear-gradient(180deg, #6c7b3b 0, #4c5435 24%, #37383a 58%, #2a2830 100%) 3.5px 3.5px / calc(100% - 7px) calc(100% - 7px) no-repeat,
+    linear-gradient(180deg, var(--ch-lime-hi), var(--ch-lime) 30%, #86d61f 70%, var(--ch-lime-lo));
+}
+html #hud #sheet#sheet[data-sheet="people"] .jtabs button:not(.sq):not(.roundbtn):not(.close) i.gl {
+  display: block; flex: none; width: 25px; height: 25px; min-width: 0; margin: 0; padding: 0; border-radius: 0;
+  background: var(--ch-glyph-dim); font-size: 0; line-height: 0;
+  -webkit-mask: var(--chg-bag) center / contain no-repeat; mask: var(--chg-bag) center / contain no-repeat;
+}
+html #hud #sheet#sheet[data-sheet="people"] .jtabs button:not(.sq):not(.roundbtn):not(.close) i.gl.gl-tools { -webkit-mask-image: var(--chg-tools); mask-image: var(--chg-tools); }
+html #hud #sheet#sheet[data-sheet="people"] .jtabs button:not(.sq):not(.roundbtn):not(.close) i.gl.gl-fort { -webkit-mask-image: var(--chg-fort); mask-image: var(--chg-fort); }
+html #hud #sheet#sheet[data-sheet="people"] .jtabs button.on:not(.sq):not(.roundbtn):not(.close) i.gl { background: linear-gradient(180deg, var(--ch-lime-hi), var(--ch-lime) 40%, #86d61f); }
+html #hud #sheet#sheet[data-sheet="people"] .jtabs button:not(.sq):not(.roundbtn):not(.close) span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The number badge, if it is ever turned on (NUMBER_BADGES). */
+html #hud #sheet#sheet[data-sheet="people"] .jtabs button span i { display: inline-block; margin-left: 5px; padding: 0 5px; border-radius: 8px; background: var(--ch-lime); color: #13200a; font: 800 11px/17px var(--serif); font-style: normal; text-shadow: none; }
+
+/* ---------- the body: the inner panel under the tabs, a shade lighter than the face round it ---------- */
+html #hud #sheet#sheet[data-sheet="people"] .ch-page {
+  position: relative; box-sizing: border-box; display: flex; flex-direction: column; margin: 0; padding: 11px 12px 12px;
+  border: 0 solid transparent; border-radius: 0; box-shadow: none; background: none;
+  border-image: var(--chg-well) 16 fill / 16px / 0 stretch;
+}
+html #hud #sheet#sheet[data-sheet="people"] .dossier { flex: 1 0 auto; display: grid; grid-template-columns: 196px minmax(0, 1fr); gap: 15px; align-items: stretch; min-height: 0; margin: 0; }
+html #hud #sheet#sheet[data-sheet="people"] .dpage { min-width: 0; display: flex; flex-direction: column; }
+/* Upgrades: the shop alone, as wide as the panel (no card), on every screen. */
+html #hud #sheet#sheet[data-sheet="people"] .dossier.solo { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+
+/* ---------- the hero card: its own riveted frame; hazard stripes on its outer sides ---------- */
+html #hud #sheet#sheet[data-sheet="people"] .hero {
+  position: relative; display: flex; flex-direction: column; gap: 0; margin: 0; padding: 10px 11px 8px;
+  border: 0 solid transparent; border-radius: 0; clip-path: none; filter: none;
+  border-image: var(--ch-frame-thin-src) 14 / 18px / 5px stretch;
+  background: radial-gradient(ellipse 90% 40% at 50% 18%, rgba(150, 96, 205, 0.30), transparent 72%), linear-gradient(rgba(18, 10, 34, 0.38), rgba(18, 10, 34, 0.38)), var(--plate-hi);
+  box-shadow: none;
+}
+/* Hazard stripes down the outer side: on the frame's band to the left (the right one was removed, 2026-11-30). */
+html #hud #sheet#sheet[data-sheet="people"] .hero::before, html #hud #sheet#sheet[data-sheet="people"] .hero::after {
+  content: ''; position: absolute; z-index: 1; pointer-events: none; width: 7px;
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.45), rgba(255, 255, 255, 0.12) 40%, rgba(0, 0, 0, 0.35)), repeating-linear-gradient(-50deg, #16171d 0 5px, var(--ch-lime) 5px 10px);
+  box-shadow: 0 0 0 1px var(--ch-ink);
+}
+html #hud #sheet#sheet[data-sheet="people"] .hero::before { left: -26px; top: 42px; height: 46%; }
+/* No stripe on the card's right edge, between the card and the list (the user, 2026-11-30: "remove this middle green striped line"). */
+html #hud #sheet#sheet[data-sheet="people"] .hero::after { content: none; }
+html #hud #sheet#sheet[data-sheet="people"] .hero.nowho::before { top: 22px; height: 60%; }
+
+/* Who: the portrait on a soft purple glow with a shadow at its feet, the level badge, the name plate. */
+html #hud #sheet#sheet[data-sheet="people"] .hero .who {
+  position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 7px; margin: 0; padding: 0;
+  border: 0; border-radius: 0; clip-path: none; box-shadow: none; background: none;
+}
+html #hud #sheet#sheet[data-sheet="people"] .hero .pic {
+  position: relative; display: grid; place-items: end center; height: 110px; padding: 0 0 4px; margin: 0;
+  clip-path: none; box-shadow: none; border-radius: 0;
+  background:
+    radial-gradient(ellipse 34% 9% at 50% 92%, rgba(14, 4, 22, 0.72), rgba(14, 4, 22, 0) 100%),
+    radial-gradient(ellipse 52% 54% at 50% 56%, rgba(178, 120, 236, 0.42), rgba(178, 120, 236, 0.12) 62%, rgba(178, 120, 236, 0) 100%);
+}
+html #hud #sheet#sheet[data-sheet="people"] .hero .pic::after { content: none; }
+html #hud #sheet#sheet[data-sheet="people"] .hero .who .mini {
+  position: relative; z-index: 1; width: 104px; height: 104px; object-fit: contain; margin: 0;
+  filter: drop-shadow(0 3px 2px rgba(0, 0, 0, 0.45));
+}
+/* The level badge, big (the user, 2026-11-29: "make this badge bigger"), and the hero a step to the right of it. */
+html #hud #sheet#sheet[data-sheet="people"] .hero .lv-emb {
+  position: absolute; z-index: 2; left: 4px; top: 4px; width: 58px; height: 50px; display: grid; place-items: center;
+  font-family: var(--serif); font-size: 28px; font-weight: 800; line-height: 1; text-shadow: none;
+}
+html #hud #sheet#sheet[data-sheet="people"] .hero .lv-emb small { display: block; font-size: 12px; font-weight: 800; margin-bottom: -4px; letter-spacing: 0.3px; }
+html #hud #sheet#sheet[data-sheet="people"] .hero .lv-emb::before { width: 90px; height: 90px; }
+html #hud #sheet#sheet[data-sheet="people"] .hero .who .mini { transform: translateX(18px); }
+/* The name plate: a chamfered steel rim with a screw at each end, a glint running over it now and then. */
+html #hud #sheet#sheet[data-sheet="people"] .hero .me-name {
+  position: relative; isolation: isolate; display: flex; align-items: center; justify-content: center; gap: 6px;
+  height: 34px; margin: 0 2px; padding: 0 24px 1px; box-sizing: border-box; white-space: nowrap; overflow: hidden;
+  font-family: var(--serif); font-size: 21px; font-weight: 800; letter-spacing: 0.3px; line-height: 1; color: #f6f0e4;
+  text-shadow: 0 2px 0 rgba(10, 4, 16, 0.8);
+  border: 0; border-image: none; border-radius: 0; box-shadow: none;
+  background: var(--ch-ink);
+  clip-path: polygon(9px 0, calc(100% - 9px) 0, 100% 9px, 100% calc(100% - 9px), calc(100% - 9px) 100%, 9px 100%, 0 calc(100% - 9px), 0 9px);
+}
+html #hud #sheet#sheet[data-sheet="people"] .hero .me-name::before {
+  content: ''; position: absolute; z-index: -1; inset: 1px 1.5px;
+  background: var(--ch-steel);
+  clip-path: polygon(8.27px 0, calc(100% - 8.27px) 0, 100% 8.27px, 100% calc(100% - 8.27px), calc(100% - 8.27px) 100%, 8.27px 100%, 0 calc(100% - 8.27px), 0 8.27px);
+}
+html #hud #sheet#sheet[data-sheet="people"] .hero .me-name::after {
+  content: ''; position: absolute; z-index: -1; inset: 4px 5px;
+  background:
+    linear-gradient(105deg, rgba(255, 255, 255, 0) 20%, rgba(255, 255, 255, 0.24) 46%, rgba(255, 255, 255, 0.05) 60%, rgba(255, 255, 255, 0) 80%) calc(var(--ch-glint) * 1%) 0 / 38% 100% no-repeat,
+    var(--inc-screw) left 5px center / 9px 9px no-repeat, var(--inc-screw) right 5px center / 9px 9px no-repeat,
+    linear-gradient(180deg, #4c3566 0, #3a2652 50%, #2a1a3c 100%);
+  clip-path: polygon(6.36px 0, calc(100% - 6.36px) 0, 100% 6.36px, 100% calc(100% - 6.36px), calc(100% - 6.36px) 100%, 6.36px 100%, 0 calc(100% - 6.36px), 0 6.36px);
+}
+html #hud #sheet#sheet[data-sheet="people"] .hero .me-name .tag { font-size: 11px; padding: 0 5px; border-radius: 3px; background: #b8353f; text-shadow: none; }
+/* The level bar: a slim lime light under the plate (the kills to the next level are its tooltip); hidden while it
+   is empty (at 0 a bare dark track under the plate read as a stray rule). */
+html #hud #sheet#sheet[data-sheet="people"] .hero .lvl { display: flex; align-items: center; gap: 8px; margin: 1px 10px 0; padding: 0; }
+html #hud #sheet#sheet[data-sheet="people"] .hero .lvl:has(u[style^="width:0%"]) { display: none; }
+html #hud #sheet#sheet[data-sheet="people"] .hero .lvbar {
+  flex: 1; display: block; height: 5px; border-radius: 3px; background: #140c1b;
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.7), 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+html #hud #sheet#sheet[data-sheet="people"] .hero .lvbar u {
+  display: block; height: 100%; min-width: 5px; border-radius: 3px; text-decoration: none;
+  background: linear-gradient(180deg, var(--ch-lime-hi), var(--ch-lime) 50%, var(--ch-lime-lo)); box-shadow: 0 0 5px var(--ch-glow);
+}
+/* "Tab switches who you play": the key cap alone, on the portrait's top-right corner, only while the pointer is
+   on the portrait (it is not in the mock-up and pulled the eye off the hero). */
+html #hud #sheet#sheet[data-sheet="people"] .hero .who .hint { position: absolute; z-index: 3; top: 4px; right: 0; margin: 0; font-size: 0; opacity: 0; }
+html #hud #sheet#sheet[data-sheet="people"] .hero .who:hover .hint { opacity: 1; }
+html #hud #sheet#sheet[data-sheet="people"] .hero .who .hint .tab {
+  display: inline-block; padding: 1px 6px; font: 700 11px/14px var(--serif); color: #e9e4f1; text-shadow: none;
+  border: 0; border-radius: 3px; background: linear-gradient(180deg, #4d3f5e, #2c2237); box-shadow: inset 0 0 0 1px rgba(190, 170, 214, 0.55), 0 1px 0 rgba(0, 0, 0, 0.6);
+}
+
+/* ---------- the stat lines, between engraved two-tone rules ---------- */
+html #hud #sheet#sheet[data-sheet="people"] .stats { position: static; display: flex; flex-direction: column; margin-top: 6px; }
+html #hud #sheet#sheet[data-sheet="people"] .stat {
+  display: grid; grid-template-columns: 28px minmax(0, 1fr); column-gap: 10px; align-items: center;
+  padding: 6px 1px 6px 1px; margin: 0; border: 0;
+  background: linear-gradient(90deg, rgba(10, 4, 16, 0.6), rgba(10, 4, 16, 0.25)) left top / 100% 1px no-repeat,
+    linear-gradient(90deg, rgba(190, 170, 220, 0.22), rgba(190, 170, 220, 0.06)) left 0 top 1px / 100% 1px no-repeat;
+  font-size: 13.5px; font-weight: 600; line-height: 1.2; color: var(--ch-text);
+}
+html #hud #sheet#sheet[data-sheet="people"] .hero.nowho .stat:first-child { background: none; }
+html #hud #sheet#sheet[data-sheet="people"] .stat > .uic { width: 27px; height: 27px; margin: 0; filter: drop-shadow(0 2px 1px rgba(0, 0, 0, 0.45)); }
+html #hud #sheet#sheet[data-sheet="people"] .stat .v b { color: #fff; font-weight: 800; }
+html #hud #sheet#sheet[data-sheet="people"] .stat .v small { display: block; margin-top: 1px; font-size: 12px; font-weight: 600; line-height: 1.25; color: var(--ch-text-dim); }
+/* "97 / 100": the bar, the value, then the max (a bare text node with a leading space: the value's flex gap is
+   taken back so the two read as one figure). */
+html #hud #sheet#sheet[data-sheet="people"] .stat.health .v { display: flex; align-items: center; gap: 9px; font-size: 14.5px; font-weight: 700; white-space: nowrap; }
+html #hud #sheet#sheet[data-sheet="people"] .stat.health .v b { margin-right: -5px; }
+html #hud #sheet#sheet[data-sheet="people"] .stat.meal .v b { color: var(--ch-lime); }
+/* The fork and knife in lime, as on the mock-up. */
+html #hud #sheet#sheet[data-sheet="people"] .stat > img.uic[src*="icon_hunger"] { filter: hue-rotate(38deg) saturate(1.6) brightness(1.08) drop-shadow(0 2px 1px rgba(0, 0, 0, 0.45)); }
+/* "Hungry: you missed a meal": the word before the colon lit lime (one span in the markup: a lime band behind
+   the clipped text over the first word's width), its first letter a capital. */
+html #hud #sheet#sheet[data-sheet="people"] .stat .bad {
+  display: inline-block; color: transparent; font-weight: 700; text-shadow: none;
+  background: linear-gradient(var(--ch-lime), var(--ch-lime)) 0 0 / 3.95em 1.25em no-repeat, linear-gradient(#fff, #fff);
+  -webkit-background-clip: text; background-clip: text;
+  filter: drop-shadow(0 1px 1px rgba(8, 3, 12, 0.7));
+}
+html #hud #sheet#sheet[data-sheet="people"] .stat .bad::first-letter { text-transform: uppercase; }
+
+/* Bars: a dark slot, a lime-green fill (health), ice (cold). */
+html #hud #sheet#sheet[data-sheet="people"] .bar {
+  display: block; flex: 1; width: auto; min-width: 40px; height: 12px; padding: 2px; box-sizing: border-box; border-radius: 7px;
+  background: linear-gradient(180deg, #0d0812, #22192b); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.7), 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+html #hud #sheet#sheet[data-sheet="people"] .bar > i {
+  display: block; height: 100%; min-width: 0; border-radius: 5px; border: 0; border-image: none;
+  background: linear-gradient(180deg, #e6ffb0 0, #a9f03a 35%, #67c41a 75%, #3f9a14 100%); box-shadow: 0 0 4px rgba(150, 250, 40, 0.45);
+}
+html #hud #sheet#sheet[data-sheet="people"] .bar.cold > i { background: linear-gradient(180deg, #e4f6ff 0, #8fd2ff 40%, #3f8fd6 100%); box-shadow: 0 0 4px rgba(127, 200, 255, 0.45); }
+html #hud #sheet#sheet[data-sheet="people"] .bar.cold.bad > i { background: linear-gradient(180deg, #ffd6d6 0, #ff7a7a 45%, #b8353f 100%); box-shadow: 0 0 4px rgba(255, 110, 110, 0.5); }
+
+/* Base: the camp's numbers in big figures, and under them the camp's mark engraved in the plate (flat: a dark
+   symbol with a faint lit lower edge, no bezel). On a desktop the card stays put while the lists scroll beside it,
+   exactly as tall as the page shows, so its bottom rim and screws always show. */
+html #hud #sheet#sheet[data-sheet="people"] .hero.nowho { position: sticky; top: calc(var(--chHead) + var(--chTabs) + 11px); align-self: start; box-sizing: border-box; height: calc(var(--chPage) - 23px); }
+html #hud #sheet#sheet[data-sheet="people"] .hero.nowho .stats {
+  flex: 1 1 auto; margin-top: 0; padding-bottom: 84px;
+  background:
+    var(--chg-bio-dark) center bottom 18px / 64px 64px no-repeat,
+    var(--chg-bio-light) center bottom 17px / 64px 64px no-repeat;
+}
+html #hud #sheet#sheet[data-sheet="people"] .hero.nowho .stat { padding: 10px 4px; font-size: 15px; }
+html #hud #sheet#sheet[data-sheet="people"] .hero.nowho .stat .v b { font-size: 21px; margin-right: 2px; }
+
+/* ---------- section heads: "// Inventory" over an engraved two-tone rule ---------- */
+html #hud #sheet#sheet[data-sheet="people"] .dpage h3 {
+  display: flex; align-items: center; gap: 9px; margin: 0 0 10px; padding: 0 2px 8px;
+  font-family: var(--serif); font-size: 19px; font-weight: 800; line-height: 1.05; letter-spacing: 0.2px; text-transform: none; font-variant: normal;
+  color: var(--ch-cream); text-shadow: 0 2px 0 rgba(10, 4, 16, 0.75);
+  background: linear-gradient(90deg, rgba(10, 4, 16, 0.75), rgba(10, 4, 16, 0.3)) left bottom 1px / 100% 1px no-repeat,
+    linear-gradient(90deg, rgba(196, 180, 226, 0.32), rgba(196, 180, 226, 0.08)) left bottom / 100% 1px no-repeat;
+  box-shadow: none; border: 0;
+}
+html #hud #sheet#sheet[data-sheet="people"] .dpage h3::before {
+  content: ''; flex: none; width: 19px; height: 15px; margin: 0 1px 0 0;
+  background: linear-gradient(180deg, var(--ch-lime-hi), var(--ch-lime) 45%, #86d61f);
+  -webkit-mask: var(--chg-slash) center / contain no-repeat; mask: var(--chg-slash) center / contain no-repeat;
+}
+html #hud #sheet#sheet[data-sheet="people"] .dpage h3::after { content: none; }
+html #hud #sheet#sheet[data-sheet="people"] .dpage h3:not(:first-child) { margin-top: 14px; }
+html #hud #sheet#sheet[data-sheet="people"] .dpage h3.grp { font-size: 17px; padding-bottom: 6px; margin-bottom: 8px; }
+html #hud #sheet#sheet[data-sheet="people"] .dpage h3.grp::before { width: 16px; height: 13px; }
+
+/* ---------- the rows: purple plates in a thin steel rim; the chosen one rimmed in glowing lime ---------- */
+html #hud #sheet#sheet[data-sheet="people"] .rows { display: flex; flex-direction: column; gap: 8px; }
+html #hud #sheet#sheet[data-sheet="people"] .row {
+  --c: 9px; --ci: 8.4px;
+  position: relative; z-index: 0; isolation: isolate; display: flex; align-items: center; gap: 12px;
+  min-height: 58px; margin: 0; padding: 6px 14px 6px 8px;
+  border: 0; border-image: none; border-radius: 0; clip-path: none; box-shadow: none; background: none; filter: none;
+  font-size: 14px; color: var(--ch-text);
+}
+html #hud #sheet#sheet[data-sheet="people"] .row.sel, html #hud #sheet#sheet[data-sheet="people"] .row.item:hover, html #hud #sheet#sheet[data-sheet="people"] .row.sel.item:hover {
+  background: none; box-shadow: none; clip-path: none; border: 0;
+}
+html #hud #sheet#sheet[data-sheet="people"] .row::before, html #hud #sheet#sheet[data-sheet="people"] .row::after,
+html #hud #sheet#sheet[data-sheet="people"] .row .tile::before, html #hud #sheet#sheet[data-sheet="people"] .row .tile::after {
+  content: ''; position: absolute; z-index: -1; pointer-events: none;
+  clip-path: polygon(var(--k) 0, calc(100% - var(--k)) 0, 100% var(--k), 100% calc(100% - var(--k)), calc(100% - var(--k)) 100%, var(--k) 100%, 0 calc(100% - var(--k)), 0 var(--k));
+}
+html #hud #sheet#sheet[data-sheet="people"] .row::before { --k: var(--c); z-index: -3; inset: 0; background: linear-gradient(180deg, #120d18, #0b0710); }
+html #hud #sheet#sheet[data-sheet="people"] .row::after {
+  --k: var(--ci); z-index: -2; inset: 1px;
+  background: var(--ch-face-row) 2px 2px / calc(100% - 4px) calc(100% - 4px) no-repeat, var(--ch-steel-dim);
+}
+html #hud #sheet#sheet[data-sheet="people"] .row.item:hover::after {
+  background: linear-gradient(rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.05)) 2px 2px / calc(100% - 4px) calc(100% - 4px) no-repeat,
+    var(--ch-face-row) 2px 2px / calc(100% - 4px) calc(100% - 4px) no-repeat, var(--ch-steel-dim);
+}
+html #hud #sheet#sheet[data-sheet="people"] .row.sel { filter: drop-shadow(0 0 4px rgba(150, 250, 40, 0.55)); z-index: 1; }
+/* The chosen row: lime rim, and a soft light that crosses its face now and then (under the tile and the text,
+   only its leading edge bright). */
+html #hud #sheet#sheet[data-sheet="people"] .row.sel::after, html #hud #sheet#sheet[data-sheet="people"] .row.sel.item:hover::after {
+  --k: 8.7px; inset: 0.5px;
+  background:
+    linear-gradient(90deg, rgba(166, 245, 42, 0), rgba(166, 245, 42, 0.03) 70%, rgba(214, 255, 150, 0.15) 95%, rgba(214, 255, 150, 0)) calc(var(--ch-sweep) * 1%) 3px / 24% calc(100% - 6px) no-repeat,
+    radial-gradient(ellipse 70% 120% at 0% 50%, rgba(166, 245, 42, 0.10), transparent 60%) 3px 3px / calc(100% - 6px) calc(100% - 6px) no-repeat,
+    var(--ch-face-sel) 3px 3px / calc(100% - 6px) calc(100% - 6px) no-repeat,
+    linear-gradient(180deg, var(--ch-lime-hi), var(--ch-lime) 30%, #86d61f 70%, var(--ch-lime-lo));
+}
+/* The chosen row's hazard stripes, in its top-right corner: along the top rim, ending 14px left of the right-hand
+   column (the act column runs the row's full height, so -3px is just inside the lime rim), under the text (the
+   row's rim and face are at -3 and -2), and the figures sit above them anyway. */
+html #hud #sheet#sheet[data-sheet="people"] .row .act { position: relative; align-self: stretch; }
+html #hud #sheet#sheet[data-sheet="people"] .row .cost, html #hud #sheet#sheet[data-sheet="people"] .row .count, html #hud #sheet#sheet[data-sheet="people"] .row .need { position: relative; z-index: 1; }
+html #hud #sheet#sheet[data-sheet="people"] .row.sel > .act::before {
+  content: ''; position: absolute; z-index: -1; pointer-events: none; top: -3px; right: calc(100% + 14px); width: 104px; height: 16px;
+  background: repeating-linear-gradient(-56deg, rgba(166, 245, 42, 0) 0 7px, rgba(166, 245, 42, 0.5) 7px 13px);
+  -webkit-mask: linear-gradient(90deg, transparent 0, #000 70%, transparent 100%); mask: linear-gradient(90deg, transparent 0, #000 70%, transparent 100%);
+  clip-path: polygon(14px 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
+}
+html #hud #sheet#sheet[data-sheet="people"] .row.empty { min-height: 42px; color: var(--ch-text-dim); font-size: 13.5px; padding-left: 14px; }
+
+/* The tile: the picture in a small steel frame on a dark well. */
+html #hud #sheet#sheet[data-sheet="people"] .row .tile {
+  --c: 7px; position: relative; isolation: isolate; flex: none; display: grid; place-items: center; width: 52px; height: 48px;
+  margin: 0; padding: 0; border: 0; border-image: none; border-radius: 0; box-shadow: none; clip-path: none; background: none;
+}
+html #hud #sheet#sheet[data-sheet="people"] .row .tile::before { --k: var(--c); inset: 0; background: var(--ch-ink); }
+html #hud #sheet#sheet[data-sheet="people"] .row .tile::after {
+  --k: 6.4px; inset: 1px;
+  background: radial-gradient(ellipse 70% 60% at 50% 60%, rgba(150, 100, 200, 0.28), transparent 75%) 3px 3px / calc(100% - 6px) calc(100% - 6px) no-repeat,
+    linear-gradient(180deg, #2a1d38, #17101f) 3px 3px / calc(100% - 6px) calc(100% - 6px) no-repeat,
+    var(--ch-steel);
+}
+html #hud #sheet#sheet[data-sheet="people"] .row .tile img.gear { position: relative; width: 44px; height: 40px; object-fit: contain; margin: 0; filter: drop-shadow(0 2px 1px rgba(0, 0, 0, 0.5)); }
+html #hud #sheet#sheet[data-sheet="people"] .row .tile .mini { position: relative; width: 42px; height: 42px; object-fit: contain; margin: 0; }
+html #hud #sheet#sheet[data-sheet="people"] .row .tile .lock { position: absolute; z-index: 1; right: -6px; bottom: -6px; width: 19px; height: 19px; }
+/* Job rows have no picture in the markup: a tile with a cog (on the name's ::before; the row is its containing
+   block), so their names line up with every other list. */
+html #hud #sheet#sheet[data-sheet="people"] .row.job { padding-left: 72px; }
+html #hud #sheet#sheet[data-sheet="people"] .row.job .nm::before {
+  content: ''; position: absolute; left: 8px; top: 50%; width: 52px; height: 48px; margin-top: -24px; pointer-events: none;
+  background: var(--chg-job) center / 100% 100% no-repeat;
+}
+html #hud #sheet#sheet[data-sheet="people"] .row.cant:is(.weapon, .armour) .tile img.gear { filter: grayscale(0.55) brightness(0.8) drop-shadow(0 2px 1px rgba(0, 0, 0, 0.5)); }
+
+/* Name, then its lines. A locked or unaffordable name stays light (the lock chip says it is locked). */
+html #hud #sheet#sheet[data-sheet="people"] .row .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; opacity: 1; }
+html #hud #sheet#sheet[data-sheet="people"] .row .nm { display: block; font-size: 17px; font-weight: 800; line-height: 1.1; color: var(--ch-cream); text-shadow: 0 2px 0 rgba(10, 4, 16, 0.7); }
+html #hud #sheet#sheet[data-sheet="people"] .row .sub { display: block; font-size: 12.5px; font-weight: 600; line-height: 1.3; color: var(--ch-text-dim); }
+html #hud #sheet#sheet[data-sheet="people"] .row .sub b { color: #fff; font-weight: 800; }
+html #hud #sheet#sheet[data-sheet="people"] .row.sel .sub b { color: var(--ch-lime); }
+html #hud #sheet#sheet[data-sheet="people"] .row .sub:not(.meters) > span { display: inline-block; white-space: nowrap; margin-right: 8px; }
+html #hud #sheet#sheet[data-sheet="people"] .row .sub:not(.meters) > span.more { display: block; margin-right: 0; }
+html #hud #sheet#sheet[data-sheet="people"] .row.cant .nm, html #hud #sheet#sheet[data-sheet="people"] .row.locked .nm { color: #ddd2bf; }
+
+/* The right-hand side: the count, the cost over the key, Owned, or a lock. */
+html #hud #sheet#sheet[data-sheet="people"] .row .act { flex: none; width: 98px; display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: 5px; }
+html #hud #sheet#sheet[data-sheet="people"] .row .count { display: flex; justify-content: flex-end; align-items: baseline; gap: 5px; font-size: 14.5px; font-weight: 700; color: var(--ch-text); }
+html #hud #sheet#sheet[data-sheet="people"] .row .count b { font-size: 23px; font-weight: 800; line-height: 1; color: #fff; text-shadow: 0 2px 0 rgba(10, 4, 16, 0.7); }
+html #hud #sheet#sheet[data-sheet="people"] .row.sel .count b { color: var(--ch-lime); text-shadow: 0 0 6px rgba(150, 250, 40, 0.35), 0 2px 0 rgba(10, 4, 16, 0.7); }
+html #hud #sheet#sheet[data-sheet="people"] .row .count i { font-style: normal; }
+html #hud #sheet#sheet[data-sheet="people"] .row .cost { display: flex; justify-content: flex-end; gap: 4px; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+html #hud #sheet#sheet[data-sheet="people"] .row .cost span {
+  display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px 1px 4px; border-radius: 3px;
+  font-size: 13.5px; font-weight: 800; color: #fff;
+  background: linear-gradient(180deg, #2a1f35, #1a1222); box-shadow: inset 0 0 0 1px rgba(184, 164, 206, 0.55), 0 1px 0 rgba(0, 0, 0, 0.5);
+}
+html #hud #sheet#sheet[data-sheet="people"] .row .cost span.lack { color: #ffb0a6; background: linear-gradient(180deg, #4a1a26, #2e0f18); box-shadow: inset 0 0 0 1px rgba(240, 122, 122, 0.8); }
+html #hud #sheet#sheet[data-sheet="people"] .row .cost .uic { width: 16px; height: 16px; margin: 0; }
+html #hud #sheet#sheet[data-sheet="people"] .row.locked .cost { opacity: 0.6; }
+html #hud #sheet#sheet[data-sheet="people"] .row .need { display: flex; align-items: center; justify-content: flex-end; gap: 4px; font-size: 12.5px; font-weight: 700; color: var(--ch-text-dim); white-space: nowrap; }
+html #hud #sheet#sheet[data-sheet="people"] .row .need .uic { width: 15px; height: 15px; margin: 0; }
+html #hud #sheet#sheet[data-sheet="people"] .row .state { display: flex; align-items: center; justify-content: flex-end; gap: 6px; font-size: 16px; font-weight: 800; color: var(--ch-lime); }
+html #hud #sheet#sheet[data-sheet="people"] .row .state .uic { width: 20px; height: 20px; margin: 0; }
+
+/* Keys in rows: a chamfered key in a steel bezel (thicker at the ends), one 9-slice picture per kind. Primary
+   (Eat, Buy) and You: lime, dark type, stripes on the bezel's left end; others plum; disabled grey. */
+html #hud #sheet#sheet[data-sheet="people"] .row button:not(.sq):not(.roundbtn):not(.close) {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 4px; box-sizing: border-box;
+  min-width: 0; min-height: 0; height: 32px; margin: 0; padding: 0 12px 1px;
+  border: 0 solid transparent; border-radius: 0; clip-path: none; box-shadow: none; background: none; filter: none;
+  border-image: var(--chg-key) 14 16 fill / 14px 16px / 0 stretch;
+  font-family: var(--serif); font-size: 16px; font-weight: 800; letter-spacing: 0.3px; line-height: 1;
+  color: #fff; text-shadow: 0 1px 0 rgba(10, 4, 16, 0.8); cursor: pointer; transform: none; opacity: 1;
+}
+html #hud #sheet#sheet[data-sheet="people"] .row button:not(.sq):not(.roundbtn):not(.close)::before,
+html #hud #sheet#sheet[data-sheet="people"] .row button:not(.sq):not(.roundbtn):not(.close)::after { content: none; }
+html #hud #sheet#sheet[data-sheet="people"] .row button:not(.sq):not(.roundbtn):not(.close):hover { background: none; filter: brightness(1.12); }
+html #hud #sheet#sheet[data-sheet="people"] .row button.primary:not(.sq):not(.roundbtn):not(.close),
+html #hud #sheet#sheet[data-sheet="people"] .row button.on:not(.sq):not(.roundbtn):not(.close) {
+  border-image: var(--chg-key-lime) 14 16 fill / 14px 16px / 0 stretch;
+  color: #142409; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+html #hud #sheet#sheet[data-sheet="people"] .row button.primary:not(.sq):not(.roundbtn):not(.close) { height: 34px; font-size: 18px; }
+html #hud #sheet#sheet[data-sheet="people"] .row button:not(.sq):not(.roundbtn):not(.close):active { transform: translateY(1px); }
+html #hud #sheet#sheet[data-sheet="people"] .row button:disabled:not(.sq):not(.roundbtn):not(.close),
+html #hud #sheet#sheet[data-sheet="people"] .row button:disabled:not(.sq):not(.roundbtn):not(.close):hover {
+  border-image: var(--chg-key-dis) 14 16 fill / 14px 16px / 0 stretch;
+  cursor: not-allowed; filter: none; opacity: 1; transform: none; color: #a39bb0; text-shadow: 0 1px 0 rgba(10, 4, 16, 0.8);
+}
+html #hud #sheet#sheet[data-sheet="people"] .row button.buy:not(.sq):not(.roundbtn):not(.close) { width: 100%; }
+html #hud #sheet#sheet[data-sheet="people"] .row button .uic { width: 17px; height: 17px; margin: 0; }
+/* Hungry, with a piece to eat: the Eat key lights up (a still glow: the key is replaced with every refresh). */
+html #hud #sheet#sheet[data-sheet="people"] .ch-page:has(.stat .bad) .row button[data-a="eat"]:not(:disabled):not(.sq):not(.roundbtn):not(.close) { filter: drop-shadow(0 0 6px rgba(150, 250, 40, 0.6)); }
+html #hud #sheet#sheet[data-sheet="people"] .ch-page:has(.stat .bad) .row button[data-a="eat"]:not(:disabled):not(.sq):not(.roundbtn):not(.close):hover { filter: brightness(1.1) drop-shadow(0 0 7px rgba(150, 250, 40, 0.7)); }
+
+/* Base: the jobs' − n/m + and the people's Play / You. */
+html #hud #sheet#sheet[data-sheet="people"] .row .act.step { width: auto; flex-direction: row; align-items: center; gap: 8px; }
+html #hud #sheet#sheet[data-sheet="people"] .row .step b { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 50px; font-size: 16px; font-weight: 800; color: #fff; }
+html #hud #sheet#sheet[data-sheet="people"] .row .step .uic { width: 17px; height: 17px; margin: 0; }
+html #hud #sheet#sheet[data-sheet="people"] .row .act.step button:not(.sq):not(.roundbtn):not(.close):not(.buy) { width: 46px; min-width: 0; padding: 0; font-size: 20px; }
+html #hud #sheet#sheet[data-sheet="people"] .row .act.step button.blue:not(.sq):not(.roundbtn):not(.close):not(:disabled) { border-image: var(--chg-key-step) 14 16 fill / 14px 16px / 0 stretch; }
+html #hud #sheet#sheet[data-sheet="people"] .row .act.step button:disabled .uic { filter: grayscale(1) brightness(0.8); }
+html #hud #sheet#sheet[data-sheet="people"] .row .act button:not(.sq):not(.roundbtn):not(.close):not(.buy) { min-width: 70px; }
+html #hud #sheet#sheet[data-sheet="people"] .row.person .act { width: auto; }
+html #hud #sheet#sheet[data-sheet="people"] .row.person .act button:not(.sq):not(.roundbtn):not(.close):not(.buy) { width: 92px; min-width: 0; }
+html #hud #sheet#sheet[data-sheet="people"] .row .pill {
+  display: inline-block; margin-left: 6px; padding: 0 7px; border: 0; border-radius: 3px; vertical-align: 2px;
+  font-size: 12px; font-weight: 700; line-height: 18px; color: #e4ddee; text-shadow: none;
+  background: linear-gradient(180deg, #2c2238, #1c1525); box-shadow: inset 0 0 0 1px rgba(184, 164, 206, 0.5);
+}
+html #hud #sheet#sheet[data-sheet="people"] .row .pill.bad { color: #ff9f95; box-shadow: inset 0 0 0 1px rgba(240, 122, 122, 0.7); }
+html #hud #sheet#sheet[data-sheet="people"] .row .pill.warn { color: #ffd27a; box-shadow: inset 0 0 0 1px rgba(242, 192, 98, 0.7); }
+html #hud #sheet#sheet[data-sheet="people"] .row .meters { display: flex; align-items: center; gap: 10px; margin-top: 3px; }
+html #hud #sheet#sheet[data-sheet="people"] .row .meters .t { color: #fff; font-weight: 800; min-width: 44px; }
+html #hud #sheet#sheet[data-sheet="people"] .row .meters .m { display: inline-flex; align-items: center; gap: 5px; }
+html #hud #sheet#sheet[data-sheet="people"] .row .meters .uic { width: 16px; height: 16px; margin: 0; }
+html #hud #sheet#sheet[data-sheet="people"] .row .meters .bar { flex: none; width: 62px; height: 10px; }
+/* The lime You key already says who you play: no "you" tag beside the name. No cold at all: no empty cold track
+   (it read as a broken bar beside the full health bar); a little cold shows at least a sliver. */
+html #hud #sheet#sheet[data-sheet="people"] .row.person:has(button.on) .nm > .pill:first-of-type { display: none; }
+html #hud #sheet#sheet[data-sheet="people"] .row .meters .m:has(> .bar.cold > i[style="width:0%"]) { display: none; }
+html #hud #sheet#sheet[data-sheet="people"] .row .meters .bar.cold > i { min-width: 3px; }
+
+/* Keyboard focus: a lime ring. */
+html #hud #sheet#sheet[data-sheet="people"] button:focus-visible, html #hud #sheet#sheet[data-sheet="people"] .row.item:focus-visible { outline: 2px solid var(--ch-lime); outline-offset: 2px; }
+
+/* ---------- the info line: a lime (i), the note, hazard stripes under its right end ---------- */
+html #hud #sheet#sheet[data-sheet="people"] .dpage > .desc {
+  position: relative; isolation: isolate; display: flex; align-items: center; gap: 8px; margin: 12px 0 0; padding: 9px 8px 4px 2px;
+  font-size: 12px; font-weight: 600; line-height: 1.3; letter-spacing: -0.05px; color: var(--ch-text);
+  background: linear-gradient(90deg, rgba(10, 4, 16, 0.7), rgba(10, 4, 16, 0.25)) left top / 100% 1px no-repeat,
+    linear-gradient(90deg, rgba(196, 180, 226, 0.28), rgba(196, 180, 226, 0.06)) left 0 top 1px / 100% 1px no-repeat;
+}
+html #hud #sheet#sheet[data-sheet="people"] .dpage > .desc i.gl {
+  display: block; flex: none; width: 22px; height: 22px; margin: 0;
+  background: linear-gradient(180deg, var(--ch-lime-hi), var(--ch-lime) 40%, #86d61f);
+  -webkit-mask: var(--chg-info) center / contain no-repeat; mask: var(--chg-info) center / contain no-repeat;
+}
+html #hud #sheet#sheet[data-sheet="people"] .dpage > .desc::after {
+  content: ''; position: absolute; z-index: -1; right: 0; bottom: 2px; width: 74px; height: 20px; pointer-events: none;
+  background: repeating-linear-gradient(-56deg, rgba(166, 245, 42, 0) 0 7px, rgba(166, 245, 42, 0.42) 7px 13px);
+  -webkit-mask: linear-gradient(90deg, transparent, #000 75%); mask: linear-gradient(90deg, transparent, #000 75%);
+  clip-path: polygon(16px 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
+}
+
+/* Inventory with nothing to say (food in store): the strip's rule and corner stripes alone close the list column,
+   level with the foot of the card, as the info strip does in the mock-up. */
+html #hud #sheet#sheet[data-sheet="people"] .ch-page[data-ctab="inv"] .dpage:not(:has(> .desc))::after {
+  content: ''; display: block; flex: none; height: 22px; margin-top: auto; pointer-events: none;
+  background: var(--chg-stripes) right 0 bottom 2px / 74px 20px no-repeat,
+    linear-gradient(90deg, rgba(10, 4, 16, 0.7), rgba(10, 4, 16, 0.25)) left top / 100% 1px no-repeat,
+    linear-gradient(90deg, rgba(196, 180, 226, 0.28), rgba(196, 180, 226, 0.06)) left 0 top 1px / 100% 1px no-repeat;
+}
+
+/* ---------- the bottom bar: the frame's bottom edge (sticky), a raised steel block with stripes, two lights ---------- */
+html #hud #sheet#sheet[data-sheet="people"] .ch-foot {
+  position: sticky; bottom: 0; z-index: 5; display: block; height: 30px; margin: 6px calc(-1 * var(--chP)) 0; padding: 0;
+  border: 0 solid transparent; border-image: var(--ch-frame-src) 22 / 0 var(--chW) var(--chW) var(--chW) / 0 stretch;
+  background: var(--ch-shade-l), var(--ch-shade-r), var(--ch-shade-b),
+    var(--plate) left var(--chB) bottom var(--chB) / calc(100% - 2 * var(--chB)) var(--chH) no-repeat,
+    linear-gradient(var(--ch-under), var(--ch-under)) left var(--chB) bottom var(--chB) / calc(100% - 2 * var(--chB)) 100% no-repeat;
+  pointer-events: none;
+}
+/* The raised steel block in the middle of the bottom edge. */
+html #hud #sheet#sheet[data-sheet="people"] .ch-foot::before {
+  content: ''; position: absolute; left: 50%; bottom: 0; width: 200px; height: 23px; transform: translateX(-50%);
+  background: var(--ch-ink);
+  clip-path: polygon(14px 0, calc(100% - 14px) 0, 100% 100%, 0 100%);
+}
+html #hud #sheet#sheet[data-sheet="people"] .ch-foot::after {
+  content: ''; position: absolute; left: 50%; bottom: 0; width: 197px; height: 22px; transform: translateX(-50%);
+  background: linear-gradient(180deg, #e4d8ee 0, #a593bd 25%, #74628b 55%, #514263 85%, #302739 100%);
+  clip-path: polygon(13.6px 0, calc(100% - 13.6px) 0, 100% 100%, 0 100%);
+}
+html #hud #sheet#sheet[data-sheet="people"] .ch-foot i { position: absolute; z-index: 1; display: block; font-style: normal; margin: 0; padding: 0; }
+html #hud #sheet#sheet[data-sheet="people"] .ch-foot i.m {
+  left: 50%; bottom: 3px; width: 166px; height: 18px; transform: translateX(-50%);
+  background: var(--inc-screw) left 1px center / 10px 10px no-repeat, var(--inc-screw) right 1px center / 10px 10px no-repeat,
+    var(--inc-hazard-plate) center / 132px 18px no-repeat;
+}
+/* The two light strips, seated in the band; their halo breathes on the sheet's clock. i.l and i.r hold them (i.l
+   spans the bar, so its ::after can be the fade above it). */
+html #hud #sheet#sheet[data-sheet="people"] .ch-foot i.l::before, html #hud #sheet#sheet[data-sheet="people"] .ch-foot i.r::before {
+  content: ''; position: absolute;
+  bottom: 4px; width: 46px; height: 6px; border-radius: 3px;
+  background: linear-gradient(180deg, var(--ch-lime-hi) 0, var(--ch-lime) 45%, var(--ch-lime-lo) 100%);
+  box-shadow: 0 0 0 1px var(--ch-ink), 0 0 calc(4px + 5px * var(--ch-breathe)) calc(0.5px * var(--ch-breathe)) rgba(150, 250, 40, calc(0.3 + 0.35 * var(--ch-breathe)));
+}
+html #hud #sheet#sheet[data-sheet="people"] .ch-foot i.l { left: 0; right: 0; top: 0; bottom: 0; }
+html #hud #sheet#sheet[data-sheet="people"] .ch-foot i.l::before { left: 23%; }
+/* More below: the list fades into the plate over the 18px above the bar (inside the page's rims), so nothing is
+   cut through mid-letter at the bar's edge. Shown only while there is more to scroll (a scroll-linked fade, as the
+   chevron), so at the end the page's own bottom rim shows whole. The plate is the bar's own, carried up. */
+html #hud #sheet#sheet[data-sheet="people"] .ch-foot i.l::after {
+  content: ''; position: absolute; left: calc(var(--chP) + 4px); right: calc(var(--chP) + 4px); bottom: 100%; height: 18px; opacity: 0;
+  background: linear-gradient(rgba(110, 79, 154, 0.08), rgba(110, 79, 154, 0.08)),
+    var(--plate) left 0 bottom calc(var(--chB) - var(--chFoot)) / 100% var(--chH) no-repeat,
+    linear-gradient(var(--ch-under), var(--ch-under));
+  -webkit-mask: linear-gradient(180deg, transparent, #000 85%); mask: linear-gradient(180deg, transparent, #000 85%);
+}
+html #hud #sheet#sheet[data-sheet="people"] .ch-foot i.r { right: 0; bottom: 0; width: calc(23% + 46px); height: 100%; border-radius: 0; background: none; box-shadow: none; }
+html #hud #sheet#sheet[data-sheet="people"] .ch-foot i.r::before { left: 0; }
+/* More below: a small steel tab on the block with a lime chevron, while the body can still scroll down (a
+   scroll-linked fade, so it does not restart with the refresh; with nothing to scroll it stays hidden). */
+html #hud #sheet#sheet[data-sheet="people"] .ch-foot i.m::before, html #hud #sheet#sheet[data-sheet="people"] .ch-foot i.m::after {
+  content: ''; position: absolute; left: 50%; opacity: 0;
+}
+html #hud #sheet#sheet[data-sheet="people"] .ch-foot i.m::before {
+  top: -13px; width: 40px; height: 14px; margin-left: -20px;
+  background: linear-gradient(180deg, #4a3d5c, #2a2134) 1.5px 1.5px / calc(100% - 3px) 100% no-repeat, var(--ch-steel);
+  clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 100%, 0 100%);
+}
+html #hud #sheet#sheet[data-sheet="people"] .ch-foot i.m::after {
+  top: -11px; width: 16px; height: 10px; margin-left: -8px;
+  background: linear-gradient(180deg, var(--ch-lime-hi), var(--ch-lime));
+  -webkit-mask: var(--chg-chev) center / contain no-repeat; mask: var(--chg-chev) center / contain no-repeat;
+}
+@supports (animation-timeline: scroll()) {
+  html #hud #sheet#sheet[data-sheet="people"] .ch-foot i.m::before, html #hud #sheet#sheet[data-sheet="people"] .ch-foot i.m::after, html #hud #sheet#sheet[data-sheet="people"] .ch-foot i.l::after {
+    animation: ch-more linear both; animation-timeline: scroll(nearest block); animation-range: calc(100% - 20px) 100%;
+  }
+}
+/* Out over the last 20px of scroll, wherever that is (so a few pixels of padding left to scroll show neither). */
+@keyframes ch-more { 0% { opacity: 1; } 100% { opacity: 0; } }
+
+/* ---------- the settlement scenario's plain survivors sheet (a plain head, no tabs, no bottom bar) ---------- */
+html #hud #sheet#sheet[data-sheet="people"] > h2:not(.ch-head) { margin: 18px 0 10px; }
+html #hud #sheet#sheet[data-sheet="people"]:not(:has(> .ch-foot)) { padding-bottom: 20px; }
+
+/* ---------- motion: one clock on the sheet (see the top of the file) ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  html #hud #sheet#sheet[data-sheet="people"] { animation: ch-breathe 4.8s steps(12) infinite, ch-glint 8.5s linear 1.5s infinite, ch-sweep 9s linear infinite; }
+}
+@keyframes ch-breathe { 0%, 100% { --ch-breathe: 1; } 50% { --ch-breathe: 0.4; } }
+@keyframes ch-glint { 0%, 82% { --ch-glint: -80; } 100% { --ch-glint: 180; } }
+@keyframes ch-sweep { 0%, 60% { --ch-sweep: -40; } 100% { --ch-sweep: 140; } }
+
+/* =================== phones: one column, a slimmer frame =================== */
+html #hud.touch #sheet#sheet[data-sheet="people"] {
+  --chW: 20px; --chP: 12px; --chB: 5px; --chH: 368px; --chHead: 42px; --chTabs: 43px; --chFoot: 24px; --rS: 9px; --rP: 14px; --rL: 72px;
+  height: 100%; padding: 0 var(--chP);
+  --ch-shade-l: linear-gradient(90deg, rgba(8, 2, 14, 0.42), rgba(8, 2, 14, 0)) 8px 0 / 9px 100% no-repeat;
+  --ch-shade-r: linear-gradient(270deg, rgba(8, 2, 14, 0.42), rgba(8, 2, 14, 0)) right 8px top 0 / 9px 100% no-repeat;
+  --ch-shade-t: linear-gradient(180deg, rgba(8, 2, 14, 0.42), rgba(8, 2, 14, 0)) 0 8px / 100% 9px no-repeat;
+  --ch-shade-b: linear-gradient(0deg, rgba(8, 2, 14, 0.42), rgba(8, 2, 14, 0)) left 0 bottom 8px / 100% 9px no-repeat;
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* Phones keep only the breathing lights (one stepped property: a few style updates a second). */
+  html #hud.touch #sheet#sheet[data-sheet="people"] { animation: ch-breathe 4.8s steps(12) infinite; }
+}
+html #hud.touch #sheet#sheet[data-sheet="people"] h2.ch-head { padding-left: 16px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] h2.ch-head .ribbon { height: 37px; margin-top: 2px; padding: 0 calc(var(--rL) + var(--rS) + 10px) 1px 15px; gap: 7px; font-size: 20px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] h2.ch-head .ribbon::after {
+  background:
+    var(--chg-slash3) right 23px top calc(var(--rS) + 4px) / 34px 12px no-repeat,
+    radial-gradient(ellipse 70% 90% at 30% 0%, rgba(160, 120, 200, 0.28), transparent 70%),
+    linear-gradient(180deg, #4a3462 0, #35234a 55%, #261936 100%);
+}
+html #hud.touch #sheet#sheet[data-sheet="people"] h2.ch-head .ribbon i.gl { width: 19px; height: 19px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] h2.ch-head .ch-stripes { min-width: 60px; height: 16px; margin: 1px 34px 0 calc(-1 * var(--rP)); transform: scaleY(0.8); transform-origin: top; }
+html #hud.touch #sheet#sheet[data-sheet="people"] h2.ch-head button.close { width: 42px; height: 40px; right: 1px; top: 1px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] h2.ch-head button.close::before { background: var(--inc-screw) left 9px top 5px / 5px 5px no-repeat, var(--inc-screw) right 9px bottom 5px / 5px 5px no-repeat, var(--inc-screw) right 9px top 5px / 5px 5px no-repeat, var(--inc-screw) left 9px bottom 5px / 5px 5px no-repeat, var(--ch-steel); }
+html #hud.touch #sheet#sheet[data-sheet="people"] h2.ch-head button.close::after { inset: 6px 7px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] h2.ch-head button.close img { width: 16px; height: 16px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .jtabs { height: 43px; gap: 8px; padding: 1px calc(var(--chP) + 4px) 8px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .jtabs::after { bottom: 3px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .jtabs button:not(.sq):not(.roundbtn):not(.close) { height: 34px; gap: 7px; padding: 2px 6px 0; font-size: 16px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .jtabs button:not(.sq):not(.roundbtn):not(.close) i.gl { width: 20px; height: 20px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .ch-page { padding: 8px 8px 9px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .dossier { grid-template-columns: minmax(0, 1fr); gap: 10px; min-height: 0; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .hero { padding: 7px 10px 5px; border-image: var(--ch-frame-thin-src) 14 / 14px / 4px stretch; gap: 0; }
+/* The hero card in two strips, so the list shows below it: you, your level and name, then your health beside them;
+   under a rule, the hunger and the next meal side by side. */
+html #hud.touch #sheet#sheet[data-sheet="people"] .hero:not(.nowho) { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 16px; align-items: center; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .hero:not(.nowho) .stats { display: contents; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .hero:not(.nowho) .stat.health { grid-column: 2; grid-row: 1; background: none; padding: 0; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .hero:not(.nowho) .stat:not(.health) { align-self: stretch; margin-top: 5px; padding: 6px 0 2px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .hero:not(.nowho) .stat .bad { text-wrap: balance; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .hero::before, html #hud.touch #sheet#sheet[data-sheet="people"] .hero::after,
+html #hud.touch #sheet#sheet[data-sheet="people"] .hero .who { display: flex; flex-direction: row; align-items: center; gap: 8px; min-height: 46px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .hero .pic { display: contents; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .hero .who .mini { width: 46px; height: 46px; background: radial-gradient(ellipse 30% 9% at 50% 93%, rgba(14, 4, 22, 0.55), transparent 85%), radial-gradient(ellipse 50% 45% at 50% 60%, rgba(178, 120, 236, 0.4), rgba(178, 120, 236, 0)); filter: none; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .hero .lv-emb { position: relative; left: auto; top: auto; flex: none; width: 42px; height: 36px; font-size: 20px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .hero .lv-emb small { font-size: 10px; margin-bottom: -3px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .hero .lv-emb::before { width: 62px; height: 62px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .hero .who .mini { transform: none; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .hero .me-name { height: 30px; margin: 0; padding: 0 22px 1px; font-size: 19px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .hero .me-name::after { background: var(--inc-screw) left 4px center / 7px 7px no-repeat, var(--inc-screw) right 4px center / 7px 7px no-repeat, linear-gradient(180deg, #4c3566 0, #3a2652 50%, #2a1a3c 100%); }
+html #hud.touch #sheet#sheet[data-sheet="people"] .hero .lvl, html #hud.touch #sheet#sheet[data-sheet="people"] .hero .who .hint { display: none; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .stats { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 14px; margin-top: 4px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .stat { padding: 5px 0; font-size: 13.5px; column-gap: 7px; grid-template-columns: 22px minmax(0, 1fr); }
+html #hud.touch #sheet#sheet[data-sheet="people"] .stat > .uic { width: 22px; height: 22px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .stat .v small { font-size: 11.5px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .stat.meal small { display: none; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .stat.health .v { font-size: 13.5px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .hero.nowho { position: relative; top: auto; align-self: stretch; height: auto; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .hero.nowho .stats { padding-bottom: 0; background: none; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .hero.nowho .stat { padding: 5px 2px; font-size: 13.5px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .hero.nowho .stat .v b { font-size: 17px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .hero.nowho .stat:nth-child(-n+2) { background: none; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .dpage h3 { margin: 0 0 7px; padding-bottom: 5px; font-size: 16px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .dpage h3::before { width: 15px; height: 12px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .dpage h3:not(:first-child) { margin-top: 10px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .dpage h3.grp { display: none; }
+/* "// Inventory" repeats the open tab: off on phones, so the three things you carry show under the card. */
+html #hud.touch #sheet#sheet[data-sheet="people"] .ch-page[data-ctab="inv"] .dpage > h3:first-child { display: none; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .dpage .rows ~ h3.grp + .rows { margin-top: 5px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .rows { gap: 5px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .row { --c: 7px; --ci: 6.4px; min-height: 46px; padding: 4px 10px 4px 6px; gap: 9px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .row .tile { width: 44px; height: 40px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .row .tile img.gear { width: 36px; height: 32px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .row .tile .mini { width: 34px; height: 34px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .row.job { padding-left: 59px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .row.job .nm::before { left: 6px; width: 44px; height: 40px; margin-top: -20px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .row .nm { font-size: 16px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .row .sub { font-size: 12px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .row.weapon:not(.sel) .sub, html #hud.touch #sheet#sheet[data-sheet="people"] .row .sub:not(.meters) > span.more { display: none; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .row .act, html #hud.touch #sheet#sheet[data-sheet="people"] .row .act.step { width: auto; max-width: 64%; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 7px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .row .need { width: 100%; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .row .cost span { padding: 1px 5px 1px 4px; font-size: 12.5px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .row .cost .uic { width: 14px; height: 14px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .row button:not(.sq):not(.roundbtn):not(.close) { height: 30px; font-size: 15px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .row button.primary:not(.sq):not(.roundbtn):not(.close) { height: 32px; font-size: 16px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .row button.buy:not(.sq):not(.roundbtn):not(.close) { width: 64px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .row.person .act button:not(.sq):not(.roundbtn):not(.close):not(.buy) { width: 70px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .row .act.step button:not(.sq):not(.roundbtn):not(.close):not(.buy) { width: 42px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .row .count b { font-size: 20px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .row .count { font-size: 13px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .row.sel > .act::before { width: 64px; height: 13px; top: -1px; right: calc(100% + 12px); }
+html #hud.touch #sheet#sheet[data-sheet="people"] .row .meters { gap: 7px; flex-wrap: wrap; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .row .meters .bar { width: 42px; height: 9px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .row .pill { font-size: 11px; line-height: 16px; padding: 0 5px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .ch-foot { height: 24px; margin-top: 6px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .ch-foot::before { width: 150px; height: 17px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .ch-foot::after { width: 147px; height: 16px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .ch-foot i.m { width: 126px; height: 13px; bottom: 2px; background: var(--inc-screw) left 1px center / 8px 8px no-repeat, var(--inc-screw) right 1px center / 8px 8px no-repeat, var(--inc-hazard-plate) center / 98px 13px no-repeat; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .ch-foot i.m::before { top: -10px; width: 32px; height: 11px; margin-left: -16px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .ch-foot i.m::after { top: -9px; width: 13px; height: 8px; margin-left: -6.5px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .ch-foot i.l::before, html #hud.touch #sheet#sheet[data-sheet="people"] .ch-foot i.r::before { width: 32px; height: 4px; bottom: 3px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .ch-foot i.l::before { left: 18%; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .ch-foot i.l::after { height: 16px; }
+html #hud.touch #sheet#sheet[data-sheet="people"] .ch-foot i.r { width: calc(18% + 32px); }
+/* Phones held upright (checked at 390x844 and 360x780): tighter tabs, so the three words fit; the card in three
+   strips (you; your health; hunger and the next meal); a row's price stacked over its key, as on a desktop, so names
+   and their lines keep their width; a smaller job tile and slimmer steppers. */
+@media (max-width: 420px) {
+  html #hud.touch #sheet#sheet[data-sheet="people"] .jtabs { gap: 6px; padding: 1px calc(var(--chP) + 2px) 8px; }
+  html #hud.touch #sheet#sheet[data-sheet="people"] .jtabs button:not(.sq):not(.roundbtn):not(.close) { gap: 5px; padding: 2px 4px 0; font-size: 14.5px; }
+  html #hud.touch #sheet#sheet[data-sheet="people"] .jtabs button:not(.sq):not(.roundbtn):not(.close) i.gl { width: 17px; height: 17px; }
+  html #hud.touch #sheet#sheet[data-sheet="people"] .hero:not(.nowho) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 12px; }
+  html #hud.touch #sheet#sheet[data-sheet="people"] .hero:not(.nowho) .who { grid-column: 1 / -1; }
+  html #hud.touch #sheet#sheet[data-sheet="people"] .hero:not(.nowho) .stat.health { grid-column: 1 / -1; grid-row: 2; padding: 6px 0 0; }
+  html #hud.touch #sheet#sheet[data-sheet="people"] .row .nm { font-size: 15px; }
+  html #hud.touch #sheet#sheet[data-sheet="people"] .row.item .act { flex-direction: column; flex-wrap: nowrap; align-items: flex-end; justify-content: center; max-width: none; gap: 4px; }
+  html #hud.touch #sheet#sheet[data-sheet="people"] .row.item .act > .cost, html #hud.touch #sheet#sheet[data-sheet="people"] .row.item .act > .count { justify-content: flex-end; }
+  html #hud.touch #sheet#sheet[data-sheet="people"] .row.sel > .act::before { top: -1px; }
+  html #hud.touch #sheet#sheet[data-sheet="people"] .row.job { padding-left: 46px; }
+  html #hud.touch #sheet#sheet[data-sheet="people"] .row.job .nm::before { left: 6px; width: 32px; height: 30px; margin-top: -15px; }
+  html #hud.touch #sheet#sheet[data-sheet="people"] .row .act.step { gap: 4px 5px; }
+  html #hud.touch #sheet#sheet[data-sheet="people"] .row .act.step button:not(.sq):not(.roundbtn):not(.close):not(.buy) { width: 34px; }
+  html #hud.touch #sheet#sheet[data-sheet="people"] .row .step b { min-width: 40px; gap: 3px; font-size: 15px; }
+}
+
+/* The same for a desktop window too narrow for the two columns (as dossier.css does). */
+@media (max-width: 640px) {
+  html #hud #sheet#sheet[data-sheet="people"] {
+    --chW: 20px; --chP: 12px; --chB: 5px; --chH: 368px; --chHead: 42px; --chTabs: 43px; --chFoot: 24px; --rS: 9px; --rP: 14px; --rL: 72px;
+    height: 100%; padding: 0 var(--chP);
+    --ch-shade-l: linear-gradient(90deg, rgba(8, 2, 14, 0.42), rgba(8, 2, 14, 0)) 8px 0 / 9px 100% no-repeat;
+    --ch-shade-r: linear-gradient(270deg, rgba(8, 2, 14, 0.42), rgba(8, 2, 14, 0)) right 8px top 0 / 9px 100% no-repeat;
+    --ch-shade-t: linear-gradient(180deg, rgba(8, 2, 14, 0.42), rgba(8, 2, 14, 0)) 0 8px / 100% 9px no-repeat;
+    --ch-shade-b: linear-gradient(0deg, rgba(8, 2, 14, 0.42), rgba(8, 2, 14, 0)) left 0 bottom 8px / 100% 9px no-repeat;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    /* Phones keep only the breathing lights (one stepped property: a few style updates a second). */
+    html #hud #sheet#sheet[data-sheet="people"] { animation: ch-breathe 4.8s steps(12) infinite; }
+  }
+  html #hud #sheet#sheet[data-sheet="people"] h2.ch-head { padding-left: 16px; }
+  html #hud #sheet#sheet[data-sheet="people"] h2.ch-head .ribbon { height: 37px; margin-top: 2px; padding: 0 calc(var(--rL) + var(--rS) + 10px) 1px 15px; gap: 7px; font-size: 20px; }
+  html #hud #sheet#sheet[data-sheet="people"] h2.ch-head .ribbon::after {
+    background:
+      var(--chg-slash3) right 23px top calc(var(--rS) + 4px) / 34px 12px no-repeat,
+      radial-gradient(ellipse 70% 90% at 30% 0%, rgba(160, 120, 200, 0.28), transparent 70%),
+      linear-gradient(180deg, #4a3462 0, #35234a 55%, #261936 100%);
+  }
+  html #hud #sheet#sheet[data-sheet="people"] h2.ch-head .ribbon i.gl { width: 19px; height: 19px; }
+  html #hud #sheet#sheet[data-sheet="people"] h2.ch-head .ch-stripes { min-width: 60px; height: 16px; margin: 1px 34px 0 calc(-1 * var(--rP)); transform: scaleY(0.8); transform-origin: top; }
+  html #hud #sheet#sheet[data-sheet="people"] h2.ch-head button.close { width: 42px; height: 40px; right: 1px; top: 1px; }
+  html #hud #sheet#sheet[data-sheet="people"] h2.ch-head button.close::before { background: var(--inc-screw) left 9px top 5px / 5px 5px no-repeat, var(--inc-screw) right 9px bottom 5px / 5px 5px no-repeat, var(--inc-screw) right 9px top 5px / 5px 5px no-repeat, var(--inc-screw) left 9px bottom 5px / 5px 5px no-repeat, var(--ch-steel); }
+  html #hud #sheet#sheet[data-sheet="people"] h2.ch-head button.close::after { inset: 6px 7px; }
+  html #hud #sheet#sheet[data-sheet="people"] h2.ch-head button.close img { width: 16px; height: 16px; }
+  html #hud #sheet#sheet[data-sheet="people"] .jtabs { height: 43px; gap: 8px; padding: 1px calc(var(--chP) + 4px) 8px; }
+  html #hud #sheet#sheet[data-sheet="people"] .jtabs::after { bottom: 3px; }
+  html #hud #sheet#sheet[data-sheet="people"] .jtabs button:not(.sq):not(.roundbtn):not(.close) { height: 34px; gap: 7px; padding: 2px 6px 0; font-size: 16px; }
+  html #hud #sheet#sheet[data-sheet="people"] .jtabs button:not(.sq):not(.roundbtn):not(.close) i.gl { width: 20px; height: 20px; }
+  html #hud #sheet#sheet[data-sheet="people"] .ch-page { padding: 8px 8px 9px; }
+  html #hud #sheet#sheet[data-sheet="people"] .dossier { grid-template-columns: minmax(0, 1fr); gap: 10px; min-height: 0; }
+  html #hud #sheet#sheet[data-sheet="people"] .hero { padding: 7px 10px 5px; border-image: var(--ch-frame-thin-src) 14 / 14px / 4px stretch; gap: 0; }
+  /* The hero card in two strips, so the list shows below it: you, your level and name, then your health beside them;
+     under a rule, the hunger and the next meal side by side. */
+  html #hud #sheet#sheet[data-sheet="people"] .hero:not(.nowho) { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 16px; align-items: center; }
+  html #hud #sheet#sheet[data-sheet="people"] .hero:not(.nowho) .stats { display: contents; }
+  html #hud #sheet#sheet[data-sheet="people"] .hero:not(.nowho) .stat.health { grid-column: 2; grid-row: 1; background: none; padding: 0; }
+  html #hud #sheet#sheet[data-sheet="people"] .hero:not(.nowho) .stat:not(.health) { align-self: stretch; margin-top: 5px; padding: 6px 0 2px; }
+  html #hud #sheet#sheet[data-sheet="people"] .hero:not(.nowho) .stat .bad { text-wrap: balance; }
+  html #hud #sheet#sheet[data-sheet="people"] .hero::before, html #hud #sheet#sheet[data-sheet="people"] .hero::after,
+  html #hud #sheet#sheet[data-sheet="people"] .hero .who { display: flex; flex-direction: row; align-items: center; gap: 8px; min-height: 46px; }
+  html #hud #sheet#sheet[data-sheet="people"] .hero .pic { display: contents; }
+  html #hud #sheet#sheet[data-sheet="people"] .hero .who .mini { width: 46px; height: 46px; background: radial-gradient(ellipse 30% 9% at 50% 93%, rgba(14, 4, 22, 0.55), transparent 85%), radial-gradient(ellipse 50% 45% at 50% 60%, rgba(178, 120, 236, 0.4), rgba(178, 120, 236, 0)); filter: none; }
+  html #hud #sheet#sheet[data-sheet="people"] .hero .lv-emb { position: relative; left: auto; top: auto; flex: none; width: 42px; height: 36px; font-size: 20px; }
+  html #hud #sheet#sheet[data-sheet="people"] .hero .lv-emb small { font-size: 10px; margin-bottom: -3px; }
+  html #hud #sheet#sheet[data-sheet="people"] .hero .lv-emb::before { width: 62px; height: 62px; }
+  html #hud #sheet#sheet[data-sheet="people"] .hero .who .mini { transform: none; }
+  html #hud #sheet#sheet[data-sheet="people"] .hero .me-name { height: 30px; margin: 0; padding: 0 22px 1px; font-size: 19px; }
+  html #hud #sheet#sheet[data-sheet="people"] .hero .me-name::after { background: var(--inc-screw) left 4px center / 7px 7px no-repeat, var(--inc-screw) right 4px center / 7px 7px no-repeat, linear-gradient(180deg, #4c3566 0, #3a2652 50%, #2a1a3c 100%); }
+  html #hud #sheet#sheet[data-sheet="people"] .hero .lvl, html #hud #sheet#sheet[data-sheet="people"] .hero .who .hint { display: none; }
+  html #hud #sheet#sheet[data-sheet="people"] .stats { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 14px; margin-top: 4px; }
+  html #hud #sheet#sheet[data-sheet="people"] .stat { padding: 5px 0; font-size: 13.5px; column-gap: 7px; grid-template-columns: 22px minmax(0, 1fr); }
+  html #hud #sheet#sheet[data-sheet="people"] .stat > .uic { width: 22px; height: 22px; }
+  html #hud #sheet#sheet[data-sheet="people"] .stat .v small { font-size: 11.5px; }
+  html #hud #sheet#sheet[data-sheet="people"] .stat.meal small { display: none; }
+  html #hud #sheet#sheet[data-sheet="people"] .stat.health .v { font-size: 13.5px; }
+  html #hud #sheet#sheet[data-sheet="people"] .hero.nowho { position: relative; top: auto; align-self: stretch; height: auto; }
+  html #hud #sheet#sheet[data-sheet="people"] .hero.nowho .stats { padding-bottom: 0; background: none; }
+  html #hud #sheet#sheet[data-sheet="people"] .hero.nowho .stat { padding: 5px 2px; font-size: 13.5px; }
+  html #hud #sheet#sheet[data-sheet="people"] .hero.nowho .stat .v b { font-size: 17px; }
+  html #hud #sheet#sheet[data-sheet="people"] .hero.nowho .stat:nth-child(-n+2) { background: none; }
+  html #hud #sheet#sheet[data-sheet="people"] .dpage h3 { margin: 0 0 7px; padding-bottom: 5px; font-size: 16px; }
+  html #hud #sheet#sheet[data-sheet="people"] .dpage h3::before { width: 15px; height: 12px; }
+  html #hud #sheet#sheet[data-sheet="people"] .dpage h3:not(:first-child) { margin-top: 10px; }
+  html #hud #sheet#sheet[data-sheet="people"] .dpage h3.grp { display: none; }
+  /* "// Inventory" repeats the open tab: off on phones, so the three things you carry show under the card. */
+  html #hud #sheet#sheet[data-sheet="people"] .ch-page[data-ctab="inv"] .dpage > h3:first-child { display: none; }
+  html #hud #sheet#sheet[data-sheet="people"] .dpage .rows ~ h3.grp + .rows { margin-top: 5px; }
+  html #hud #sheet#sheet[data-sheet="people"] .rows { gap: 5px; }
+  html #hud #sheet#sheet[data-sheet="people"] .row { --c: 7px; --ci: 6.4px; min-height: 46px; padding: 4px 10px 4px 6px; gap: 9px; }
+  html #hud #sheet#sheet[data-sheet="people"] .row .tile { width: 44px; height: 40px; }
+  html #hud #sheet#sheet[data-sheet="people"] .row .tile img.gear { width: 36px; height: 32px; }
+  html #hud #sheet#sheet[data-sheet="people"] .row .tile .mini { width: 34px; height: 34px; }
+  html #hud #sheet#sheet[data-sheet="people"] .row.job { padding-left: 59px; }
+  html #hud #sheet#sheet[data-sheet="people"] .row.job .nm::before { left: 6px; width: 44px; height: 40px; margin-top: -20px; }
+  html #hud #sheet#sheet[data-sheet="people"] .row .nm { font-size: 16px; }
+  html #hud #sheet#sheet[data-sheet="people"] .row .sub { font-size: 12px; }
+  html #hud #sheet#sheet[data-sheet="people"] .row.weapon:not(.sel) .sub, html #hud #sheet#sheet[data-sheet="people"] .row .sub:not(.meters) > span.more { display: none; }
+  html #hud #sheet#sheet[data-sheet="people"] .row .act, html #hud #sheet#sheet[data-sheet="people"] .row .act.step { width: auto; max-width: 64%; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 7px; }
+  html #hud #sheet#sheet[data-sheet="people"] .row .need { width: 100%; }
+  html #hud #sheet#sheet[data-sheet="people"] .row .cost span { padding: 1px 5px 1px 4px; font-size: 12.5px; }
+  html #hud #sheet#sheet[data-sheet="people"] .row .cost .uic { width: 14px; height: 14px; }
+  html #hud #sheet#sheet[data-sheet="people"] .row button:not(.sq):not(.roundbtn):not(.close) { height: 30px; font-size: 15px; }
+  html #hud #sheet#sheet[data-sheet="people"] .row button.primary:not(.sq):not(.roundbtn):not(.close) { height: 32px; font-size: 16px; }
+  html #hud #sheet#sheet[data-sheet="people"] .row button.buy:not(.sq):not(.roundbtn):not(.close) { width: 64px; }
+  html #hud #sheet#sheet[data-sheet="people"] .row.person .act button:not(.sq):not(.roundbtn):not(.close):not(.buy) { width: 70px; }
+  html #hud #sheet#sheet[data-sheet="people"] .row .act.step button:not(.sq):not(.roundbtn):not(.close):not(.buy) { width: 42px; }
+  html #hud #sheet#sheet[data-sheet="people"] .row .count b { font-size: 20px; }
+  html #hud #sheet#sheet[data-sheet="people"] .row .count { font-size: 13px; }
+  html #hud #sheet#sheet[data-sheet="people"] .row.sel > .act::before { width: 64px; height: 13px; top: -1px; right: calc(100% + 12px); }
+  html #hud #sheet#sheet[data-sheet="people"] .row .meters { gap: 7px; flex-wrap: wrap; }
+  html #hud #sheet#sheet[data-sheet="people"] .row .meters .bar { width: 42px; height: 9px; }
+  html #hud #sheet#sheet[data-sheet="people"] .row .pill { font-size: 11px; line-height: 16px; padding: 0 5px; }
+  html #hud #sheet#sheet[data-sheet="people"] .ch-foot { height: 24px; margin-top: 6px; }
+  html #hud #sheet#sheet[data-sheet="people"] .ch-foot::before { width: 150px; height: 17px; }
+  html #hud #sheet#sheet[data-sheet="people"] .ch-foot::after { width: 147px; height: 16px; }
+  html #hud #sheet#sheet[data-sheet="people"] .ch-foot i.m { width: 126px; height: 13px; bottom: 2px; background: var(--inc-screw) left 1px center / 8px 8px no-repeat, var(--inc-screw) right 1px center / 8px 8px no-repeat, var(--inc-hazard-plate) center / 98px 13px no-repeat; }
+  html #hud #sheet#sheet[data-sheet="people"] .ch-foot i.m::before { top: -10px; width: 32px; height: 11px; margin-left: -16px; }
+  html #hud #sheet#sheet[data-sheet="people"] .ch-foot i.m::after { top: -9px; width: 13px; height: 8px; margin-left: -6.5px; }
+  html #hud #sheet#sheet[data-sheet="people"] .ch-foot i.l::before, html #hud #sheet#sheet[data-sheet="people"] .ch-foot i.r::before { width: 32px; height: 4px; bottom: 3px; }
+  html #hud #sheet#sheet[data-sheet="people"] .ch-foot i.l::before { left: 18%; }
+  html #hud #sheet#sheet[data-sheet="people"] .ch-foot i.l::after { height: 16px; }
+  html #hud #sheet#sheet[data-sheet="people"] .ch-foot i.r { width: calc(18% + 32px); }
+  /* Phones held upright (checked at 390x844 and 360x780): tighter tabs, so the three words fit; the card in three
+     strips (you; your health; hunger and the next meal); a row's price stacked over its key, as on a desktop, so names
+     and their lines keep their width; a smaller job tile and slimmer steppers. */
+  @media (max-width: 420px) {
+    html #hud #sheet#sheet[data-sheet="people"] .jtabs { gap: 6px; padding: 1px calc(var(--chP) + 2px) 8px; }
+    html #hud #sheet#sheet[data-sheet="people"] .jtabs button:not(.sq):not(.roundbtn):not(.close) { gap: 5px; padding: 2px 4px 0; font-size: 14.5px; }
+    html #hud #sheet#sheet[data-sheet="people"] .jtabs button:not(.sq):not(.roundbtn):not(.close) i.gl { width: 17px; height: 17px; }
+    html #hud #sheet#sheet[data-sheet="people"] .hero:not(.nowho) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 12px; }
+    html #hud #sheet#sheet[data-sheet="people"] .hero:not(.nowho) .who { grid-column: 1 / -1; }
+    html #hud #sheet#sheet[data-sheet="people"] .hero:not(.nowho) .stat.health { grid-column: 1 / -1; grid-row: 2; padding: 6px 0 0; }
+    html #hud #sheet#sheet[data-sheet="people"] .row .nm { font-size: 15px; }
+    html #hud #sheet#sheet[data-sheet="people"] .row.item .act { flex-direction: column; flex-wrap: nowrap; align-items: flex-end; justify-content: center; max-width: none; gap: 4px; }
+    html #hud #sheet#sheet[data-sheet="people"] .row.item .act > .cost, html #hud #sheet#sheet[data-sheet="people"] .row.item .act > .count { justify-content: flex-end; }
+    html #hud #sheet#sheet[data-sheet="people"] .row.sel > .act::before { top: -1px; }
+    html #hud #sheet#sheet[data-sheet="people"] .row.job { padding-left: 46px; }
+    html #hud #sheet#sheet[data-sheet="people"] .row.job .nm::before { left: 6px; width: 32px; height: 30px; margin-top: -15px; }
+    html #hud #sheet#sheet[data-sheet="people"] .row .act.step { gap: 4px 5px; }
+    html #hud #sheet#sheet[data-sheet="people"] .row .act.step button:not(.sq):not(.roundbtn):not(.close):not(.buy) { width: 34px; }
+    html #hud #sheet#sheet[data-sheet="people"] .row .step b { min-width: 40px; gap: 3px; font-size: 15px; }
+  }
+}

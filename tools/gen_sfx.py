@@ -25,7 +25,8 @@ TAIL = ', no music, no voice'
 
 # name: (seconds, takes, prompt)
 SOUNDS = {
-    # A step of the story ticked off: small, bright and quick, heard often.
+    # A step of the story ticked off: small, bright and quick, heard often. No longer played: the
+    # game now models this chime itself (tickTake in src/engine/synth.ts).
     'taskdone': (1.2, 3, 'Short rising three-note wooden marimba and glockenspiel chime ending in a tiny '
                          'twinkle, quest step complete notification for a cozy winter village game'),
     # A second voicing of that chime, so "Done" is not the very same sound every time. Its own name,
@@ -43,6 +44,22 @@ SOUNDS = {
                          'the tree starts to topple, close up in a quiet snowy forest'),
     'treeland': (1.5, 3, 'Big pine tree crashing down into deep snow, a heavy muffled whump with branches '
                          'snapping and a soft spray of powder snow, quiet snowy forest'),
+    # A step of the story ticked off, in place of the marimba tick: icicles, not a UI chime. Small, bright
+    # and quick, heard often. No "notification" or "game" in the prompt, which pull towards stock dings.
+    'stepdone': (0.9, 4, 'Two quick clear taps on hanging icicles, the second one higher, small rods of ice '
+                         'struck lightly in frozen air, then a short crystalline shimmer of ice slivers tinkling '
+                         'and settling, close mic, dry, bright'),
+    # An animal's body hitting the snow when it dies, in three weights (Sfx.animalFall picks one by the
+    # animal's size, and slows the heavy one down for a mammoth or a boss). Written as Foley: what falls,
+    # onto what, heard how. Words like "impact", "game" or "cinematic" pull towards stock booms.
+    'bodylight': (0.7, 4, 'Foley, close mic: a dead hare drops limp onto fresh powder snow, a soft muffled pat of '
+                          'fur and a faint dry crunch, a few flakes settling, still frozen air, dry, no reverb'),
+    'bodymid': (1.0, 4, 'Foley, close mic: the body of a wolf collapses onto its side in deep powder snow, a dull '
+                        'muffled thump of fur and weight, snow crunching and packing underneath, loose powder '
+                        'sliding off, still frozen air, dry, no reverb'),
+    'bodyheavy': (1.4, 4, 'Foley, close mic: a heavy bear carcass slumps over into deep snow, a deep soft thud '
+                          'more felt than heard, snow compacting and squeaking under the weight, a slow slide of '
+                          'powder off thick fur, still frozen air, dry, no reverb'),
 }
 
 

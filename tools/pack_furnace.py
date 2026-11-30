@@ -5,6 +5,7 @@ The furnace sprites, adjusted for the game (called from pack_assets.py):
               (the platform and the tower behind it are drawn again where the logs were).
   open_door   the glowing firebox behind the grate is cut out of the lit sprites (the bars stay),
               so the game can draw the fire, the logs and the meat inside it (scene.ts pushFirebox).
+  hazard_bands  black/yellow hazard stripes painted on the plinth's two angled faces (2026-11-30).
 
 Both re-rasterise the pack's own SVG for those pixels. The furnace SVGs only need straight-line
 paths, ellipses and radial gradients there, which this does with numpy at 4x supersampling.
@@ -287,3 +288,52 @@ def log_sprite(src):
     px = np.concatenate([rgb, A[..., None]], axis=-1)
     im = Image.fromarray(np.round(px * 255).astype(np.uint8), 'RGBA')
     return im, ((min(xs0) + max(xs1)) / 2 - x0, (min(ys0) + max(ys1)) / 2 - y0)
+
+
+# Hazard stripes on the plinth (the user, 2026-11-30, from a mock-up: yellow/black stripes on the furnace's base, no
+# green). The plinth's bottom step is an 8 px band above a 3 px outline, in three flat faces: front-left, front and
+# front-right. The two angled faces get black/yellow stripes, keeping each pixel's shading (anti-aliased edges stay
+# soft); the front face and both ends of each angled face stay steel.
+HAZARD_FACES = {(114, 129, 159): (1.0, 1), (84, 103, 145): (0.8, -1)}  # face colour -> (light, stripe slant)
+HAZARD_YELLOW, HAZARD_BLACK = (246, 198, 38), (30, 29, 36)
+HAZARD_PERIOD, HAZARD_END = 12, 6  # stripe period (px) and the steel left at each end of a face
+
+
+def hazard_bands(key, fr):
+    """Paint the hazard stripes on a furnace frame (any furnace sprite; others are returned as they are)."""
+    if not key.startswith('building_furnace'):
+        return fr
+    px = np.asarray(fr.convert('RGBA')).astype(np.int32)
+    h, w = px.shape[:2]
+    out = px.copy()
+    luma = px[..., :3] @ np.array([299, 587, 114]) // 1000
+    runs = {}  # face colour -> [(x, y_top, y_bottom)]
+    for x in range(w):
+        col = px[:, x]
+        for face in HAZARD_FACES:
+            hit = (np.abs(col[:, :3] - face).max(axis=1) <= 5) & (col[:, 3] >= 250)
+            ys = np.nonzero(hit)[0]
+            if not len(ys):
+                continue
+            yb = ys[-1]
+            # only the band directly on the outline (not the inner step's faces higher up)
+            if not any(yb + d < h and col[yb + d, 3] > 200 and luma[yb + d, x] < 80 for d in (1, 2, 3)):
+                continue
+            yt = yb
+            while yt - 1 >= 0 and hit[yt - 1]:
+                yt -= 1
+            if yb - yt >= 4:
+                runs.setdefault(face, []).append((x, yt, yb))
+    for face, cols in runs.items():
+        light, slant = HAZARD_FACES[face]
+        x0, x1 = cols[0][0] + HAZARD_END, cols[-1][0] - HAZARD_END
+        ref = sum(face) / 3
+        for x, yt, yb in cols:
+            if not x0 <= x <= x1:
+                continue
+            for y in range(yt, yb + 1):
+                v = yb - y
+                stripe = HAZARD_YELLOW if ((x + slant * v) // (HAZARD_PERIOD // 2)) % 2 == 0 else HAZARD_BLACK
+                k = light * (px[y, x, :3].sum() / 3) / ref
+                out[y, x, :3] = np.clip(np.array(stripe) * k, 0, 255)
+    return Image.fromarray(out.astype(np.uint8), 'RGBA')

@@ -15,7 +15,8 @@ import { DIRECTOR, RELICS, planWave, schedule, strike, waveDetail, waveName, typ
 import { SnowTrails } from './snowTrails';
 import { preparePlans, type PrepPlan } from './prepare';
 import { weatherAt, type Weather } from './weather';
-import { CAMP_RUINS, FURNACE_X, FURNACE_Y, SPAWN_X, SPAWN_Y, World, maxHp, type Building, type Scenario } from './world';
+import { CAMP_RUINS, FURNACE_X, FURNACE_Y, SPAWN_X, SPAWN_Y, World, maxHp, tileKey, type Building, type Scenario } from './world';
+import { BODIES, RUIN_BODIES, pushOut } from './bodies';
 
 /** The relics a dead boss can leave here: those of waves.ts whose effect the campaign has (no Firerush, Kennel or haulers yet). */
 export const RELIC_POOL: readonly Relic[] = RELICS.filter((r) => ['whetstone', 'spyglass', 'ledger', 'furs', 'saltlick'].includes(r.id));
@@ -100,7 +101,8 @@ export interface Survivor {
   winded: boolean;
 }
 
-export interface Deer { x: number; y: number; tx: number; ty: number; wait: number; facing: number; dir: number }
+/** A deer, or (one in four, `moose`) a moose: drawn bigger, hunted the same way for the same meat. Both are infected, like everything else out there. */
+export interface Deer { x: number; y: number; tx: number; ty: number; wait: number; facing: number; dir: number; moose?: boolean }
 
 export type AnimalKind = 'hare' | MobId;
 
@@ -119,7 +121,7 @@ export interface Mob {
   wallBite: number;
   speed: number;
   bounty: number;
-  /** Food its carcass gives to whoever kills it by hand (before CAMPAIGN.meatYield). */
+  /** Food its carcass gives to whoever kills it by hand (the settlement scenario; the campaign rolls CAMPAIGN.meatChance for one piece). */
   meat: number;
   traits: readonly string[];
   boss?: BossId;
@@ -211,6 +213,10 @@ export interface GameOptions {
 export class Game {
   world = new World();
   rng: Rng;
+  /** The meat rolls have their own stream, so a kill that drops nothing does not change the rest of the seeded world. */
+  private meatRng: Rng;
+  /** Odds that a kill by hand gives its one piece of meat in the campaign (CAMPAIGN.meatChance; tests set it to 0 or 1). */
+  meatOdds = CAMPAIGN.meatChance;
   readonly scenario: Scenario;
   tick = 0;
   /** Game time in days (0-based). Starts at 06:00 on day 1. */
@@ -222,6 +228,8 @@ export class Game {
   survivors: Survivor[] = [];
   deer: Deer[] = [];
   private deerRespawns: number[] = [];
+  /** Deer spawned so far: every fourth is a moose (a count, not a roll, so the game's random sequence is untouched). */
+  private deerBorn = 0;
   /** Hares, wolves and bears (solo game only, so benchmarks are unaffected). */
   animals: Animal[] = [];
   private nextAnimalId = 1;
@@ -336,6 +344,7 @@ export class Game {
     this.scenario = opts.scenario ?? 'solo';
     this.rng = new Rng(seed);
     this.waveRng = new Rng((seed ^ 0x5bd1e995) >>> 0);
+    this.meatRng = new Rng((seed ^ 0x2c1b3c6d) >>> 0);
     this.raidFrom = this.waveRng.next() * Math.PI * 2;
     const start = this.scenario === 'solo' ? CAMPAIGN.start : START;
     this.daySeconds = this.scenario === 'solo' ? CAMPAIGN.daySeconds : 24 / (HOURS_PER_TICK * TICK_HZ);
@@ -639,7 +648,7 @@ export class Game {
 
   private spawnDeer(cx: number, cy: number): void {
     const [x, y] = this.randomWildTile(cx, cy);
-    this.deer.push({ x, y, tx: x, ty: y, wait: this.rng.range(0, 5), facing: 1, dir: 0 });
+    this.deer.push({ x, y, tx: x, ty: y, wait: this.rng.range(0, 5), facing: 1, dir: 0, moose: this.deerBorn++ % 4 === 3 });
   }
 
   /** Pathfinding window for villagers: the settlement zone plus a margin (arrivals walk in from outside). */
@@ -820,7 +829,7 @@ export class Game {
         // Whole pieces only, so a nearly full store never takes a fraction of one.
         const n = Math.min(this.grill, Math.floor(Math.max(0, this.capacity('food') - this.resources.food)));
         if (n <= 0) {
-          if (this.fullWarnedDay.food !== this.day) { this.fullWarnedDay.food = this.day; this.log('The food store is full, so the cooked meat stays on the furnace. Build a Storage or upgrade the Meat Larder to keep more.', 'warn'); }
+          if (this.fullWarnedDay.food !== this.day) { this.fullWarnedDay.food = this.day; this.log('The food store is full, so the cooked meat stays on the furnace. Build a Storage or upgrade the Meat Stack to keep more.', 'warn'); }
           return;
         }
         this.gain('food', n);
@@ -894,7 +903,7 @@ export class Game {
           w: Math.min(220, Math.abs(hx - tx) + m * 2 + 1), h: Math.min(220, Math.abs(hy - ty) + m * 2 + 1),
         };
         this.gotoTarget = { x: cmd.x, y: cmd.y };
-        this.gotoField = integrationField(w, goals, win);
+        this.gotoField = integrationField(this.heroGrid(win), goals, win);
         this.autoAct = true;
         if (h) h.wx = h.wy = NaN;
         break;
@@ -1051,7 +1060,11 @@ export class Game {
     for (const s of this.survivors) {
       if (!s.alive) continue;
       if (!s.inside && !this.world.inZone(Math.floor(s.x), Math.floor(s.y))) s.temp = this.weather.ambient;
-      if (s.id === this.controlledId) { this.updateHero(s); this.heroCollide(s); }
+      if (s.id === this.controlledId) {
+        const before: [number, number] | null = s.inside ? null : [s.x, s.y];
+        this.updateHero(s);
+        this.heroCollide(s, before);
+      }
       else this.updateSurvivor(s, hour);
       this.updateNeeds(s);
     }
@@ -1146,7 +1159,7 @@ export class Game {
     }
     for (let i = 0; i < this.deer.length; i++) {
       const d = this.deer[i];
-      if (Math.hypot(d.x - s.x, d.y - s.y) <= reach + 0.4) return { kind: 'hunt', label: 'Hunt deer', ref: i, x: d.x, y: d.y };
+      if (Math.hypot(d.x - s.x, d.y - s.y) <= reach + 0.4) return { kind: 'hunt', label: d.moose ? 'Hunt moose' : 'Hunt deer', ref: i, x: d.x, y: d.y };
     }
     for (let i = 0; i < this.animals.length; i++) {
       const a = this.animals[i];
@@ -1288,7 +1301,7 @@ export class Game {
           s.workT = 0;
           const meat = this.meatFrom(ANIMALS.hare.food);
           this.bag(s, meat);
-          cue('hunt', { gain: `+${meat} food`, animal: 'hare', dir: a.dir });
+          cue('hunt', { gain: meat ? `+${meat} food` : undefined, animal: 'hare', dir: a.dir });
           this.animals.splice(target.ref, 1);
         }
         break;
@@ -1328,10 +1341,12 @@ export class Game {
           s.workT = 0;
           const meat = this.meatFrom(HERO.deerFood);
           this.bag(s, meat);
-          cue('hunt', { gain: `+${meat} food`, variant: d.facing });
+          cue('hunt', { gain: meat ? `+${meat} food` : undefined, variant: d.facing, dir: d.dir, sprite: d.moose ? 'mutant_moose' : 'mutant_deer' });
           this.deer.splice(target.ref, 1);
           this.deerRespawns.push(this.time + 0.6 * this.relicMul('saltlick', 0.5));
-          this.log(`${s.name} killed a deer. Carry the meat to the Meat Larder; the lit furnace cooks it from there.`, 'good');
+          const what = d.moose ? 'a moose' : 'a deer';
+          if (meat) this.log(`${s.name} killed ${what}. Carry the meat to the Meat Stack; the lit furnace cooks it from there.`, 'good');
+          else this.log(`${s.name} killed ${what}, but there was no meat worth taking.`, 'info');
         }
         break;
       }
@@ -1355,6 +1370,17 @@ export class Game {
     const tx = Math.floor(s.x);
     const ty = Math.floor(s.y);
     const here = field.get(tx, ty);
+    // Standing inside a building's footprint, beside its body (bodies.ts), where no path goes:
+    // first step out to the neighbouring tile nearest the goal.
+    if (!isFinite(here) && !w.passable(tx, ty)) {
+      let to: [number, number] | null = null;
+      let best = Infinity;
+      for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+        const v = field.get(tx + i, ty + j);
+        if (v < best) { best = v; to = [tx + i, ty + j]; }
+      }
+      if (to) { s.wx = to[0] + 0.5; s.wy = to[1] + 0.5; return; }
+    }
     if (here === 0 || !isFinite(here)) {
       // Arrived at the goal tile (or there is no path): final approach to the exact spot.
       if (w.passable(Math.floor(g.x), Math.floor(g.y)) && Math.hypot(g.x - s.x, g.y - s.y) > 0.05 && isFinite(here)) {
@@ -1407,9 +1433,10 @@ export class Game {
     this.produced.food += food;
   }
 
-  /** Pieces of meat a kill gives: the campaign is stingy (CAMPAIGN.meatYield), the settlement scenario is not. */
+  /** Pieces of meat a kill gives: in the campaign one piece on a coin flip (meatOdds), whatever the animal; the settlement scenario keeps the full amount. */
   meatFrom(food: number): number {
-    return this.campaign ? Math.max(1, Math.round(food * CAMPAIGN.meatYield)) : food;
+    if (!this.campaign) return food;
+    return this.meatRng.next() < this.meatOdds ? 1 : 0;
   }
 
   private cookedOnce = false;
@@ -1429,8 +1456,8 @@ export class Game {
       this.emit({ kind: 'deposit', x: b.x + b.w / 2, y: b.y + b.h / 2, hx: s.x, hy: s.y, gain: `+${n} raw meat`, variant: 1 });
       if (!this.cookedOnce || !this.furnaceLit) {
         this.log(this.furnaceLit
-          ? `The meat is in the larder. The furnace cooks it by itself, ${CAMPAIGN.grill.seconds} seconds a piece; tap the furnace to collect what is done.`
-          : 'The meat is in the larder, raw. It cooks by itself once the furnace is lit.', this.furnaceLit ? 'info' : 'warn');
+          ? `The meat is at the Meat Stack. The furnace cooks it by itself, ${CAMPAIGN.grill.seconds} seconds a piece; tap the furnace to collect what is done.`
+          : 'The meat is at the Meat Stack, raw. It cooks by itself once the furnace is lit.', this.furnaceLit ? 'info' : 'warn');
       }
       this.cookedOnce = true;
       return;
@@ -1649,7 +1676,7 @@ export class Game {
     const h = this.hpt;
     // Campaign: the further from the furnace, the colder it feels.
     const felt = s.temp - this.farChill(s);
-    if (felt < SURVIVOR.coldThreshold) s.cold = Math.min(SURVIVOR.frostbiteAt, s.cold + (SURVIVOR.coldThreshold - felt) * SURVIVOR.coldRate * this.relicMul('furs', 0.8) * h);
+    if (felt < SURVIVOR.coldThreshold) s.cold = Math.min(SURVIVOR.frostbiteAt, s.cold + (SURVIVOR.coldThreshold - felt) * SURVIVOR.coldRate * (this.campaign ? CAMPAIGN.coldFaster : 1) * this.relicMul('furs', 0.8) * h);
     else s.cold = Math.max(0, s.cold - SURVIVOR.warmRecover * h);
     if (s.cold >= SURVIVOR.frostbiteAt && !s.sick) {
       s.sick = true;
@@ -1682,13 +1709,13 @@ export class Game {
   private bodyAt: [number, number] = [0, 0];
   private bodyStuck = 0;
   private bodyGhost = 0;
-  private heroCollide(s: Survivor): void {
+  private heroCollide(s: Survivor, before: [number, number] | null = null): void {
     if (!this.campaign || s.inside) return;
     const w = this.world;
     const R = 0.28; // the hero's own radius, in tiles
     let x = s.x;
     let y = s.y;
-    const ok = (px: number, py: number) => w.passable(Math.floor(px), Math.floor(py));
+    const ok = (px: number, py: number) => this.heroOpen(Math.floor(px), Math.floor(py));
     // Round things: push straight out along the line between the centres.
     const round = (cx: number, cy: number, r: number) => {
       const dx = x - cx;
@@ -1713,15 +1740,14 @@ export class Game {
     }
     if (this.bodyGhost > 0) this.bodyGhost--;
     else {
-      for (const d of this.deer) round(d.x, d.y, 0.32);
+      for (const d of this.deer) round(d.x, d.y, d.moose ? 0.42 : 0.32);
       for (const a of this.animals) if (a.kind !== 'hare' && !a.mob?.under && !a.mob?.traits.includes('flying')) round(a.x, a.y, MOBS[a.kind].radius * 0.6 * (a.mob?.scale ?? 1));
-      for (const [cx, cy, r] of CAMP_RUINS) if (!w.buildingAt(Math.floor(cx), Math.floor(cy))) round(cx, cy, r);
     }
-    // Square things (buildings, walls, ruins, rock, ice): keep the body off every blocked tile around.
+    // Square things (walls, ruins, rock, ice): keep the body off every blocked tile around.
     const bx = Math.floor(x);
     const by = Math.floor(y);
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
-      if ((!i && !j) || w.passable(bx + i, by + j)) continue;
+      if ((!i && !j) || this.heroOpen(bx + i, by + j)) continue;
       const qx = Math.min(Math.max(x, bx + i), bx + i + 1);
       const qy = Math.min(Math.max(y, by + j), by + j + 1);
       const d = Math.hypot(x - qx, y - qy);
@@ -1730,8 +1756,126 @@ export class Game {
       const py = qy + ((y - qy) / d) * R;
       if (ok(px, py)) { x = px; y = py; }
     }
+    // Buildings: off their shaped bodies (bodies.ts), not their whole footprint, so you can go right
+    // up to a wall, into the corners round the furnace or in under a watchtower. Several times over, so
+    // a corner between two parts settles.
+    // The ruins of the old camp too (bodies.ts RUIN_BODIES), by their measured bodies where their sprites stand.
+    const ruins = this.ruinsNear(x, y);
+    for (let pass = 0, moved = true; pass < 4 && moved; pass++) {
+      moved = false;
+      for (const [kind, ax, ay] of ruins) for (const part of RUIN_BODIES[kind] ?? []) {
+        const p = pushOut(x, y, R, part, ax, ay);
+        if (p && ok(p[0], p[1])) { x = p[0]; y = p[1]; moved = true; }
+      }
+      for (const b of w.buildings.values()) {
+        const body = BODIES[b.type];
+        if (!body || x < b.x - 1 || y < b.y - 1 || x > b.x + b.w + 1 || y > b.y + b.h + 1) continue;
+        for (const part of body.parts) {
+          const p = pushOut(x, y, R, part, b.x, b.y);
+          if (p && ok(p[0], p[1])) { x = p[0]; y = p[1]; moved = true; }
+        }
+      }
+    }
+    // Whatever the pushes could not clear must not leave him inside: a gap between two buildings narrower
+    // than he is, or a push that would land him on a wall, rock or ice. Then he slides along one axis from
+    // where he stood before this step, or stays there (the user asked for the colliders to be fixed,
+    // 2026-11-28: running into a meat rack sank him 0.17 tiles deep, a gap between two buildings 0.1).
+    if (before && this.heroOverlap(x, y, R) > 0.02) {
+      const [bx0, by0] = before;
+      const fit = ([[x, by0], [bx0, y], [bx0, by0]] as [number, number][]).find(([tx, ty]) => this.heroOverlap(tx, ty, R) <= 0.02);
+      if (fit) { x = fit[0]; y = fit[1]; }
+    }
     s.x = x;
     s.y = y;
+  }
+
+  /** How deep a round body (radius r at x, y) sinks into a building's body or a tile the hero cannot stand on: 0 when clear. */
+  private heroOverlap(x: number, y: number, r: number): number {
+    let worst = 0;
+    const tx = Math.floor(x);
+    const ty = Math.floor(y);
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+      if (this.heroOpen(tx + i, ty + j)) continue;
+      const qx = Math.min(Math.max(x, tx + i), tx + i + 1);
+      const qy = Math.min(Math.max(y, ty + j), ty + j + 1);
+      worst = Math.max(worst, r - Math.hypot(x - qx, y - qy));
+    }
+    for (const b of this.world.buildings.values()) {
+      const body = BODIES[b.type];
+      if (!body || x < b.x - 1 || y < b.y - 1 || x > b.x + b.w + 1 || y > b.y + b.h + 1) continue;
+      for (const part of body.parts) {
+        const p = pushOut(x, y, r, part, b.x, b.y);
+        if (p) worst = Math.max(worst, Math.hypot(p[0] - x, p[1] - y));
+      }
+    }
+    for (const [kind, ax, ay] of this.ruinsNear(x, y)) for (const part of RUIN_BODIES[kind] ?? []) {
+      const p = pushOut(x, y, r, part, ax, ay);
+      if (p) worst = Math.max(worst, Math.hypot(p[0] - x, p[1] - y));
+    }
+    return worst;
+  }
+
+  /**
+   * The ruins whose bodies could touch something at (x, y), as [sprite, anchor x, anchor y]: the camp's
+   * wrecks (unless something was built on the spot or a tree grows there, as the renderer hides them
+   * then) and the wilderness ones, which stand at their tile's middle with their walls out in front.
+   * Campaign only. The renderer sorts the hero against them with this too.
+   */
+  ruinsNear(x: number, y: number): [string, number, number][] {
+    const out: [string, number, number][] = [];
+    if (!this.campaign) return out;
+    const w = this.world;
+    for (const [ax, ay, , kind] of CAMP_RUINS) {
+      if (Math.abs(ax - x) > 4 || Math.abs(ay - y) > 4) continue;
+      if (w.buildingAt(Math.floor(ax), Math.floor(ay)) || w.treeAt(Math.floor(ax), Math.floor(ay))) continue;
+      out.push([kind, ax, ay]);
+    }
+    const tx = Math.floor(x);
+    const ty = Math.floor(y);
+    for (let j = -3; j <= 1; j++) for (let i = -3; i <= 1; i++) {
+      const kind = w.ruinKind(tx + i, ty + j);
+      if (kind) out.push([kind, tx + i + 0.5, ty + j + 0.5]);
+    }
+    return out;
+  }
+
+  /**
+   * The ground the hero's tapped walk is planned on: the world's, with every tile where he would touch a
+   * ruin blocked too (his radius, 0.28, as in heroCollide), so the walk goes round the ruins instead of
+   * into them. Read once for the whole window when the walk is planned.
+   */
+  private heroGrid(win: Window): Grid {
+    const w = this.world;
+    const blocked = new Set<number>();
+    const mark = (kind: string, ax: number, ay: number) => {
+      const parts = RUIN_BODIES[kind];
+      if (!parts) return;
+      for (let ty = Math.floor(ay) - 2; ty <= Math.floor(ay) + 3; ty++) for (let tx = Math.floor(ax) - 2; tx <= Math.floor(ax) + 3; tx++) {
+        if (parts.some((p) => pushOut(tx + 0.5, ty + 0.5, 0.28, p, ax, ay))) blocked.add(tileKey(tx, ty));
+      }
+    };
+    if (this.campaign) {
+      for (const [ax, ay, , kind] of CAMP_RUINS) {
+        if (!w.buildingAt(Math.floor(ax), Math.floor(ay)) && !w.treeAt(Math.floor(ax), Math.floor(ay))) mark(kind, ax, ay);
+      }
+      for (let ty = win.y0 - 3; ty < win.y0 + win.h; ty++) for (let tx = win.x0 - 3; tx < win.x0 + win.w; tx++) {
+        const kind = w.ruinKind(tx, ty);
+        if (kind) mark(kind, tx + 0.5, ty + 0.5);
+      }
+    }
+    return { passable: (x: number, y: number) => w.passable(x, y) && !blocked.has(tileKey(x, y)) };
+  }
+
+  /**
+   * Can the hero stand on this tile? As World.passable, except that a building with a shaped
+   * body (bodies.ts) does not block its whole footprint: heroCollide keeps the hero off its parts.
+   */
+  private heroOpen(x: number, y: number): boolean {
+    if (this.world.passable(x, y)) return true;
+    const b = this.world.buildingAt(x, y);
+    if (b) return !!BODIES[b.type];
+    // A wilderness ruin blocks its tile for everyone else; the hero is kept off its measured body instead.
+    return !!this.world.ruinKind(x, y);
   }
 
   private moveTowards(s: Survivor, x: number, y: number, step: number): void {
@@ -1743,7 +1887,9 @@ export class Game {
     const m = Math.min(step * (0.82 + 0.23 * this.trails.sample(s.x, s.y)), d);
     const nx = s.x + (dx / d) * m;
     const ny = s.y + (dy / d) * m;
-    const ok = (x: number, y: number) => this.world.passable(Math.floor(x), Math.floor(y));
+    // The hero is kept off buildings by their shaped bodies (heroCollide), everyone else by whole tiles.
+    const open = this.campaign && s.id === this.controlledId;
+    const ok = (x: number, y: number) => (open ? this.heroOpen(Math.floor(x), Math.floor(y)) : this.world.passable(Math.floor(x), Math.floor(y)));
     // Collide with blocked tiles, sliding along them.
     if (ok(nx, ny)) { s.x = nx; s.y = ny; }
     else if (ok(nx, s.y)) s.x = nx;
@@ -1982,7 +2128,7 @@ export class Game {
     if (crossed(8) && this.day >= CAMPAIGN.recruitDay && this.alive.length < CAMPAIGN.maxSurvivors) {
       if (this.housing > this.alive.length) {
         this.recruited = true;
-        this.arrive(1, 'A lost traveller saw your furnace smoke and has joined the camp. Give them a job in Character, on the Crew tab.');
+        this.arrive(1, 'A lost traveller saw your furnace smoke and has joined the camp. Give them a job in Character, on the Base tab.');
       } else {
         this.log('A traveller came by, but there was no free bed. Build another shelter and one will try again tomorrow.', 'warn');
       }
@@ -2039,7 +2185,13 @@ export class Game {
     while (wv.queue.length && wv.queue[0].t <= wv.t) {
       const sp = wv.queue.shift()!;
       const m = sp.group >= 0 ? this.mobFrom(wv.plan.groups[sp.group]) : this.mobFrom(wv.plan.bigs[-1 - sp.group]);
-      if (this.spawnMob(m, wv.from)) wv.lastAt = wv.t;
+      // Every body of the wave comes (the user, 2026-11-28): one that finds no room at the edge
+      // of the camp waits half a second and tries again, and after a few tries takes any open ground.
+      if (this.spawnMob(m, wv.from, (sp.tries ?? 0) >= 4)) { wv.lastAt = wv.t; continue; }
+      sp.tries = (sp.tries ?? 0) + 1;
+      sp.t = wv.t + 0.5;
+      const at = wv.queue.findIndex((q) => q.t > sp.t);
+      wv.queue.splice(at < 0 ? wv.queue.length : at, 0, sp);
     }
     if (wv.queue.length) return;
     // Over when the last attacker is dead, or when a straggler has been at large for too long.
@@ -2079,12 +2231,12 @@ export class Game {
     this.wave = { plan, queue: schedule(plan, this.seed), t: 0, lastAt: 0, from: this.raidFrom };
     this.raid.active = true;
     const boss = plan.bigs.find((b) => b.kind === 'boss');
-    const detail = waveDetail(plan);
+    // The notice names no animal (the user, 2026-11-28): just mutated animals.
     this.log(boss
-      ? `${boss.name} is coming for the camp, with ${detail.slice(detail.indexOf(', with ') + 7)}. Get your people behind the walls.`
+      ? 'Mutated animals are attacking the camp, and something huge leads them! Get your people behind the walls.'
       : plan.bodies <= 3
-        ? `${detail.charAt(0).toUpperCase()}${detail.slice(1)} ${plan.bodies === 1 ? 'is' : 'are'} coming for the camp. Keep your people close to the furnace.`
-        : `${waveName(plan)}! ${detail.charAt(0).toUpperCase()}${detail.slice(1)} are coming for the camp. Get your people behind the walls.`, 'bad');
+        ? 'Mutated animals are attacking the camp! Keep your people close to the furnace.'
+        : 'Mutated animals are attacking the camp! Get your people behind the walls.', 'bad');
     this.emit({ kind: 'raid', x: cx + Math.cos(this.raidFrom) * 8, y: cy + Math.sin(this.raidFrom) * 8, hx: cx, hy: cy });
   }
 
@@ -2113,18 +2265,21 @@ export class Game {
     return a.mob;
   }
 
-  /** Put a mutant down at the edge of the camp, on the side the wave comes from (a flyer needs no path). Null if there was no room. */
-  private spawnMob(m: Mob, from: number): Animal | null {
+  /**
+   * Put a mutant down at the edge of the camp, on the side the wave comes from (a flyer needs no path).
+   * `anywhere`: any open ground round the camp will do, path or not (a body that kept finding no room). Null if there was no room.
+   */
+  private spawnMob(m: Mob, from: number, anywhere = false): Animal | null {
     const f = this.world.furnace();
     const cx = f ? f.x + f.w / 2 : SPAWN_X;
     const cy = f ? f.y + f.h / 2 : SPAWN_Y;
     const flies = m.traits.includes('flying');
     for (let i = 0; i < 40; i++) {
-      const ang = from + this.rng.range(-0.45, 0.45);
+      const ang = anywhere ? this.rng.range(0, Math.PI * 2) : from + this.rng.range(-0.45, 0.45);
       const r = RAID.spawnRadius + this.rng.range(-2, 3);
       const x = Math.floor(cx + Math.cos(ang) * r);
       const y = Math.floor(cy + Math.sin(ang) * r);
-      if (!flies && (!this.terrainGrid.passable(x, y) || !isFinite(this.pathToFurnace.get(x, y)))) continue;
+      if (!flies && (!this.terrainGrid.passable(x, y) || (!anywhere && !isFinite(this.pathToFurnace.get(x, y))))) continue;
       const a: Animal = {
         id: this.nextAnimalId++, kind: m.id, x: x + 0.5, y: y + 0.5, tx: x + 0.5, ty: y + 0.5, wait: 0, dir: 0,
         hp: m.maxHp, state: 'walk', target: 0, attackT: 0, bitten: false, raid: true, mob: m,
@@ -2135,7 +2290,7 @@ export class Game {
       if (!this.seenMobs.has(key)) {
         this.seenMobs.add(key);
         const d = MOBS[m.id];
-        this.log(m.boss ? `${m.name}! ${BOSSES[m.boss].note}` : m.leader ? `A pack leader: the biggest of its pack, with a quarter of its health.` : `${d.name}: ${d.note} ${d.answer}`, 'warn');
+        this.log(m.boss ? `${m.name}! ${BOSSES[m.boss].note}` : m.leader ? `A pack leader: the biggest of its pack, with a quarter of its health.` : `A new kind of mutated animal: ${d.note} ${d.answer}`, 'warn');
       }
       return a;
     }
@@ -2190,27 +2345,33 @@ export class Game {
     return dmg;
   }
 
+  /** Does this mutant's death pay its bounty? Only the big ones do (HUNT.paid). */
+  private paysBounty(m: Mob): boolean {
+    return m.boss ? HUNT.paid.bosses : m.leader ? HUNT.paid.leaders : HUNT.paid.sizes.includes(MOBS[m.id].size);
+  }
+
   /**
-   * A mutant is dead: its bounty is paid at once, its meat goes to whoever killed it by hand, the
-   * kill counts towards your level, and a boss leaves the choice of a relic.
+   * A mutant is dead: a big one's bounty is paid at once, its meat goes to whoever killed it by
+   * hand, the kill counts towards your level, and a boss leaves the choice of a relic.
    */
   private slay(i: number, by: Survivor | null, fx: number, fy: number): void {
     const a = this.animals[i];
     const m = this.mobOf(a);
-    const bounty = Math.max(1, Math.round(m.bounty * this.relicMul('ledger', 1.05)));
-    this.gain('cash', bounty);
-    let gain = `+$${bounty}`;
-    if (by && m.meat > 0) {
-      const meat = this.meatFrom(m.meat);
+    const bounty = this.paysBounty(m) ? Math.max(1, Math.round(m.bounty * this.relicMul('ledger', 1.05))) : 0;
+    if (bounty) this.gain('cash', bounty);
+    let gain = bounty ? `+$${bounty}` : '';
+    const meat = by && m.meat > 0 ? this.meatFrom(m.meat) : 0;
+    if (by && meat > 0) {
       this.bag(by, meat);
-      gain = `+${meat} food ${gain}`;
+      gain = `+${meat} food${gain ? ` ${gain}` : ''}`;
     }
     this.animals.splice(i, 1);
-    this.emit({ kind: 'hunt', x: a.x, y: a.y, hx: fx, hy: fy, gain, animal: a.kind, dir: a.dir, sprite: m.sprite, scale: m.scale });
+    this.emit({ kind: 'hunt', x: a.x, y: a.y, hx: fx, hy: fy, gain: gain || undefined, animal: a.kind, dir: a.dir, sprite: m.sprite, scale: m.scale });
     if (m.boss) {
-      this.log(`${m.name} is dead! The bounty is $${bounty}, and it leaves a relic: choose one in the Journal.`, 'good');
+      this.log(`${m.name} is dead!${bounty ? ` The bounty is $${bounty}, and it` : ' It'} leaves a relic: choose one in the Journal.`, 'good');
       this.relicOffer = strike(RELIC_POOL, 3, m.wave, this.seed ^ 0x51ed270b);
-    } else if (m.leader) this.log(`${by ? by.name : 'A tower'} brought down the pack leader: $${bounty} bounty.`, 'good');
+    } else if (m.leader) this.log(`${by ? by.name : 'A tower'} brought down the pack leader${bounty ? `: $${bounty} bounty` : ''}.`, 'good');
+    else if (bounty) this.log(`${by ? by.name : 'A tower'} brought down a ${m.name.toLowerCase()}: $${bounty} bounty.`, 'good');
     this.onKill();
   }
 
@@ -2352,7 +2513,7 @@ export class Game {
     }
     if (!a.bitten) {
       a.bitten = true;
-      this.log(`${m.name === 'Wolf' || m.name === 'Bear' ? `A ${m.name.toLowerCase()}` : m.name} is attacking ${prey.name}! ${prey.id === this.controlledId ? 'Fight back (press E) or run to the fire.' : 'Build a watchtower.'}`, 'bad');
+      this.log(`A mutated animal is attacking ${prey.name}! ${prey.id === this.controlledId ? 'Fight back (press E) or run to the fire.' : 'Build a watchtower.'}`, 'bad');
     }
     if (prey.health <= 0) this.kill(prey, m.boss ? m.name : `a ${m.name.toLowerCase()}`);
   }

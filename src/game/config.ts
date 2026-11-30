@@ -1,5 +1,6 @@
 /** Game tuning and building definitions. */
 import { DEFENCES, HERO as HERO_LINES, type DefenceId } from './defences';
+import type { Size } from './mobs';
 import { DIRECTOR } from './waves';
 
 export const MAP_W = 64;
@@ -29,14 +30,17 @@ export const CAMPAIGN = {
   /** You start with nothing at all: every log, every bite and every dollar has to be earned. */
   start: { food: 0, wood: 0, coal: 0, iron: 0, cash: 0, furnaceLevel: 0 },
   /**
-   * Meat is scarce: a kill (hare, wolf, bear or deer) gives only this fraction of its listed food,
-   * rounded, and never less than one piece. The settlement scenario keeps the full amounts.
+   * Meat is scarce: a kill by hand (hare, wolf, bear, deer or any mutant) gives one piece of meat
+   * at these odds, and nothing otherwise, whatever the size of the animal. The settlement scenario
+   * keeps the full amounts.
    */
-  meatYield: 0.2,
+  meatChance: 0.5,
   /** Logs a tree gives before it falls: more than the settlement scenario's (HERO.treeWood), since wood is the campaign's fuel, building stock and trade good at once. */
   treeWood: 10,
   /** Every day is this much colder than the one before (degrees). */
   coldPerDay: 2.4,
+  /** You get cold this many times faster than in the settlement scenario (20% faster since 2026-11-26; warming up is unchanged). */
+  coldFaster: 1.2,
   /** Health regained per game hour while fed and warm (wounds have to close between attacks). */
   healRate: 4,
   /**
@@ -103,10 +107,16 @@ export interface Wave {
 
 /**
  * The hunt. The mutants come for the camp from the very start, in waves that never stop and grow by
- * themselves (waves.ts and balance.ts). Every kill pays a bounty and counts towards your level; a
- * higher level means a sharper axe and a thicker skin.
+ * themselves (waves.ts and balance.ts). Every kill counts towards your level (a higher level means a
+ * sharper axe and a thicker skin), but only the big ones pay a bounty: see HUNT.paid.
  */
 export const HUNT = {
+  /**
+   * Which kills pay their bounty (balance.ts): bosses, pack leaders, and mutants of these sizes
+   * (mobs.ts: XL is the mammoth and the brute). Wolves, bears and the rest pay nothing; the trader
+   * is the everyday money.
+   */
+  paid: { bosses: true, leaders: true, sizes: ['XL'] as Size[] },
   /** Real seconds before the first wave, and of quiet after an attack has been beaten off. */
   firstAfter: 35,
   gap: DIRECTOR.lull,
@@ -317,7 +327,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     w: 2, h: 2, cost: { wood: 4 }, k: HEAT.kAir, e: 1, buildable: true, buildHours: 0.5, passable: true, flat: true, boosts: ['sawmill'],
   },
   larder: {
-    type: 'larder', name: 'Meat Larder', desc: 'Where the cooked meat is kept. Upgrade it to store more food and to cook more meat on the furnace at once.',
+    type: 'larder', name: 'Meat Stack', desc: 'Where the cooked meat is kept. Upgrade it to store more food and to cook more meat on the furnace at once.',
     w: 2, h: 2, cost: { wood: 4 }, k: HEAT.kAir, e: 1, buildable: true, buildHours: 0.5, passable: true, flat: true, boosts: ['cookhouse', 'meatrack'],
     upgradable: true, upgradeBase: 30,
   },

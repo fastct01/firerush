@@ -1,0 +1,17 @@
+/*
+ * Build is a frame with square notches cut from its corners; the pause menu an octagon whose
+ * options are slanted keys; the building inspector has one long angled edge at its top left.
+ * Same palette and frame as every box (frost.css, shapes.css).
+ */
+html #hud #sheet[data-sheet="build"], html #hud #sheet[data-sheet="bag"], html #hud #inspect.surface {
+  background: none; box-shadow: none; clip-path: none; border-radius: 0; border: 0 solid transparent;
+}
+html #hud #sheet[data-sheet="build"] { border-image: var(--bi-notched); padding: 16px 18px 18px; }
+html #hud #sheet[data-sheet="bag"] { border-image: var(--bi-octagon); padding: 18px 24px 22px; }
+/* The building inspector's own form and keys are in skin/inspect.css (2026-11-29). */
+
+/* Pause-menu options: slanted keys, the chosen one lit. */
+html #hud #sheet[data-sheet="bag"] .seg-ctl button:not(.sq):not(.roundbtn):not(.close) {
+  clip-path: none; background: none; box-shadow: none; border: 0 solid transparent; border-image: var(--bi-key); padding: 4px 16px;
+}
+html #hud #sheet[data-sheet="bag"] .seg-ctl button.on:not(.sq):not(.roundbtn):not(.close) { border-image: var(--bi-key-on); }

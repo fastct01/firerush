@@ -1,0 +1,88 @@
+/* cold.inc HUD: supplies (the stock bar at the top right, the stock tags over the pads).
+   Each stock chip is the kit's steel hexagon (--inc-hex: steel rim, purple face; without the kit's green slots on the
+   lower slants, which the user had taken off, 2026-11-29)
+   with a thin green/black hazard strip set flush into its bottom rim, right of centre, as in the mock-up.
+   The chip rules are scoped :not(.touch): on phones the stock sits in the shared top band (vitals.css frames the
+   band), and the plain phone chips are set at the end of this file. Footprint as before the re-skin: 40px tall,
+   the same width per chip. */
+
+/* The bar itself has no plate: the chips stand on their own, their points nearly touching. */
+html #hud:not(.touch) .hud-top .resbar.surface {
+  clip-path: none; background: none; box-shadow: none; border: 0;
+  padding: 4px 2px; gap: 6px 2px; isolation: isolate; justify-content: flex-end;
+}
+
+/* One chip. --sup-hex is the kit's --inc-hex-src (tools/hud_inc.py) with its screws moved as in the mock-up:
+   two small bolts on each upper slant, none on the top rim; and no green slots at the sides (the user, 2026-11-29:
+   "remove the green elements on the right and the left of each hexagon but not at the bottom"). Same 64x40 source, same slices. */
+html #hud:not(.touch) .resbar .res {
+  --sup-hex: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='40' viewBox='0 0 64 40'%3E%3Cdefs%3E%3ClinearGradient id='g1' gradientUnits='userSpaceOnUse' x1='0' y1='6.3' x2='0' y2='33.7'%3E%3Cstop offset='0' stop-color='%23451a5a'/%3E%3Cstop offset='1' stop-color='%231f0a2a'/%3E%3C/linearGradient%3E%3ClinearGradient id='g2' gradientUnits='userSpaceOnUse' x1='32' y1='1.4' x2='32' y2='6.3'%3E%3Cstop offset='0' stop-color='%23e6e8ec'/%3E%3Cstop offset='0.2' stop-color='%23b9bbc2'/%3E%3Cstop offset='0.5' stop-color='%2383858f'/%3E%3Cstop offset='0.78' stop-color='%235d5f6b'/%3E%3Cstop offset='1' stop-color='%23363843'/%3E%3C/linearGradient%3E%3ClinearGradient id='g3' gradientUnits='userSpaceOnUse' x1='56.49' y1='7.97' x2='52.9' y2='11.31'%3E%3Cstop offset='0' stop-color='%23afb1b7'/%3E%3Cstop offset='0.2' stop-color='%239798a1'/%3E%3Cstop offset='0.5' stop-color='%23787a84'/%3E%3Cstop offset='0.78' stop-color='%23656773'/%3E%3Cstop offset='1' stop-color='%23545661'/%3E%3C/linearGradient%3E%3ClinearGradient id='g4' gradientUnits='userSpaceOnUse' x1='62.6' y1='20' x2='57.7' y2='20'%3E%3Cstop offset='0' stop-color='%233a3b45'/%3E%3Cstop offset='0.2' stop-color='%234e4f5b'/%3E%3Cstop offset='0.5' stop-color='%2360626d'/%3E%3Cstop offset='0.78' stop-color='%23767883'/%3E%3Cstop offset='1' stop-color='%239496a0'/%3E%3C/linearGradient%3E%3ClinearGradient id='g5' gradientUnits='userSpaceOnUse' x1='56.49' y1='32.03' x2='52.9' y2='28.69'%3E%3Cstop offset='0' stop-color='%23282931'/%3E%3Cstop offset='0.2' stop-color='%233b3c47'/%3E%3Cstop offset='0.5' stop-color='%23555762'/%3E%3Cstop offset='0.78' stop-color='%23848690'/%3E%3Cstop offset='1' stop-color='%23c2c5cc'/%3E%3C/linearGradient%3E%3ClinearGradient id='g6' gradientUnits='userSpaceOnUse' x1='32' y1='38.6' x2='32' y2='33.7'%3E%3Cstop offset='0' stop-color='%231f2027'/%3E%3Cstop offset='0.2' stop-color='%2332333d'/%3E%3Cstop offset='0.5' stop-color='%2350525d'/%3E%3Cstop offset='0.78' stop-color='%238a8c96'/%3E%3Cstop offset='1' stop-color='%23d8dbe0'/%3E%3C/linearGradient%3E%3ClinearGradient id='g7' gradientUnits='userSpaceOnUse' x1='7.51' y1='32.03' x2='11.1' y2='28.69'%3E%3Cstop offset='0' stop-color='%232c2d35'/%3E%3Cstop offset='0.2' stop-color='%2340414c'/%3E%3Cstop offset='0.5' stop-color='%23595b67'/%3E%3Cstop offset='0.78' stop-color='%23878993'/%3E%3Cstop offset='1' stop-color='%23c7cad0'/%3E%3C/linearGradient%3E%3ClinearGradient id='g8' gradientUnits='userSpaceOnUse' x1='1.4' y1='20' x2='6.3' y2='20'%3E%3Cstop offset='0' stop-color='%23474854'/%3E%3Cstop offset='0.2' stop-color='%235d5e6b'/%3E%3Cstop offset='0.5' stop-color='%236d6f7b'/%3E%3Cstop offset='0.78' stop-color='%2380828d'/%3E%3Cstop offset='1' stop-color='%23a3a5ae'/%3E%3C/linearGradient%3E%3ClinearGradient id='g9' gradientUnits='userSpaceOnUse' x1='7.51' y1='7.97' x2='11.1' y2='11.31'%3E%3Cstop offset='0' stop-color='%23b3b5bb'/%3E%3Cstop offset='0.2' stop-color='%239c9da6'/%3E%3Cstop offset='0.5' stop-color='%237c7e89'/%3E%3Cstop offset='0.78' stop-color='%23686a76'/%3E%3Cstop offset='1' stop-color='%23595b65'/%3E%3C/linearGradient%3E%3ClinearGradient id='g10' gradientUnits='userSpaceOnUse' x1='0' y1='2.7' x2='0' y2='6.1'%3E%3Cstop offset='0' stop-color='%232a2c33'/%3E%3Cstop offset='1' stop-color='%239da1a9'/%3E%3C/linearGradient%3E%3CradialGradient id='g11' gradientUnits='userSpaceOnUse' cx='14.9' cy='3.72' r='2.55'%3E%3Cstop offset='0' stop-color='%23ffffff'/%3E%3Cstop offset='0.3' stop-color='%23d9dce1'/%3E%3Cstop offset='0.7' stop-color='%23868a93'/%3E%3Cstop offset='1' stop-color='%2343464e'/%3E%3C/radialGradient%3E%3ClinearGradient id='g12' gradientUnits='userSpaceOnUse' x1='0' y1='2.7' x2='0' y2='6.1'%3E%3Cstop offset='0' stop-color='%232a2c33'/%3E%3Cstop offset='1' stop-color='%239da1a9'/%3E%3C/linearGradient%3E%3CradialGradient id='g13' gradientUnits='userSpaceOnUse' cx='47.91' cy='3.72' r='2.55'%3E%3Cstop offset='0' stop-color='%23ffffff'/%3E%3Cstop offset='0.3' stop-color='%23d9dce1'/%3E%3Cstop offset='0.7' stop-color='%23868a93'/%3E%3Cstop offset='1' stop-color='%2343464e'/%3E%3C/radialGradient%3E%3Cfilter id='b14' x='-50%25' y='-50%25' width='200%25' height='200%25'%3E%3CfeGaussianBlur stdDeviation='0.9'/%3E%3C/filter%3E%3Cfilter id='b15' x='-50%25' y='-50%25' width='200%25' height='200%25'%3E%3CfeGaussianBlur stdDeviation='0.9'/%3E%3C/filter%3E%3ClinearGradient id='s1' gradientUnits='userSpaceOnUse' x1='0' y1='-1.7' x2='0' y2='1.7'%3E%3Cstop offset='0' stop-color='%232a2c33'/%3E%3Cstop offset='1' stop-color='%239da1a9'/%3E%3C/linearGradient%3E%3CradialGradient id='s2' gradientUnits='userSpaceOnUse' cx='-0.6' cy='-0.68' r='2.55'%3E%3Cstop offset='0' stop-color='%23ffffff'/%3E%3Cstop offset='0.3' stop-color='%23d9dce1'/%3E%3Cstop offset='0.7' stop-color='%23868a93'/%3E%3Cstop offset='1' stop-color='%2343464e'/%3E%3C/radialGradient%3E%3C/defs%3E%3Cpath d='M13,0 L51,0 L64,14 L64,26 L51,40 L13,40 L0,26 L0,14 Z' fill='%23120d18'/%3E%3Cpath d='M15.75,6.3 L48.25,6.3 L57.7,16.47 L57.7,23.53 L48.25,33.7 L15.75,33.7 L6.3,23.53 L6.3,16.47 Z' fill='url(%23g1)'/%3E%3Cpath d='M13.61,1.4 L50.39,1.4 L62.6,14.55 L62.6,25.45 L50.39,38.6 L13.61,38.6 L1.4,25.45 L1.4,14.55 Z M15.75,6.3 L48.25,6.3 L57.7,16.47 L57.7,23.53 L48.25,33.7 L15.75,33.7 L6.3,23.53 L6.3,16.47 Z' fill='%236f717c' fill-rule='evenodd'/%3E%3Cpolygon points='13.61,1.4 50.39,1.4 48.25,6.3 15.75,6.3' fill='url(%23g2)' stroke='url(%23g2)' stroke-width='.35' stroke-linejoin='round'/%3E%3Cpolygon points='50.39,1.4 62.6,14.55 57.7,16.47 48.25,6.3' fill='url(%23g3)' stroke='url(%23g3)' stroke-width='.35' stroke-linejoin='round'/%3E%3Cpolygon points='62.6,14.55 62.6,25.45 57.7,23.53 57.7,16.47' fill='url(%23g4)' stroke='url(%23g4)' stroke-width='.35' stroke-linejoin='round'/%3E%3Cpolygon points='62.6,25.45 50.39,38.6 48.25,33.7 57.7,23.53' fill='url(%23g5)' stroke='url(%23g5)' stroke-width='.35' stroke-linejoin='round'/%3E%3Cpolygon points='50.39,38.6 13.61,38.6 15.75,33.7 48.25,33.7' fill='url(%23g6)' stroke='url(%23g6)' stroke-width='.35' stroke-linejoin='round'/%3E%3Cpolygon points='13.61,38.6 1.4,25.45 6.3,23.53 15.75,33.7' fill='url(%23g7)' stroke='url(%23g7)' stroke-width='.35' stroke-linejoin='round'/%3E%3Cpolygon points='1.4,25.45 1.4,14.55 6.3,16.47 6.3,23.53' fill='url(%23g8)' stroke='url(%23g8)' stroke-width='.35' stroke-linejoin='round'/%3E%3Cpolygon points='1.4,14.55 13.61,1.4 15.75,6.3 6.3,16.47' fill='url(%23g9)' stroke='url(%23g9)' stroke-width='.35' stroke-linejoin='round'/%3E%3Cpath d='M15.75,6.3 L48.25,6.3 L57.7,16.47 L57.7,23.53 L48.25,33.7 L15.75,33.7 L6.3,23.53 L6.3,16.47 Z M16.23,7.4 L47.77,7.4 L56.6,16.91 L56.6,23.09 L47.77,32.6 L16.23,32.6 L7.4,23.09 L7.4,16.91 Z' fill='%23120d18' fill-rule='evenodd' fill-opacity='.92'/%3E%3Cg transform='translate(7.42,11.66) scale(0.86)'%3E%3C/g%3E%3Cg transform='translate(56.58,11.66) scale(0.86)'%3E%3C/g%3E%3Cg transform='translate(11.65,7.11) scale(0.86)'%3E%3C/g%3E%3Cg transform='translate(52.35,7.11) scale(0.86)'%3E%3C/g%3E%3C/svg%3E");
+  position: relative; height: 40px;
+  border: 0 solid transparent; border-image: var(--sup-hex) 14 18 14 18 fill / 14px 18px / 0 stretch; background: none;
+  padding: 0 17px 1px 13px;
+  filter: drop-shadow(0 2px 1px rgba(18, 13, 24, 0.55));
+}
+html #hud:not(.touch) .resbar .res .ic { height: 40px; width: 30px; }
+html #hud:not(.touch) .resbar .res .ic .uic { width: 29px; height: 29px; }
+html #hud:not(.touch) .resbar .res .uic { filter: drop-shadow(0 1px 0 rgba(18, 13, 24, 0.8)); }
+html #hud:not(.touch) .resbar .res .v {
+  color: #fbf0e2; font-family: var(--serif); letter-spacing: 0.2px;
+  text-shadow: 0 1px 0 var(--inc-ink), 0 2px 2px rgba(0, 0, 0, 0.5);
+}
+/* A store at its limit keeps its amber number (style.css .res.full .v), on a darker ink so it reads on purple. */
+html #hud:not(.touch) .resbar .res.full .v {
+  color: var(--amber);
+  text-shadow: 0 1px 0 #0a0610, 0 0 3px rgba(10, 6, 16, 0.85), 0 2px 2px rgba(0, 0, 0, 0.6);
+}
+html #hud:not(.touch) .resbar .res .cap { color: #e8cfa8; font-weight: 800; text-shadow: 0 1px 0 var(--inc-ink); }
+
+/* The hazard strip: a short run of fine green/black stripes set flush into the bottom rim, right of centre (the
+   mock-up has it from ~half to ~four fifths of the chip's width). The kit's fine stripe in the kit's greens, with a
+   deep-green edge line on each stripe and a sheen. */
+html #hud:not(.touch) .resbar .res::after {
+  content: ''; position: absolute; z-index: 1; pointer-events: none;
+  left: 51%; right: 20%; bottom: 1px; height: 4px; min-width: 22px;
+  background: linear-gradient(180deg, rgba(240, 255, 190, 0.35), rgba(255, 255, 255, 0) 55%, rgba(0, 0, 0, 0.3)),
+    repeating-linear-gradient(-50deg, #16171d 0 2.8px, var(--inc-green-deep) 2.8px 3.3px, var(--inc-green) 3.3px 6px);
+  border-radius: 1px;
+  box-shadow: 0 0 0 1px var(--inc-ink), inset 0 1px 0 rgba(223, 227, 231, 0.45), 0 0 5px var(--inc-glow);
+}
+
+/* The crew chip opens the crew sheet: a slight lift on hover, like the other buttons. */
+html #hud:not(.touch) .resbar .res.pop:hover { filter: drop-shadow(0 2px 1px rgba(18, 13, 24, 0.55)) brightness(1.1); }
+/* A store running low gets a red strip. */
+html #hud:not(.touch) .resbar .res.low::after {
+  background: linear-gradient(180deg, rgba(255, 220, 210, 0.3), rgba(255, 255, 255, 0) 55%, rgba(0, 0, 0, 0.3)),
+    repeating-linear-gradient(-50deg, #16171d 0 2.8px, #e0483e 2.8px 6px);
+  box-shadow: 0 0 0 1px var(--inc-ink), inset 0 1px 0 rgba(223, 227, 231, 0.45), 0 0 5px rgba(240, 70, 60, 0.5);
+}
+
+/* Narrow windows without touch: vitals.css makes the stock one compact row of 32px cells (the user, 2026-11-29:
+   "as compact as it can be"). Keep its height, padding and gaps; only the rim is drawn thinner. */
+@media (max-width: 640px) {
+  html #hud:not(.touch) .hud-top .resbar.surface { padding: 0; gap: 6px; }
+  html #hud:not(.touch) .resbar .res { height: 32px; border-image-width: 11px 14px; padding: 0 12px 0 10px; }
+  html #hud:not(.touch) .resbar .res .ic { height: 32px; width: 24px; }
+  html #hud:not(.touch) .resbar .res::after { left: 46%; right: 16%; bottom: 1px; height: 3px; min-width: 14px; }
+}
+@media (max-width: 440px) {
+  html #hud:not(.touch) .hud-top .resbar.surface { gap: 4px; }
+  html #hud:not(.touch) .resbar .res { border-image-width: 10px 12px; padding: 0 9px 0 8px; }
+}
+
+/* The stock on the pads: still only its icon and number (the user, 2026-11-28: no tag behind it), as in the
+   mock-up, which puts no metal there either. Only the number's outline takes the kit's ink. */
+html #hud .stocktag.surface {
+  text-shadow: -1.5px -1.5px 0 var(--inc-ink), 1.5px -1.5px 0 var(--inc-ink), -1.5px 1.5px 0 var(--inc-ink), 1.5px 1.5px 0 var(--inc-ink), 0 2px 0 var(--inc-ink);
+}
+
+/* Phones: the stock is part of the shared top band, whose frame vitals.css draws (.hud-top::before/::after).
+   The chips themselves stay plain there: no hexagon, no strip, only the band's faint steel divider. */
+html #hud.touch .hud-top .resbar .res { border: 0; border-image: none; background: none; box-shadow: none; clip-path: none; }
+html #hud.touch .hud-top .resbar .res::before, html #hud.touch .hud-top .resbar .res::after { content: none; }
+html #hud.touch .hud-top .resbar { border-color: rgba(160, 166, 178, 0.28); }
+
+/* Just metal (the user, 2026-11-29: "make that they are just metalic"): no hazard strip in the chips' bottom rims, the
+   red low-store strip included; the steel hexagon and the purple face only. A store running low still says so: its
+   icon pulses red (hud.ts resbar, style.css .res.low). Appended by session firerush-e7. */
+html #hud:not(.touch) .resbar .res::after, html #hud:not(.touch) .resbar .res.low::after { content: none; }

@@ -1,0 +1,139 @@
+/*
+ * The building inspector as a spec sheet (design B, 2026-11-29). hud.ts renderInspect builds:
+ *   .sp-plate   nameplate: <h2> name, .sp-lv level tag, .sp-x close key
+ *   .sp-table   rows .sp-row > .sp-k label + .sp-v value; a dotted leader joins them; .warn/.bad/.good/.dim colour the value
+ *   .sp-status  one coloured line (.warn/.bad/.info) when something needs doing
+ *   .sp-dock    two-column grid of keys: .lead (the main action, full width), .wide, .sp-step (− word +)
+ *   .sp-foot    the destructive key, small and last
+ * Same palette, frame and typeface as every box; the keys keep frost.css's cut-corner look and colours.
+ * Two ids (#hud #inspect) beat frost.css's `html #hud button:not(.sq):not(.roundbtn):not(.close)`.
+ */
+html #hud #inspect.surface { border-image: var(--bi-angled); padding: 14px 16px 14px; font-family: var(--serif); font-variant-numeric: tabular-nums; }
+
+/* ---------- nameplate ---------- */
+html #hud #inspect .sp-plate {
+  display: flex; align-items: center; gap: 10px; margin: 0 0 10px 10px; padding: 5px 5px 5px 14px; min-height: 40px;
+  background: var(--frost), var(--plate-hi);
+  clip-path: polygon(12px 0, 100% 0, 100% 100%, 0 100%, 0 12px);
+  box-shadow: inset 0 -2px 0 rgba(232, 180, 110, 0.75), inset 0 0 0 1px rgba(232, 180, 110, 0.22);
+}
+html #hud #inspect .sp-plate h2 {
+  flex: 1; min-width: 0; margin: 0; padding: 0; display: block; background: none; box-shadow: none; border: 0; border-radius: 0;
+  font-family: var(--serif); font-size: 20px; font-weight: 800; line-height: 1.1; letter-spacing: 0; color: var(--ink);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7); cursor: help;
+}
+html #hud #inspect .sp-lv {
+  display: inline-flex; align-items: baseline; gap: 3px; font-size: 20px; font-weight: 800; line-height: 1; color: #ffd49a;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7); padding-right: 10px; box-shadow: 1px 0 0 rgba(232, 180, 110, 0.3);
+}
+html #hud #inspect .sp-lv small { font-size: 12px; font-weight: 700; color: var(--ink-dim); }
+html #hud #inspect .sp-lv small.mx { margin-left: 2px; color: #6fd3a8; }
+
+/* ---------- table ---------- */
+html #hud #inspect .sp-table { margin: 0 2px 0 4px; }
+html #hud #inspect .sp-row { display: flex; align-items: center; gap: 8px; height: 28px; }
+html #hud #inspect .sp-k { flex: 1; display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: 13px; font-weight: 600; color: var(--ink-dim); white-space: nowrap; }
+html #hud #inspect .sp-k::after { content: ''; flex: 1; min-width: 12px; border-bottom: 2px dotted rgba(232, 180, 110, 0.28); transform: translateY(-3px); }
+html #hud #inspect .sp-v {
+  display: inline-flex; align-items: baseline; gap: 0; font-size: 16px; font-weight: 800; color: var(--ink); white-space: nowrap;
+  font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+html #hud #inspect .sp-v small { font-size: 12px; font-weight: 700; color: rgba(251, 240, 226, 0.6); margin-left: 1px; }
+html #hud #inspect .sp-v small.u { margin-left: 4px; }
+html #hud #inspect .sp-v .uic { width: 17px; height: 17px; margin: 0 5px 0 0; flex: none; align-self: center; }
+html #hud #inspect .sp-v .sp-sep { width: 8px; }
+html #hud #inspect .sp-row.warn .sp-v, html #hud #inspect .sp-row.warn .sp-v small { color: #f2c062; }
+html #hud #inspect .sp-row.bad .sp-v, html #hud #inspect .sp-row.bad .sp-v small { color: #f07a7a; }
+html #hud #inspect .sp-row.good .sp-v, html #hud #inspect .sp-row.good .sp-v small { color: #6fd3a8; }
+html #hud #inspect .sp-row.dim .sp-v { color: var(--ink-dim); font-weight: 700; }
+html #hud #inspect .sp-row[title] { cursor: help; }
+html #hud #inspect .sp-bar { height: 6px; margin: 2px 0 4px; background: rgba(19, 5, 26, 0.6); box-shadow: inset 0 0 0 1px rgba(232, 180, 110, 0.25); }
+html #hud #inspect .sp-bar i { display: block; height: 100%; background: linear-gradient(180deg, #f3b45e, #b8742c); }
+
+/* ---------- status line ---------- */
+html #hud #inspect .sp-status {
+  --c: #f2c062; display: flex; align-items: center; gap: 9px; margin: 10px 0 0; padding: 5px 10px 5px 10px;
+  font-size: 14px; font-weight: 800; line-height: 20px; color: var(--c); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--c) 20%, transparent), transparent 85%); box-shadow: inset 3px 0 0 var(--c);
+}
+html #hud #inspect .sp-status.bad { --c: #f07a7a; }
+html #hud #inspect .sp-status.info { --c: #ffd49a; }
+html #hud #inspect .sp-status i { flex: none; width: 7px; height: 7px; background: var(--c); transform: rotate(45deg); box-shadow: 0 0 6px var(--c); }
+html #hud #inspect .sp-status[title] { cursor: help; }
+
+/* ---------- keys ---------- */
+html #hud #inspect .sp-dock { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 12px; }
+html #hud #inspect button.sp-key {
+  display: flex; align-items: center; gap: 7px; width: 100%; min-width: 0; min-height: 38px; margin: 0; padding: 0 9px 0 10px;
+  font-family: var(--serif); font-size: 15px; font-weight: 800; line-height: 1; letter-spacing: 0; text-align: left; white-space: nowrap;
+}
+html #hud #inspect button.sp-key > .uic { width: 20px; height: 20px; margin: 0; flex: none; }
+html #hud #inspect button.sp-key .uic.flip { transform: rotate(180deg); }
+html #hud #inspect .sp-key .sp-w { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+html #hud #inspect .sp-cost { display: inline-flex; align-items: center; gap: 7px; margin-left: auto; padding: 3px 7px; font-size: 13px; font-weight: 800; background: rgba(19, 5, 26, 0.55); box-shadow: inset 0 0 0 1px rgba(232, 180, 110, 0.3); clip-path: polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px); font-variant-numeric: tabular-nums; }
+html #hud #inspect .sp-cost > span { display: inline-flex; align-items: center; gap: 3px; }
+html #hud #inspect .sp-cost .uic { width: 14px; height: 14px; margin: 0; }
+html #hud #inspect button.sp-key.lead { grid-column: 1 / -1; min-height: 44px; padding: 0 10px 0 14px; font-size: 17px; }
+html #hud #inspect button.sp-key.lead > .uic { width: 24px; height: 24px; }
+html #hud #inspect button.sp-key.lead .sp-cost { background: rgba(40, 18, 4, 0.5); box-shadow: inset 0 0 0 1px rgba(255, 228, 190, 0.45); font-size: 14px; }
+html #hud #inspect .sp-dock > .wide { grid-column: 1 / -1; }
+
+/* − + keys inside a row, left of the value. */
+html #hud #inspect .sp-adj { display: inline-flex; gap: 3px; margin-right: 10px; align-self: center; }
+html #hud #inspect .sp-adj button.sp-key.sp-sk { --cut: 4px; flex: none; width: 26px; min-height: 22px; height: 22px; padding: 0; justify-content: center; }
+html #hud #inspect .sp-adj button.sp-key.sp-sk .uic { width: 14px; height: 14px; }
+html #hud #inspect .sp-g { font-size: 18px; font-weight: 800; line-height: 1; margin-top: -1px; color: var(--ink); }
+
+/* Close: a small square key at the end of the nameplate. */
+html #hud #inspect .sp-plate button.sp-key.sp-x { --cut: 5px; flex: none; width: 30px; min-height: 30px; height: 30px; padding: 0; justify-content: center; }
+html #hud #inspect .sp-plate button.sp-key.sp-x .uic { width: 14px; height: 14px; }
+
+/* Demolish / cancel: small, quiet and last. */
+html #hud #inspect .sp-foot { display: flex; justify-content: flex-end; margin-top: 10px; padding-top: 8px; box-shadow: inset 0 1px 0 rgba(232, 180, 110, 0.16); }
+html #hud #inspect .sp-foot button.sp-key.danger, html #hud #inspect .sp-foot button.sp-key.danger:hover {
+  --cut: 4px; width: auto; min-height: 26px; gap: 5px; padding: 0 10px; font-size: 13px; font-weight: 700; color: #f6b3b6;
+  background: rgba(122, 33, 41, 0.35); box-shadow: inset 0 0 0 1px rgba(240, 122, 122, 0.5);
+}
+html #hud #inspect .sp-foot button.sp-key.danger:hover { background: rgba(184, 74, 82, 0.5); color: #ffe0e0; }
+html #hud #inspect .sp-foot button.sp-key > .uic { width: 14px; height: 14px; }
+
+/* ---------- phones ---------- */
+/* Upright phones: the panel takes the band's width (sideways it keeps touch.css's floating width). */
+@media (orientation: portrait), (min-height: 521px) { html #hud.touch .hud-mid #inspect.inspect { width: 100%; } }
+html #hud.touch #inspect.surface { padding: 10px 12px 10px; }
+html #hud.touch #inspect .sp-plate { min-height: 36px; margin-bottom: 8px; }
+html #hud.touch #inspect .sp-plate h2 { font-size: 18px; }
+html #hud.touch #inspect .sp-lv { font-size: 18px; }
+html #hud.touch #inspect .sp-row { height: 27px; }
+html #hud.touch #inspect .sp-v { font-size: 15px; }
+html #hud.touch #inspect .sp-status { margin-top: 8px; font-size: 13px; }
+html #hud.touch #inspect .sp-dock { margin-top: 10px; }
+html #hud.touch #inspect button.sp-key.lead { min-height: 42px; }
+html #hud.touch #inspect .sp-foot { margin-top: 8px; padding-top: 6px; }
+
+/* ---------- integration fixes (2026-11-29, from the judge's review of designs A, B and C) ---------- */
+/* The title starts on the table's left edge, not 20 px further in. */
+html #hud #inspect .sp-plate { margin-left: 0; padding-left: 10px; }
+html #hud #inspect .sp-table { margin: 0 2px 0 10px; }
+/* Bolder figures (the user: "cooler looking text"): labels a size up, values bigger and heavier. */
+html #hud #inspect .sp-k { font-size: 14px; }
+html #hud #inspect .sp-v { font-size: 18px; }
+html #hud #inspect .sp-v small { font-size: 13px; }
+html #hud #inspect .sp-row { height: 30px; }
+/* A cost the camp is short of is red, so a dimmed key says what is missing. */
+html #hud #inspect .sp-cost > span.short { color: #f07a7a; }
+/* Phones: the − and + keys big enough for a finger, and a shorter panel. */
+html #hud.touch #inspect .sp-adj button.sp-key.sp-sk { width: 32px; min-height: 28px; height: 28px; }
+html #hud.touch #inspect .sp-row { height: 30px; }
+html #hud.touch #inspect .sp-v { font-size: 16px; }
+html #hud.touch #inspect .sp-k { font-size: 13px; }
+html #hud.touch #inspect .sp-status { margin-top: 6px; padding-top: 3px; padding-bottom: 3px; }
+html #hud.touch #inspect .sp-dock { margin-top: 8px; gap: 5px; }
+html #hud.touch #inspect button.sp-key { min-height: 36px; }
+html #hud.touch #inspect button.sp-key.lead { min-height: 40px; }
+/* A key that can't be pressed fades rather than going grey, so its red "short" cost still reads (frost.css greys
+   disabled buttons with grayscale(0.7)). */
+html #hud #inspect button.sp-key:disabled { filter: none; opacity: 0.85; }
+html #hud #inspect button.sp-key:disabled > .uic, html #hud #inspect button.sp-key:disabled .sp-w { filter: grayscale(0.7); opacity: 0.55; }
+html #hud #inspect button.sp-key:disabled .sp-cost > span:not(.short) { opacity: 0.6; }
+html #hud #inspect .sp-cost > span.short { color: #ff7b7b; }

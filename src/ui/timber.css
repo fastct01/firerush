@@ -1,0 +1,112 @@
+/*
+ * The HUD's look: drawn in the world's own hand. Since 2026-11-28 (the user found the flat dark-slate
+ * panels looked "AI"), every panel is a timber board nailed at the corners, outlined in the same
+ * thick navy ink as the sprites, with a hard ink shadow instead of a soft blur. What tells you
+ * something (the story card, notices, reminders) is a parchment note. Placement is untouched: this
+ * file only re-skins what style.css, touch.css and kit.ts lay out, and loads after them.
+ */
+:root {
+  --ink-line: #1f283d; /* the sprites' outline (tools/pack_extras.py INK) */
+  --ink: #fff3df;
+  --ink-dim: #e0c8a3;
+  --accent-hi: #ffd27a;
+  --panel: #6c482d;
+  --panel-raised: #654329;
+  --tile: rgba(28, 14, 4, 0.28);
+  --tile-hover: rgba(255, 222, 170, 0.12);
+  --line: rgba(28, 14, 4, 0.5);
+  --radius: 10px;
+  --panel-shadow: 0 4px 0 var(--ink-line), inset 0 2px 0 rgba(255, 214, 160, 0.26), inset 0 -3px 0 rgba(28, 14, 4, 0.32);
+  /* Timber: a warm walnut tone, fine grain, planks with a dark seam and a lit edge under it. */
+  --woodtone: linear-gradient(180deg, #7b5235, #67432a);
+  --woodtone-lit: linear-gradient(180deg, #9a6b44, #805735);
+  --grain: repeating-linear-gradient(90deg, rgba(255, 214, 160, 0.045) 0 1px, transparent 1px 6px, rgba(28, 14, 4, 0.07) 6px 7px, transparent 7px 15px, rgba(255, 214, 160, 0.03) 15px 17px, transparent 17px 23px);
+  --planks: repeating-linear-gradient(180deg, transparent 0 25px, rgba(28, 14, 4, 0.42) 25px 27px, rgba(255, 214, 160, 0.09) 27px 28px);
+  --planks-wide: repeating-linear-gradient(180deg, transparent 0 46px, rgba(28, 14, 4, 0.32) 46px 48px, rgba(255, 214, 160, 0.07) 48px 49px);
+  /* A nail head in each corner: a bright dome, a steel rim, an ink edge. */
+  --nail: #eef2f8 0 1.3px, #8e98ac 1.5px 2.5px, var(--ink-line) 2.7px 3.5px, transparent 3.7px;
+  --nails: radial-gradient(circle at left 9px top 9px, var(--nail)), radial-gradient(circle at right 9px top 9px, var(--nail)),
+    radial-gradient(circle at left 9px bottom 9px, var(--nail)), radial-gradient(circle at right 9px bottom 9px, var(--nail));
+  /* Parchment: warm paper with a few faint stains. */
+  --paper: radial-gradient(ellipse at 18% 30%, rgba(160, 110, 50, 0.08), transparent 45%), radial-gradient(ellipse at 85% 75%, rgba(160, 110, 50, 0.1), transparent 50%),
+    linear-gradient(180deg, #f8edd2, #efdfbb);
+  --paper-ink: #3a2716;
+  --paper-dim: #6d5437;
+}
+
+/* ---------- boards ---------- */
+#hud .surface, .modal .box.surface {
+  background: var(--nails), var(--planks), var(--grain), var(--woodtone);
+  border: 3px solid var(--ink-line);
+  border-radius: var(--radius);
+  box-shadow: var(--panel-shadow);
+  color: var(--ink);
+  text-shadow: 0 1px 0 rgba(28, 14, 4, 0.55);
+}
+/* Big boards (panels, the inspector, dialogs): wider planks, so the seams stay out of the text. */
+#hud .sheet.surface, #hud .inspect.surface, .modal .box.surface { background: var(--nails), var(--planks-wide), var(--grain), var(--woodtone); }
+#hud .dock.surface { border-radius: 16px; }
+/* Small tags: no nails, no seams. */
+#hud .chip.surface, #hud .stocktag.surface { background: var(--grain), var(--woodtone); border-radius: 8px; box-shadow: 0 3px 0 var(--ink-line), inset 0 2px 0 rgba(255, 214, 160, 0.24); }
+#hud .stocktag.surface { border-width: 2px; box-shadow: 0 2px 0 var(--ink-line); }
+#hud .chip.surface.danger { background: var(--grain), linear-gradient(180deg, #b9463b, #993027); color: #fff; }
+#hud .chip.surface.danger .dim { color: #ffd9d2; }
+/* Phones: the top band is one board (touch.css draws it as the band's ::before). */
+#hud.touch .hud-top::before { background: var(--nails), var(--planks), var(--grain), var(--woodtone); border: 3px solid var(--ink-line); border-radius: var(--radius); box-shadow: var(--panel-shadow); }
+
+/* Grooves cut into the wood, in place of hairlines. */
+#hud .cl-sep { width: 2px; background: rgba(28, 14, 4, 0.55); box-shadow: 1px 0 0 rgba(255, 214, 160, 0.14); }
+#hud .cl-lvl { border-top: 2px solid rgba(28, 14, 4, 0.5); box-shadow: inset 0 1px 0 rgba(255, 214, 160, 0.12); }
+#hud .rings .track { stroke: rgba(28, 14, 4, 0.45); }
+#hud .cl-lvl .lvbar, #hud .chip .lvbar, #hud .firebar { background: rgba(28, 14, 4, 0.5); box-shadow: inset 0 1px 0 rgba(0, 0, 0, 0.3), 0 1px 0 rgba(255, 214, 160, 0.14); }
+#hud .firebar.out { background: rgba(120, 40, 30, 0.55); }
+
+/* Inside the boards: wells sunk into the wood, tiles raised out of it. */
+#hud .who, #hud .jtabs, #hud .trade-sum > div {
+  background: rgba(28, 14, 4, 0.3); border: 2px solid rgba(28, 14, 4, 0.5); border-radius: 8px;
+  box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.18), 0 1px 0 rgba(255, 214, 160, 0.12);
+}
+#hud .sheet .jtabs button, #hud .sheet .jtabs button:active { border-radius: 6px; color: var(--ink-dim); text-shadow: 0 1px 0 rgba(28, 14, 4, 0.55); }
+#hud .sheet .jtabs button.on {
+  background: var(--grain), var(--woodtone-lit); color: #fff; box-shadow: 0 2px 0 var(--ink-line), inset 0 0 0 2px var(--ink-line), inset 0 4px 0 rgba(255, 230, 190, 0.3);
+  text-shadow: -1px -1px 0 var(--ink-line), 1px -1px 0 var(--ink-line), -1px 1px 0 var(--ink-line), 1px 1px 0 var(--ink-line);
+}
+#hud .sheet .card { background: var(--grain), var(--woodtone-lit); border: 2px solid var(--ink-line); border-radius: 8px; box-shadow: 0 3px 0 var(--ink-line), inset 0 2px 0 rgba(255, 230, 190, 0.28); }
+#hud .sheet .card:hover { background: var(--grain), linear-gradient(180deg, #a67550, #8b5f3b); }
+#hud .sheet .card.sel { box-shadow: 0 3px 0 var(--ink-line), inset 0 0 0 3px #ffd27a; }
+#hud .inspect h2 { background: var(--grain), var(--woodtone-lit); border-radius: 6px; box-shadow: inset 0 0 0 2px var(--ink-line), inset 0 4px 0 rgba(255, 230, 190, 0.25); }
+#hud .row, #hud .jstep, #hud table.vt td, #hud table.vt th { border-bottom-color: rgba(28, 14, 4, 0.4); }
+#hud .note { background: rgba(28, 14, 4, 0.25); border: 2px solid rgba(28, 14, 4, 0.45); border-left-width: 5px; border-radius: 6px; }
+#hud .jstep.now { background: rgba(255, 214, 160, 0.1); border-color: rgba(255, 210, 122, 0.55); border-radius: 8px; }
+/* Section titles: plain words in gold, not spaced-out capitals. */
+#hud .sheet h3 { color: var(--accent-hi); text-transform: none; letter-spacing: 0.3px; font-size: 16px; }
+#hud .sheet .trade .btns { background: transparent; }
+.modal p { color: var(--ink-dim); }
+
+/* ---------- parchment notes: the story card, notices and reminders ---------- */
+#hud .story, #hud .toast, #hud .reminder {
+  --rim: #4c86c6;
+  background: var(--paper); color: var(--paper-ink); text-shadow: none;
+  border: 3px solid var(--ink-line); border-radius: 6px;
+  box-shadow: inset 6px 0 0 var(--rim), 0 4px 0 var(--ink-line);
+}
+#hud .toast.good { --rim: #3f9d6b; }
+#hud .toast.warn { --rim: #d9912b; }
+#hud .toast.bad, #hud .reminder.urgent { --rim: #c63d3d; background: radial-gradient(ellipse at 80% 70%, rgba(160, 40, 30, 0.1), transparent 55%), linear-gradient(180deg, #f8dccd, #efc8b4); color: #6e1b1b; }
+/* The story card is pinned up, not edged in colour. */
+#hud .story { box-shadow: 0 4px 0 var(--ink-line); }
+#hud .story::before {
+  content: ''; position: absolute; left: 50%; top: -9px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%;
+  background: radial-gradient(circle at 38% 32%, #ff9c8c 0 2px, #d63a32 3px, #8e1a17 7px); border: 2px solid var(--ink-line); box-shadow: 0 2px 0 rgba(31, 40, 61, 0.5);
+}
+#hud .st-kicker { color: #a4532a; text-transform: none; letter-spacing: 0.2px; font-size: 12.5px; }
+#hud .st-title { color: var(--paper-ink); }
+#hud .st-text, #hud .st-count, #hud .st-bar em { color: var(--paper-dim); }
+#hud .st-bar i { background: rgba(58, 39, 22, 0.16); box-shadow: inset 0 1px 0 rgba(58, 39, 22, 0.25); }
+#hud .st-medal { box-shadow: 0 0 0 2px var(--ink-line), inset 0 2px 0 rgba(255, 255, 255, 0.16); }
+#hud .story.urgent .st-kicker, #hud .story.urgent .st-count { color: #b3261e; }
+#hud .story.done .st-kicker { color: #2f7d4f; }
+#hud .story.done .st-title { color: #2b6a45; }
+
+/* Hover labels: a dark ink tag, like the outlines. */
+#hud .sq::after { background: var(--ink-line); border: 0; border-radius: 6px; }

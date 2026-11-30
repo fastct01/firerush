@@ -17,7 +17,7 @@ export function createGL(canvas: HTMLCanvasElement): { gl: WebGL2RenderingContex
     antialias: false,
     alpha: false,
     depth: false,
-    stencil: false,
+    stencil: true, // marks where buildings hide the hero, for his silhouette (scene.ts heroThroughWalls)
     premultipliedAlpha: false,
     powerPreference: 'high-performance',
     preserveDrawingBuffer: false,

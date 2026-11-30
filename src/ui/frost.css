@@ -1,0 +1,157 @@
+/*
+ * The HUD's look since 2026-11-28: frosted steel. The user pointed at a cold, industrial strategy
+ * game for the mood; this is our own take on that general feel, not a copy of any game's art:
+ * dark blue-steel plates with cut corners, a thin bright frame inside a dark one, frost haze in
+ * the corners, serif headings, and metal-rimmed round buttons. Placement is untouched: this file
+ * only re-skins what style.css, touch.css and kit.ts lay out, and loads after them.
+ *
+ * Rules start with `html #hud` where they must beat kit.ts, whose CSS is injected at run time,
+ * after the bundle.
+ *
+ * Colours warmed 2026-11-28 (the user: the HUD panels "warmer, fire-lit"): dark wood and charcoal plates
+ * with brass rims and an ember glow in place of the blue steel and frost. Same shapes and frame; the
+ * names (--steel-line, --frost, ...) are kept. tools/hud_shapes.py uses the same palette.
+ */
+:root {
+  --ink: #fbf0e2;
+  --ink-dim: #d4b896;
+  --accent-hi: #ffd49a;
+  --panel: #2a0b3a;
+  --panel-raised: #260a35;
+  --tile: rgba(19, 5, 26, 0.4);
+  --tile-hover: rgba(255, 200, 122, 0.1);
+  --line: rgba(232, 196, 150, 0.16);
+  --steel-line: rgba(232, 180, 110, 0.62);
+  --serif: Georgia, 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', 'Noto Serif', 'Times New Roman', serif;
+  --plate: linear-gradient(180deg, rgba(64, 19, 85, 0.95), rgba(27, 9, 38, 0.96));
+  --plate-hi: linear-gradient(180deg, rgba(94, 26, 128, 0.96), rgba(55, 15, 74, 0.96));
+  /* Was a brushed-metal pattern of fine lines; the user asked for it gone (2026-11-28). Kept as an empty layer so every background list stays valid. */
+  --brushed: linear-gradient(transparent, transparent);
+  --frost: radial-gradient(ellipse at 0% 0%, rgba(255, 198, 124, 0.24), transparent 36%), radial-gradient(ellipse at 100% 100%, rgba(255, 198, 124, 0.12), transparent 40%);
+  /* A bright hairline inside a dark one, a faint third line, and a cold glow under the top edge. */
+  --frame: inset 0 0 0 1px var(--steel-line), inset 0 0 0 3px rgba(19, 5, 26, 0.78), inset 0 0 0 4px rgba(232, 180, 110, 0.16), inset 0 14px 20px -14px rgba(255, 198, 124, 0.3);
+}
+
+/* ---------- plates ---------- */
+/* Every panel: a steel plate with its corners cut (`--cut`), the frame drawn along the straight edges
+   by --frame and across each cut corner by a small diagonal gradient. */
+html #hud .surface, html #hud .story, html .modal .box.surface, html #hud .who, html #hud .jtabs, html #hud .trade-sum > div, html #hud .sheet .card, html #hud .note {
+  --cut: 10px;
+  --corner-line: transparent calc(var(--cut) * 0.62), var(--steel-line) calc(var(--cut) * 0.62) calc(var(--cut) * 0.8), transparent calc(var(--cut) * 0.8);
+  --corners: linear-gradient(135deg, var(--corner-line)) top left / calc(var(--cut) + 6px) calc(var(--cut) + 6px) no-repeat,
+    linear-gradient(225deg, var(--corner-line)) top right / calc(var(--cut) + 6px) calc(var(--cut) + 6px) no-repeat,
+    linear-gradient(45deg, var(--corner-line)) bottom left / calc(var(--cut) + 6px) calc(var(--cut) + 6px) no-repeat,
+    linear-gradient(315deg, var(--corner-line)) bottom right / calc(var(--cut) + 6px) calc(var(--cut) + 6px) no-repeat;
+  clip-path: polygon(var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut));
+}
+html #hud .surface, html #hud .story, html .modal .box.surface {
+  background: var(--corners), var(--frost), var(--brushed), var(--plate);
+  border: 0; border-radius: 0;
+  box-shadow: var(--frame);
+  color: var(--ink);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+}
+html #hud .chip.surface, html #hud .stocktag.surface { --cut: 6px; box-shadow: inset 0 0 0 1px var(--steel-line), inset 0 0 0 2px rgba(19, 5, 26, 0.6); }
+html #hud .chip.surface.danger { background: var(--corners), var(--brushed), linear-gradient(180deg, rgba(150, 46, 54, 0.96), rgba(96, 24, 32, 0.96)); color: #fff; }
+html #hud .chip.surface.danger .dim { color: #ffd2d2; }
+/* The pause button keeps its own square face and its label below it, so nothing is cut off. */
+html #hud .pausebtn.surface { clip-path: none; }
+/* Phones: the top band is one plate (touch.css draws it as the band's ::before); what sits in it has no plate of its own. */
+html #hud.touch .hud-top::before {
+  /* z-index: the clip-path makes it a layer of its own, which would otherwise paint over the band's text. */
+  z-index: -1;
+  background: var(--frost), var(--brushed), var(--plate); border: 0; border-radius: 0; box-shadow: var(--frame);
+  clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% calc(100% - 10px), calc(100% - 10px) 100%, 10px 100%, 0 calc(100% - 10px), 0 10px);
+}
+html #hud.touch .hud-top .cluster, html #hud.touch .hud-top .resbar, html #hud.touch .hud-top .chip.lvl { clip-path: none; box-shadow: none; }
+
+/* Engraved lines in place of hairlines. */
+html #hud .cl-sep { width: 1px; background: var(--steel-line); box-shadow: 1px 0 0 rgba(19, 5, 26, 0.8); opacity: 0.7; }
+html #hud .cl-lvl { border-top: 1px solid rgba(232, 180, 110, 0.35); box-shadow: inset 0 1px 0 rgba(19, 5, 26, 0.7); }
+html #hud .rings .track { stroke: rgba(232, 180, 110, 0.14); }
+/* Bars: a dark slot with a hairline round it; your level fills in frost white, the fire in ember. */
+html #hud .cl-lvl .lvbar, html #hud .chip .lvbar, html #hud .firebar, html #hud .st-bar i {
+  border-radius: 2px; background: rgba(19, 5, 26, 0.7); box-shadow: inset 0 0 0 1px rgba(232, 180, 110, 0.3);
+}
+html #hud .cl-lvl .lvbar u, html #hud .chip .lvbar u, html #hud .st-bar u { border-radius: 1px; background: linear-gradient(180deg, #ffffff, #f0b45a); box-shadow: 0 0 6px rgba(255, 200, 122, 0.55); }
+html #hud .firebar u { border-radius: 1px; }
+
+/* ---------- inside the plates ---------- */
+/* Wells: darker steel let into the plate, with a faint frame. */
+html #hud .who, html #hud .jtabs, html #hud .trade-sum > div, html #hud .note {
+  --cut: 6px; border: 0; border-radius: 0;
+  background: var(--corners), rgba(19, 5, 26, 0.45);
+  box-shadow: inset 0 0 0 1px rgba(232, 180, 110, 0.28);
+}
+html #hud .note { box-shadow: inset 0 0 0 1px rgba(232, 180, 110, 0.28), inset 4px 0 0 var(--accent-hi); }
+html #hud .note.good { box-shadow: inset 0 0 0 1px rgba(232, 180, 110, 0.28), inset 4px 0 0 #6fd3a8; }
+html #hud .note.warn { box-shadow: inset 0 0 0 1px rgba(232, 180, 110, 0.28), inset 4px 0 0 #f2c062; }
+html #hud .note.bad { box-shadow: inset 0 0 0 1px rgba(232, 180, 110, 0.28), inset 4px 0 0 #f07a7a; }
+/* Tabs: steel keys; the open one lit and framed. */
+html #hud .jtabs button:not(.sq):not(.roundbtn):not(.close) {
+  border-radius: 0; background: none; color: var(--ink-dim); box-shadow: none; clip-path: none;
+  font-family: var(--serif); font-variant: small-caps; font-weight: 400; letter-spacing: 0.06em; font-size: 16px; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+html #hud .jtabs button.on:not(.sq):not(.roundbtn):not(.close) { background: var(--frost), var(--plate-hi); color: #fff; box-shadow: inset 0 0 0 1px var(--steel-line), inset 0 0 0 2px rgba(19, 5, 26, 0.6); }
+/* Cards: a lighter plate; the chosen one framed in ice. */
+html #hud .sheet .card { --cut: 8px; border: 0; border-radius: 0; background: var(--corners), var(--frost), var(--brushed), var(--plate-hi); box-shadow: inset 0 0 0 1px var(--steel-line), inset 0 0 0 3px rgba(19, 5, 26, 0.55); }
+html #hud .sheet .card:hover { background: var(--corners), var(--frost), var(--brushed), linear-gradient(180deg, rgba(141, 112, 87, 0.97), rgba(84, 34, 110, 0.97)); }
+html #hud .sheet .card.sel { box-shadow: inset 0 0 0 2px #fbead3, inset 0 0 0 4px rgba(19, 5, 26, 0.55), inset 0 0 18px rgba(255, 200, 122, 0.35); }
+html #hud .card .cost { border: 0; border-image: none; border-radius: 2px; background: rgba(19, 5, 26, 0.6); box-shadow: inset 0 0 0 1px rgba(232, 180, 110, 0.35); color: var(--ink); }
+html #hud .card.cant .cost { color: var(--ink-dim); }
+html #hud .row, html #hud .jstep, html #hud table.vt td, html #hud table.vt th { border-bottom-color: rgba(232, 180, 110, 0.13); }
+html #hud .jstep.now { border-radius: 0; background: rgba(255, 200, 122, 0.08); border-color: rgba(232, 180, 110, 0.4); }
+html #hud .sheet .trade .btns { background: transparent; }
+
+/* ---------- type ---------- */
+/* Titles in serif capitals: the panel names on a hairline rule (no ribbon), section heads, the story step. */
+html #hud .ribbon, html .modal h1 { font-family: var(--serif); font-weight: 400; text-transform: uppercase; letter-spacing: 0.1em; color: #fefaf4;
+  text-shadow: 0 0 10px rgba(255, 184, 100, 0.35), 0 1px 2px rgba(0, 0, 0, 0.7); }
+html #hud .ribbon::before, html .modal h1::before { background: none; filter: none; }
+html #hud .ribbon { padding: 2px 2px 5px; font-size: 20px; box-shadow: 0 1px 0 var(--steel-line); }
+html #hud .sheet h3 { font-family: var(--serif); font-weight: 400; color: var(--accent-hi); text-transform: uppercase; letter-spacing: 0.12em; font-size: 13px; }
+html #hud .inspect h2 { font-family: var(--serif); font-weight: 400; letter-spacing: 0.04em; border-radius: 0; background: var(--frost), var(--plate-hi); box-shadow: inset 0 0 0 1px var(--steel-line); }
+html #hud .st-title { font-family: var(--serif); font-weight: 400; letter-spacing: 0.02em; }
+html #hud .st-kicker { font-family: var(--serif); font-weight: 400; font-variant: small-caps; text-transform: none; letter-spacing: 0.08em; font-size: 13px; color: var(--accent-hi); }
+.modal p { color: var(--ink-dim); }
+
+/* ---------- notes: the story card, notices, reminders ---------- */
+/* Plates like the rest, edged on the left in the colour of the news. */
+html #hud .story, html #hud .toast, html #hud .reminder { --rim: #edbf97; color: var(--ink); box-shadow: var(--frame), inset 4px 0 0 var(--rim); }
+html #hud .toast.good { --rim: #6fd3a8; }
+html #hud .toast.warn { --rim: #f2c062; }
+html #hud .toast.bad, html #hud .reminder.urgent { --rim: #f07a7a; background: var(--corners), var(--brushed), linear-gradient(180deg, rgba(110, 34, 44, 0.96), rgba(66, 20, 28, 0.96)); color: #ffe0e0; }
+html #hud .story { box-shadow: var(--frame); }
+html #hud .st-text, html #hud .st-count, html #hud .st-bar em { color: var(--ink-dim); }
+html #hud .st-medal { box-shadow: 0 0 0 2px rgba(232, 180, 110, 0.7), 0 0 0 4px rgba(19, 5, 26, 0.7), inset 0 2px 0 rgba(255, 255, 255, 0.16); }
+
+/* ---------- buttons ---------- */
+/* Steel keys with cut corners in place of the kit's glossy pills; blue (primary, on) lit with ice, heat in ember, danger in red. */
+html #hud button:not(.sq):not(.roundbtn):not(.close) {
+  --cut: 6px; border: 0; border-image: none; border-radius: 0;
+  clip-path: polygon(var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut));
+  background: var(--brushed), linear-gradient(180deg, #753f8d, #491e5f); color: var(--ink);
+  box-shadow: inset 0 0 0 1px rgba(232, 180, 110, 0.6), inset 0 0 0 2px rgba(19, 5, 26, 0.6), inset 0 10px 14px -10px rgba(255, 255, 255, 0.25);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7); padding: 6px 14px; min-height: 32px;
+}
+html #hud button:not(.sq):not(.roundbtn):not(.close):hover { background: var(--brushed), linear-gradient(180deg, #93775f, #592572); }
+html #hud button:not(.sq):not(.roundbtn):not(.close):active { background: var(--brushed), linear-gradient(180deg, #45185a, #5c2478); transform: translateY(1px); }
+html #hud button.primary:not(.sq):not(.roundbtn):not(.close), html #hud button.on:not(.sq):not(.roundbtn):not(.close), html #hud button.blue:not(.sq):not(.roundbtn):not(.close) {
+  background: var(--brushed), linear-gradient(180deg, #d08c3c, #8e5a22); box-shadow: inset 0 0 0 1px #fcefdf, inset 0 0 0 2px rgba(19, 5, 26, 0.55), inset 0 10px 14px -10px rgba(255, 255, 255, 0.4), inset 0 0 12px rgba(255, 200, 122, 0.25);
+}
+html #hud button.heat:not(.sq):not(.roundbtn):not(.close) { background: var(--brushed), linear-gradient(180deg, #d27a38, #8f3f16); box-shadow: inset 0 0 0 1px #ffd9b0, inset 0 0 0 2px rgba(40, 14, 4, 0.55), inset 0 10px 14px -10px rgba(255, 230, 200, 0.4); }
+html #hud button.danger:not(.sq):not(.roundbtn):not(.close) { background: var(--brushed), linear-gradient(180deg, #b84a52, #7a2129); box-shadow: inset 0 0 0 1px #ffc9cc, inset 0 0 0 2px rgba(40, 8, 12, 0.55); }
+html #hud button:disabled:not(.sq):not(.roundbtn):not(.close) { filter: grayscale(0.7) brightness(0.8); opacity: 0.6; }
+/* Close: a small steel disc with a bright rim. */
+html #hud button.close { border-radius: 50%; background: radial-gradient(circle at 50% 35%, #753f8d, #371348 70%); box-shadow: 0 0 0 1.5px var(--steel-line), 0 0 0 3px rgba(19, 5, 26, 0.7); }
+/* The dock's round buttons: a dark steel face in a bright metal ring. */
+html #hud .roundbtn { border: 3px solid #eee3d5; background: radial-gradient(circle at 50% 32%, #793f94, #320f43 72%);
+  box-shadow: 0 0 0 2px #15051d, inset 0 0 0 2px rgba(19, 5, 26, 0.7), inset 0 0 14px rgba(255, 200, 122, 0.25), 0 4px 10px rgba(0, 0, 0, 0.35); }
+html #hud .bagbtn:hover, html #hud .buildbtn:hover { background: radial-gradient(circle at 50% 32%, #9d7e62, #3c1450 72%); }
+html #hud .bagbtn:active, html #hud .buildbtn:active { background: radial-gradient(circle at 50% 32%, #5c2a76, #280a38 72%); }
+/* The pointer prompt over the map and the stock tags on the pads: small steel tags. */
+html #hud .prompt { border: 0; border-image: none; background: var(--brushed), linear-gradient(180deg, rgba(64, 19, 85, 0.95), rgba(27, 9, 38, 0.96)); color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--steel-line); clip-path: polygon(5px 0, calc(100% - 5px) 0, 100% 5px, 100% calc(100% - 5px), calc(100% - 5px) 100%, 5px 100%, 0 calc(100% - 5px), 0 5px); }
+html #hud .prompt kbd { background: rgba(19, 5, 26, 0.7); box-shadow: inset 0 0 0 1px rgba(232, 180, 110, 0.4); border-radius: 2px; }
+/* Hover labels. */
+html #hud .sq::after { background: #180721; border: 1px solid var(--steel-line); border-radius: 0; }

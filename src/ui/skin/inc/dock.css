@@ -1,0 +1,161 @@
+/*
+ * cold.inc HUD: the dock (bottom centre): the Character (bag) and Build (hammer) buttons in one gunmetal casing.
+ *
+ * The casing is ONE picture (--dk-casing, below), drawn by the dock's border-image: the frame, the purple face, and
+ * every fitting on it, so the fittings belong to the casing instead of being separate pieces stuck round its edge.
+ * It is lopsided on purpose (the user, 2026-11-29: "not symmetrical at all around the edges"):
+ * deep cuts top-left and bottom-right, tight cuts top-right and bottom-left. No screws anywhere (the user, 2026-11-29:
+ * no screws on any panel). Its parts:
+ *   left    a plain steel band, as wide as the right cap. (It had a lens housing with a green light until the
+ *           user had it removed, 2026-11-30.)
+ *   top     a silver vent plate over the right half of the hammer ring (three slots), kept off the bag's top-left
+ *           where the alert badge sits, and set flush into the top band: nothing stands above the casing, so it
+ *           never meets the build panel, the placement bar or (phones, sideways) the story banner just above.
+ *   right   a slim cap: the hazard stripes in an upright slot near its top (moved off the bottom band, the user,
+ *           2026-11-30: "not at the bottom on the edge but on the right edge"), two short vents low.
+ *   bottom  a plain steel band, straight to the bottom-right cut. Nothing hangs below the casing, which ends 5px under
+ *           the box: the dock sits 8px from the screen's bottom edge.
+ * 6px steel bands top and bottom (the buttons' wells keep 6px of face above and below them), 8.5 left and right,
+ * one bevel (light from the top left), the face in the plate purple the card and banner use. The casing picture is
+ * drawn by scratchpad dockfit/casing_v5.py (gen.py's drawing, boss moved right, screws and left housing off).
+ *
+ * The picture is made for the dock's border box, 174 x 78 (buttons 58, gap 17, padding 7 14 7 21, border 3),
+ * and has 10px of room on the left (transparent since the housing went: the steel starts 1.5px inside the box),
+ * 5px on the other sides. Its slices leave a 2px strip (x 60, y 30 in
+ * box coordinates) of plain steel and face to stretch, so every fitting is drawn 1:1; phones (the kit's 640px breakpoint) draw
+ * the same picture round their 154 x 70 box (x0.885, y0.897) with the buttons where the phone padding puts them.
+ * The picture URL-decodes to plain SVG drawn in box coordinates (inside translate(10 5)); it was written by a throwaway
+ * generator (session scratchpad, dockfit/gen.py), so small edits can go straight into the SVG.
+ *
+ * Pseudo-elements:  .dock::before and ::after unused
+ *                   .roundbtn::before the chrome ring (z -1: over the well and dish, under the glyph)
+ *                   .roundbtn::after the well sunk in the face round the ring (z -2)
+ * Also here: the round buttons (plain silver rings set into wells), the badge (#peopleDot) and the placement bar (#confirm).
+ */
+
+html #hud .dock.surface {
+  --dk-casing: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='189' height='88' viewBox='0 0 189 88'%3E%3Cdefs%3E%3ClinearGradient id='tg' gradientUnits='userSpaceOnUse' x1='0' y1='-5' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23eef0f3'/%3E%3Cstop offset='.3' stop-color='%23b4b7bf'/%3E%3Cstop offset='.7' stop-color='%237c7f8a'/%3E%3Cstop offset='1' stop-color='%23555863'/%3E%3C/linearGradient%3E%3ClinearGradient id='bg' gradientUnits='userSpaceOnUse' x1='0' y1='72' x2='0' y2='83'%3E%3Cstop offset='0' stop-color='%239a9ea7'/%3E%3Cstop offset='.45' stop-color='%236c6f7a'/%3E%3Cstop offset='1' stop-color='%233a3d46'/%3E%3C/linearGradient%3E%3ClinearGradient id='hg' gradientUnits='userSpaceOnUse' x1='-10' y1='0' x2='10' y2='0'%3E%3Cstop offset='0' stop-color='%23e2e5e9'/%3E%3Cstop offset='.22' stop-color='%23b3b6be'/%3E%3Cstop offset='.7' stop-color='%237a7d88'/%3E%3Cstop offset='1' stop-color='%2350535e'/%3E%3C/linearGradient%3E%3ClinearGradient id='cg' gradientUnits='userSpaceOnUse' x1='170' y1='0' x2='179' y2='0'%3E%3Cstop offset='0' stop-color='%23c4c7ce'/%3E%3Cstop offset='.45' stop-color='%238d909a'/%3E%3Cstop offset='1' stop-color='%23555863'/%3E%3C/linearGradient%3E%3ClinearGradient id='vg' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23dfe3e7'/%3E%3Cstop offset='.45' stop-color='%238e929b'/%3E%3Cstop offset='1' stop-color='%233f424b'/%3E%3C/linearGradient%3E%3ClinearGradient id='fc' gradientUnits='userSpaceOnUse' x1='0' y1='1' x2='0' y2='77'%3E%3Cstop offset='0' stop-color='%2345175b'/%3E%3Cstop offset='1' stop-color='%231e0a29'/%3E%3C/linearGradient%3E%3CradialGradient id='fg' gradientUnits='userSpaceOnUse' cx='80' cy='22' r='90' gradientTransform='translate(80 22) scale(1 .55) translate(-80 -22)'%3E%3Cstop offset='0' stop-color='%236a2a8a' stop-opacity='.35'/%3E%3Cstop offset='1' stop-color='%236a2a8a' stop-opacity='0'/%3E%3C/radialGradient%3E%3CradialGradient id='sg' cx='.4' cy='.35' r='.7'%3E%3Cstop offset='0' stop-color='%23f2f3f5'/%3E%3Cstop offset='.6' stop-color='%239da1a9'/%3E%3Cstop offset='1' stop-color='%234a4d56'/%3E%3C/radialGradient%3E%3Cpattern id='hz' patternUnits='userSpaceOnUse' width='9' height='14' patternTransform='skewX(-38)'%3E%3Crect width='9' height='14' fill='%2316171d'/%3E%3Crect x='.5' width='4.6' height='14' fill='%233f9a14'/%3E%3Crect x='.9' width='3.8' height='14' fill='%23a6f52a'/%3E%3C/pattern%3E%3Cpattern id='hzv' patternUnits='userSpaceOnUse' width='14' height='9' patternTransform='skewY(-38)'%3E%3Crect width='14' height='9' fill='%2316171d'/%3E%3Crect y='.5' width='14' height='4.6' fill='%233f9a14'/%3E%3Crect y='.9' width='14' height='3.8' fill='%23a6f52a'/%3E%3C/pattern%3E%3ClinearGradient id='sh' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='.28'/%3E%3Cstop offset='.45' stop-color='%23fff' stop-opacity='0'/%3E%3Cstop offset='1' stop-color='%23000' stop-opacity='.4'/%3E%3C/linearGradient%3E%3CclipPath id='cs'%3E%3Cpath d='M16 -5 L173 -5 L179 1 L179 163 L163 83 L7.5 83 L1.5 77 L1.5 9.5 Z'/%3E%3C/clipPath%3E%3CclipPath id='cf'%3E%3Cpath d='M10 12 L21 1 L167.5 1 L170.5 4 L170.5 64.5 L158 77 L13 77 L10 74 Z'/%3E%3C/clipPath%3E%3ClinearGradient id='shv' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='.28'/%3E%3Cstop offset='.45' stop-color='%23fff' stop-opacity='0'/%3E%3Cstop offset='1' stop-color='%23000' stop-opacity='.4'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg transform='translate(10 5)'%3E%3Cg clip-path='url(%23cs)'%3E%3Crect x='-12' y='-8' width='194' height='94' fill='%23686b76'/%3E%3Crect x='-12' y='-6' width='194' height='7' fill='url(%23tg)'/%3E%3Crect x='-12' y='72.2' width='194' height='12' fill='url(%23bg)'/%3E%3Crect x='170.5' y='1' width='10' height='63.5' fill='url(%23cg)'/%3E%3Cpath d='M2.9 75 L2.9 8.9 L15.4 -3.6 L172.4 -3.6' fill='none' stroke='%23fff' stroke-opacity='.6' stroke-width='.9'/%3E%3Cpath d='M7.5 81.4 L162.4 81.4 L177.4 67.6' fill='none' stroke='%23120d18' stroke-opacity='.4' stroke-width='.9'/%3E%3Cpath d='M16 -5 L173 -5 L179 1 L179 163 L163 83 L7.5 83 L1.5 77 L1.5 9.5 Z' fill='none' stroke='%23120d18' stroke-width='2.6' stroke-linejoin='round'/%3E%3C/g%3E%3Cpath d='M10 12 L21 1 L167.5 1 L170.5 4 L170.5 64.5 L158 77 L13 77 L10 74 Z' fill='url(%23fc)'/%3E%3Cpath d='M10 12 L21 1 L167.5 1 L170.5 4 L170.5 64.5 L158 77 L13 77 L10 74 Z' fill='url(%23fg)'/%3E%3Cg clip-path='url(%23cf)'%3E%3Cpath d='M10 12 L21 1 L167.5 1 L170.5 4 L170.5 64.5 L158 77 L13 77 L10 74 Z' fill='none' stroke='%230b0610' stroke-opacity='.55' stroke-width='3.4' transform='translate(.9 1.1)'/%3E%3C/g%3E%3Cpath d='M10 12 L21 1 L167.5 1 L170.5 4 L170.5 64.5 L158 77 L13 77 L10 74 Z' fill='none' stroke='%23120d18' stroke-width='1.4' stroke-linejoin='round'/%3E%3Cpath d='M13 78 L157.6 78' fill='none' stroke='%23c9ccd2' stroke-opacity='.45' stroke-width='.7'/%3E%3Crect x='171.1' y='6' width='6.4' height='23' rx='1' fill='%23120d18'/%3E%3CclipPath id='cv'%3E%3Crect x='171.9' y='6.8' width='4.8' height='21.4' rx='.6'/%3E%3C/clipPath%3E%3Cg clip-path='url(%23cv)'%3E%3Crect x='170' y='4' width='9' height='27' fill='url(%23hzv)'/%3E%3Crect x='171.9' y='6.8' width='4.8' height='21.4' fill='url(%23shv)'/%3E%3C/g%3E%3Cpath d='M172.6 47 H177 M172.6 51 H175.6' stroke='%23120d18' stroke-width='1.5' stroke-linecap='round' stroke-opacity='.8'/%3E%3Cpath d='M172.6 48 H177 M172.6 52 H175.6' stroke='%23fff' stroke-width='.6' stroke-linecap='round' stroke-opacity='.25'/%3E%3Cg clip-path='url(%23cs)'%3E%3Cpath d='M119 1 L121.6 -5 L146 -5 L152 1 Z' fill='url(%23vg)' stroke='%23120d18' stroke-width='1.3' stroke-linejoin='round'/%3E%3Cpath d='M122.8 -3.5 H145.4' stroke='%23fff' stroke-opacity='.55' stroke-width='.7'/%3E%3C/g%3E%3Cg fill='%231a1420'%3E%3Crect x='125.4' y='-2.8' width='2.6' height='3.4' rx='1.1'/%3E%3Crect x='129.8' y='-2.8' width='2.6' height='3.4' rx='1.1'/%3E%3Crect x='134.2' y='-2.8' width='2.6' height='3.4' rx='1.1'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+  --dk-btn: 58px;     /* round button diameter = the silver ring's outer edge */
+  --dk-band: 6px;     /* the ring's band, ink lips included: as wide as the casing's top and bottom bands */
+  --dk-sink: 3px;     /* the floor of the well showing round the ring */
+
+  position: relative; overflow: visible; clip-path: none;
+  gap: 17px; padding: 7px 14px 7px 21px;  /* wells 64 across, 11px of face left, between, right; 6 above, below */
+  border: 3px solid transparent; border-radius: 0;  /* layout only: the casing and face are drawn by the border image */
+  border-image: var(--dk-casing) 35 117 51 70 fill / 35px 117px 51px 70px / 5px 5px 5px 10px stretch;
+  background: none;
+  box-shadow: none;
+  filter: drop-shadow(0 3px 5px rgba(10, 4, 18, 0.45));
+}
+/* no green lens on the left any more (the user, 2026-11-30) */
+html #hud .dock.surface::before, html #hud .dock.surface::after { content: none; }
+
+/* ---------- the round buttons: plain silver rings, each set into a well sunk in the face ----------
+   Plain silver (the user, 2026-11-29): no green glow on the ring, no green tick dots, no green in the well; just
+   the chrome band with its ink lips and bevel.
+   Set in, not stuck on (the user, 2026-11-29: "fit better ... well fit into the panel"): each ring sits in a round
+   well cut into the purple face (::after): an ink edge, its top wall in shadow, its bottom lip catching the light
+   (the casing's light comes from the top left; the lip is 2px so it still reads at 1x), and a dark floor showing
+   round the ring with the ring's shadow on it. The top wall is deep purple, not black, so the well does not read as
+   a black halo. The ring's brightest arc is kept to the casing steel's highlights (about #d6d9de), so it sits in the
+   casing rather than flashing above it. Ring, well and dish are sized so the face round the wells is even (6px
+   above and below, 11 at the sides and between), and the ring band is as wide as the casing's bands.
+   Layers, all inside the button's own stacking context (isolation):
+     button background   the dish inside the ring (padding box: the ring band is the button's transparent border)
+     ::after   z -2      the well, a ring of floor round the button, open in the middle so the dish shows
+     ::before  z -1      the silver ring, masked to the band
+     .glyph              the icon, sized so both read the same size and stay clear of the ring's inner lip */
+html #hud .dock .roundbtn, html #hud .dock .roundbtn:hover, html #hud .dock .roundbtn:active {
+  --dk-dish: #5b2a74, #3d1752 52%, #210a2d 100%;
+  width: var(--dk-btn); height: var(--dk-btn); border: var(--dk-band) solid transparent; border-radius: 50%;
+  isolation: isolate; overflow: visible; transform: none;
+  background: radial-gradient(circle at 50% 36%, var(--dk-dish)) padding-box;
+  box-shadow: inset 0 3px 6px rgba(8, 2, 14, 0.8), inset 0 -1px 0 rgba(214, 190, 236, 0.16);
+}
+html #hud .dock .roundbtn:hover { --dk-dish: #6d3689, #47205e 52%, #260c33 100%; }
+html #hud .dock .roundbtn:active {
+  --dk-dish: #4a2060, #301043 52%, #1a0624 100%;
+  box-shadow: inset 0 4px 8px rgba(8, 2, 14, 0.9), inset 0 -1px 0 rgba(214, 190, 236, 0.1);
+}
+/* the silver ring: ink lips inside and out, a bevel, chrome banding lit from the top left like the casing */
+html #hud .dock .roundbtn::before {
+  content: ''; position: absolute; inset: calc(var(--dk-band) * -1); z-index: -1; border-radius: 50%; pointer-events: none;
+  background:
+    radial-gradient(closest-side, transparent calc(100% - var(--dk-band)), var(--inc-ink) calc(100% - var(--dk-band)) calc(100% - var(--dk-band) + 1.2px),
+      rgba(255, 255, 255, 0.28) calc(100% - var(--dk-band) + 1.2px), transparent calc(100% - var(--dk-band) + 2.4px), transparent calc(100% - 2.2px),
+      rgba(0, 0, 0, 0.3) calc(100% - 1.4px), var(--inc-ink) calc(100% - 1px)),
+    conic-gradient(from 0deg, #cfd2d7, #a0a4ad 35deg, #6a6d78 75deg, #9ea2ab 110deg, #5e616c 150deg, #464953 190deg,
+      #7c808a 235deg, #bcc0c6 275deg, #d6d9de 310deg, #cfd2d7);
+  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - var(--dk-band)), #000 calc(100% - var(--dk-band)));
+  mask: radial-gradient(closest-side, transparent calc(100% - var(--dk-band)), #000 calc(100% - var(--dk-band)));
+  transition: transform 0.08s;
+}
+html #hud .dock .roundbtn:active::before { transform: scale(0.97); }  /* pressed: the ring sinks, the well stays */
+/* the well: an ink edge, then its wall and floor, dark under the top edge and lit along the bottom lip (light from
+   above, like the casing), with the ring's shadow on the floor; masked open in the middle so the dish shows */
+html #hud .dock .roundbtn::after {
+  content: ''; position: absolute; inset: calc((var(--dk-band) + var(--dk-sink)) * -1); z-index: -2; border-radius: 50%;
+  pointer-events: none;
+  background:
+    radial-gradient(closest-side, rgba(6, 2, 10, 0.7) calc(100% - var(--dk-sink) - 1px), rgba(6, 2, 10, 0) calc(100% - var(--dk-sink) + 1.2px)),
+    linear-gradient(180deg, #1b0a26 0, #23102f 40%, #3a1a4e 78%, #64417a 100%);
+  box-shadow: inset 0 -2px 0 -0.5px rgba(214, 196, 236, 0.45), inset 0 -3px 1px -1px rgba(160, 120, 200, 0.35),
+    inset 0 0 0 1px var(--inc-ink), inset 0 2px 2px rgba(4, 1, 8, 0.45);
+  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - var(--dk-sink) - 1px), #000 calc(100% - var(--dk-sink) - 1px));
+  mask: radial-gradient(closest-side, transparent calc(100% - var(--dk-sink) - 1px), #000 calc(100% - var(--dk-sink) - 1px));
+}
+html #hud .dock .roundbtn .glyph { position: relative; }
+/* the same optical weight: the bag is a solid lump and the hammer a thin diagonal, so they are sized by painted area
+   (within ~1.3x of each other), not by reach. Both stay inside the ring's inner lip (23px from the centre; phones
+   21): the hammer is nudged 0.8px up and right, which centres its reach (its handle end is its farthest point), and
+   keeps ~1.4px clear at rest, ~1px in the hover wiggle. The bag's weight is low (its thin strap loop is its top), so
+   it rides 1px high to look centred */
+html #hud .dock .bagbtn .glyph { width: 32px; height: 32px; top: -1px; }
+html #hud .dock .buildbtn .glyph { width: 40px; height: 40px; left: 0.8px; top: -0.8px; }
+/* the kit's hover wiggle, scaled less so the hammer stays inside the lip; :active restated after it (it must win
+   while the pointer is still over the button, as it does in the kit) */
+html #hud .dock .bagbtn:hover .glyph { transform: rotate(-7deg) scale(1.02); }
+html #hud .dock .buildbtn:hover .glyph { transform: rotate(-14deg) scale(1.02); }
+html #hud .dock .bagbtn:active .glyph { transform: rotate(5deg) scale(0.98); }
+html #hud .dock .buildbtn:active .glyph { transform: rotate(16deg) scale(0.98); }
+
+/* ---------- the alert badge (#peopleDot): a red lamp in a steel bezel on the bag well's top-left rim ----------
+   (offsets are from the dish, the button's padding box) */
+html #hud .dock .roundbtn .badge {
+  top: -11px; left: -11px; right: auto; z-index: 2; width: 22px; height: 22px;
+  border: 2px solid transparent; border-radius: 50%;
+  background: radial-gradient(circle at 50% 35%, #ff7a6e 0, #e0303a 45%, #8e1018 100%) padding-box,
+    conic-gradient(#f2f4f6, #6c6f79 90deg, #e9ecef 180deg, #3f424b 270deg, #f2f4f6) border-box;
+  box-shadow: 0 0 0 1px var(--inc-ink), 0 1px 2px 1px rgba(4, 1, 8, 0.55), 0 0 6px rgba(255, 60, 60, 0.6), inset 0 1px 1px rgba(255, 255, 255, 0.4);
+  color: #fff; font-family: var(--serif); font-size: 12px; font-weight: 800; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.6);
+}
+
+/* ---------- the placement bar (#confirm) over the dock: a small steel strip ---------- */
+html #hud .hud-bot #confirm {
+  margin-bottom: 4px;  /* clear of the casing's top edge (it ends 5px above the dock's box) */
+  padding: 3px 7px; gap: 6px; align-items: center;
+  border: 0 solid transparent; border-image: var(--inc-frame-thin);
+  background: linear-gradient(180deg, #3b1a4f, #22102e);
+  filter: drop-shadow(0 3px 5px rgba(10, 4, 18, 0.45));
+}
+html #hud .hud-bot #confirm button:not(.primary):not(.danger) {
+  background: linear-gradient(180deg, #5e2b78, #3a1450);
+  box-shadow: inset 0 0 0 1px rgba(223, 227, 231, 0.82), inset 0 0 0 2px rgba(18, 13, 24, 0.72), inset 0 10px 14px -10px rgba(255, 255, 255, 0.22);
+}
+html #hud .hud-bot #confirm button:not(.primary):not(.danger):hover { background: linear-gradient(180deg, #74368f, #47195f); }
+html #hud .hud-bot #confirm button.danger {
+  box-shadow: inset 0 0 0 1px rgba(223, 227, 231, 0.82), inset 0 0 0 2px rgba(40, 8, 12, 0.6), inset 0 10px 14px -10px rgba(255, 255, 255, 0.25);
+}
+
+/* ---------- phones (the kit's breakpoint): the same casing round a smaller box ---------- */
+@media (max-width: 640px) {
+  html #hud .dock.surface {
+    --dk-btn: 52px; --dk-band: 5px; --dk-sink: 3px;
+    gap: 15px; padding: 6px 12px 6px 17px;  /* wells 58 across: 8-9px of face at the sides and between, 5 above and below */
+    border-image-width: 31.41px 103.55px 45.77px 61.95px;
+    border-image-outset: 4.49px 4.43px 4.49px 8.85px;
+  }
+  html #hud .dock .bagbtn .glyph { width: 28px; height: 28px; }
+  html #hud .dock .buildbtn .glyph { width: 36px; height: 36px; left: 0.7px; top: -0.7px; }
+  html #hud .dock .roundbtn .badge { top: -10px; left: -10px; width: 20px; height: 20px; font-size: 11px; }
+}

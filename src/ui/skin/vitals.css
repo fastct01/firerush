@@ -1,0 +1,222 @@
+/*
+ * The player card, top left: an instrument housing. Big round corners on the left, tight ones on
+ * the right; each gauge sits in its own round socket; the level is an inset strip along the bottom.
+ * Same steel plate and frame as every box (frost.css); only the form is its own.
+ */
+html #hud .cluster.surface { clip-path: none; border-radius: 28px 10px 10px 28px; background: var(--frost), var(--brushed), var(--plate); }
+html #hud .gauges { gap: 10px; }
+/* A socket: a dark round well with a steel rim, the white ring of the gauge inside it. */
+html #hud .gauge {
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 38%, rgba(19, 5, 26, 0.3), rgba(19, 5, 26, 0.78) 72%);
+  box-shadow: 0 0 0 1.5px rgba(232, 180, 110, 0.6), 0 0 0 3.5px rgba(19, 5, 26, 0.85), inset 0 2px 4px rgba(0, 0, 0, 0.55);
+}
+/* The level: a sunken strip with rounded ends, its label in the engraved face. */
+html #hud .cl-lvl {
+  margin-top: 4px; padding: 4px 12px; border-top: 0; border-radius: 999px;
+  background: rgba(19, 5, 26, 0.55); box-shadow: inset 0 0 0 1px rgba(232, 180, 110, 0.32), inset 0 2px 3px rgba(0, 0, 0, 0.5);
+}
+html #hud .cl-lvl > span:first-child { font-family: var(--serif); font-weight: 700; letter-spacing: 0.06em; font-size: 13px; }
+html #hud .cl-row .num { font-family: var(--serif); font-weight: 700; letter-spacing: 0.02em; }
+
+/* Every gauge: the segmented ring (hud.ts meCard) round a big icon; low, the lit cells pulse red. */
+html #hud .gauge .uic { width: 24px; height: 24px; }
+html #hud.touch .gauge .uic { width: 20px; height: 20px; }
+/* Phones: touch.css packs the gauges 4 px apart, so the socket rims touched; give them room. */
+html #hud.touch .gauges { gap: 7px; }
+
+/* Desktop layout of the card (the user, 2026-11-28: a better panel, the elements fitting together): the
+   four gauges and the readings are two blocks of the same height side by side, the level strip under both.
+   The readings: the clock and the outside air as two short capsules side by side, the fire's capsule under
+   them across both; each icon in a small round socket like the gauges'. (Phones: the shared top band.) */
+html #hud:not(.touch) .cluster.surface { border-radius: 22px 10px 10px 22px; padding: 10px 12px 10px 14px; gap: 8px 14px; align-items: center; }
+html #hud:not(.touch) .gauge { width: 44px; height: 44px; }
+html #hud:not(.touch) .gauge .uic { width: 26px; height: 26px; }
+html #hud:not(.touch) .cl-sep { display: none; }
+html #hud:not(.touch) .cl-body { display: grid; grid-template-columns: auto auto; gap: 5px; align-content: center; }
+html #hud:not(.touch) .cl-row {
+  height: 22px; gap: 6px; padding: 0 10px 0 2px; border-radius: 999px;
+  background: rgba(19, 5, 26, 0.55); box-shadow: inset 0 0 0 1px rgba(232, 180, 110, 0.3), inset 0 2px 3px rgba(0, 0, 0, 0.5);
+}
+html #hud:not(.touch) .cl-row.click { grid-column: 1 / -1; }
+html #hud:not(.touch) .cl-row > svg, html #hud:not(.touch) .cl-row > .uic {
+  box-sizing: border-box; flex: none; width: 18px; height: 18px; padding: 2px; border-radius: 50%;
+  background: radial-gradient(circle at 50% 38%, rgba(72, 30, 94, 0.9), rgba(19, 5, 26, 0.95) 72%);
+  box-shadow: 0 0 0 1.3px rgba(232, 180, 110, 0.6);
+}
+html #hud:not(.touch) .cl-row .num { font-size: 15px; min-width: 0; }
+html #hud:not(.touch) .cl-row .firebar { flex: 1 1 auto; width: auto; min-width: 40px; height: 8px; }
+html #hud:not(.touch) .cl-row .sub { font-size: 12px; margin-left: auto; }
+html #hud:not(.touch) .cl-row.click:hover { box-shadow: inset 0 0 0 1px rgba(232, 180, 110, 0.65), inset 0 2px 3px rgba(0, 0, 0, 0.5); }
+html #hud:not(.touch) .cl-lvl { margin-top: 0; padding: 3px 12px; }
+
+/* A bolder instrument (the user, 2026-11-28: cooler, more its own). The level is a hexagon emblem, its bar cut
+   into one cell per kill like the gauges' rings. Desktop; phones keep the shared top band. */
+html #hud:not(.touch) .cluster.surface { row-gap: 10px; }
+/* The level: a hexagon emblem, steel-rimmed, with the number; the bar in cells, one per kill. */
+html #hud:not(.touch) .cl-lvl { padding: 3px 12px 3px 3px; gap: 10px; }
+html #hud:not(.touch) .cl-lvl .lv-emb {
+  flex: none; display: grid; place-items: center; width: 30px; height: 26px; margin: -6px 0; line-height: 1;
+  font-size: 15px; font-weight: 800;
+}
+html #hud:not(.touch) .cl-lvl .lv-emb small { display: block; font-size: 8px; font-weight: 800; letter-spacing: 0.4px; margin-bottom: -3px; }
+/* The badge is a picture of its own for every level (the user, 2026-11-28: an asset per level, each its own
+   colour; hud.ts sets --lv to lv_badge_N.png, drawn by tools/pack_extras.py level_badge): bone, copper, bronze,
+   steel, jade, sapphire, amethyst, ruby, gold, ember. Its hexagon fills the emblem's box (30x26 here, so the
+   fire bar below keeps its length); the trim of the higher levels (a stone, wings, a crown, fire) reaches past
+   it. The number is text over it, in each level's own ink. */
+html #hud .lv-emb { position: relative; isolation: isolate; color: #180721; }
+html #hud .lv-emb small { color: #613079; }
+html #hud .lv-emb::before {
+  content: ''; position: absolute; z-index: -1; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%);
+  background: var(--lv) center / contain no-repeat; pointer-events: none;
+}
+html #hud .lv-emb.t2 { color: #3a1606; } html #hud .lv-emb.t2 small { color: #74331a; }
+html #hud .lv-emb.t3 { color: #2e1a02; } html #hud .lv-emb.t3 small { color: #6a4512; }
+html #hud .lv-emb.t4 { color: #121a2e; } html #hud .lv-emb.t4 small { color: #48546e; }
+html #hud .lv-emb.t5 { color: #06301a; } html #hud .lv-emb.t5 small { color: #0f5230; }
+html #hud .lv-emb.t6 { color: #fff; text-shadow: 0 1px 0 #0c1a52, 0 0 3px rgba(12, 26, 82, 0.8); } html #hud .lv-emb.t6 small { color: #dbe9ff; }
+html #hud .lv-emb.t7 { color: #fff; text-shadow: 0 1px 0 #3b045d, 0 0 3px rgba(59, 4, 93, 0.8); } html #hud .lv-emb.t7 small { color: #f1e2ff; }
+html #hud .lv-emb.t8 { color: #fff; text-shadow: 0 1px 0 #520a14, 0 0 3px rgba(82, 10, 20, 0.8); } html #hud .lv-emb.t8 small { color: #ffe1de; }
+html #hud .lv-emb.t9 { color: #3d2400; } html #hud .lv-emb.t9 small { color: #7a4c06; }
+html #hud .lv-emb.t10 { color: #ffe08a; text-shadow: 0 1px 0 #000, 0 0 4px rgba(255, 120, 30, 0.7); } html #hud .lv-emb.t10 small { color: #ffb15a; }
+/* Phones: the same badge, a little smaller, in front of the level's bar (it was the words "Level N"). */
+html #hud.touch .chip.lvl { align-items: center; }
+html #hud.touch .chip.lvl .lv-emb { flex: none; display: grid; place-items: center; width: 26px; height: 22px; line-height: 1; font-size: 13px; font-weight: 800; }
+html #hud.touch .chip.lvl .lv-emb small { display: block; font-size: 7px; font-weight: 800; margin-bottom: -2px; }
+html #hud.touch .chip.lvl .lv-emb::before { width: 38px; height: 38px; }
+html #hud:not(.touch) .cl-lvl .lvbar {
+  /* One continuous bar (the user, 2026-11-28), no longer cut into a cell per kill. */
+  height: 8px; border-radius: 4px; background: rgba(19, 5, 26, 0.7); box-shadow: inset 0 0 0 1px rgba(232, 180, 110, 0.3);
+}
+html #hud:not(.touch) .cl-lvl .lvbar u { border-radius: 4px; }
+html #hud:not(.touch) .cl-lvl .dim { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; }
+/* The readings fill the width the card has: the clock as wide as it needs, the air taking the rest. */
+html #hud:not(.touch) .cl-body { flex: 1 1 auto; grid-template-columns: auto 1fr; }
+
+/* The clock and the air are off the card (the user, 2026-11-28): the readings column is only the fire
+   now, and on a computer it runs full width under the level strip (the cluster is a wrapping flex row). */
+html #hud:not(.touch) .cl-lvl { order: 2; }
+html #hud:not(.touch) .cl-body { order: 3; flex: 1 0 100%; display: block; }
+html #hud:not(.touch) .cl-body:empty { display: none; }
+
+/* The fire row runs under the level strip but must not set the card's width (it did, as if it still sat beside
+   the gauges, leaving a dead strip at the right): the card is as wide as the gauges, the rows below follow it. */
+html #hud:not(.touch) .cl-body { contain: inline-size; }
+/* Everything is on its own line now, so no gap between items on a line, and the gauges centred in the card. */
+html #hud:not(.touch) .cluster.surface { column-gap: 0; justify-content: center; }
+
+/* The fire's bar under the level (hud.ts heroCard), the earlier design laid out like the level row so the
+   two bars are the same length: the flame in a socket as wide as the level's emblem, the bar, the hours in a
+   label as wide as the level's; the bar in yellow (the user, 2026-11-28). */
+html #hud:not(.touch) .cl-body { margin-top: -2px; }
+html #hud:not(.touch) .cl-row.cl-fire { height: auto; min-height: 26px; padding: 3px 12px 3px 3px; gap: 10px; }
+html #hud:not(.touch) .cl-row.cl-fire > .uic { width: 30px; height: 22px; padding: 2px 6px; border-radius: 999px; object-fit: contain; }
+html #hud:not(.touch) .cl-row.cl-fire .firebar { flex: 1 1 auto; height: 8px; border-radius: 4px; background: rgba(19, 5, 26, 0.7); box-shadow: inset 0 0 0 1px rgba(232, 180, 110, 0.3); }
+html #hud .cl-row.cl-fire .firebar u { border-radius: 4px; background: linear-gradient(180deg, #fff0a0, #f5c518); box-shadow: 0 0 6px rgba(255, 214, 60, 0.55); }
+html #hud .cl-row.cl-fire .firebar.low u { background: linear-gradient(180deg, #ff9a8a, #e5484d); box-shadow: none; }
+html #hud:not(.touch) .cl-row.cl-fire .sub { flex: none; width: 54px; margin-left: 0; text-align: right; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: var(--ink-dim); }
+/* Both rows end in a label of the same width, so the level bar and the fire bar are the same length. */
+html #hud:not(.touch) .cl-lvl .dim { flex: none; width: 54px; text-align: right; white-space: nowrap; }
+/* No labels at the end of the bars (the user, 2026-11-28: no "0/3 kills", no "off"): both bars run to the
+   end of their strips, still the same length. The figures stay in the rows' tooltips. */
+html #hud:not(.touch) .cl-lvl .dim, html #hud:not(.touch) .cl-row.cl-fire .sub { display: none; }
+/* The flame on its own (the user, 2026-11-28): no socket or ring round it, still as wide as the level emblem
+   so the two bars stay the same length. */
+html #hud:not(.touch) .cl-row.cl-fire > .uic { background: none; box-shadow: none; padding: 0 4px; height: 24px; }
+/* No "frostbite" tag on the player card (the user, 2026-11-28); phones already hid it: the cold ring turns red
+   and pulses, and the notice says so. */
+html #hud .gauges .tag { display: none; }
+/* The badge covers the strip's end, like a banner badge (the user, 2026-11-28: the strip's edge not seen): the
+   strip starts 14 px further in and the badge reaches back over it, so the badge stays where it was and the bar
+   keeps the fire bar's start and length. */
+html #hud:not(.touch) .cl-lvl { margin-left: 14px; flex-basis: calc(100% - 14px); }
+html #hud:not(.touch) .cl-lvl .lv-emb { margin-left: -14px; }
+
+/* Narrow windows without touch (the user, 2026-11-29: "fix mobile layout", the two main elements about the same
+   size, the space better shared). The stock bar and the card are one width, edge to edge: the four stock cells
+   share the row equally, and the card is one compact row (the gauges at the left, the level and fire bars
+   stacked beside them) instead of the gauges on a line of their own over two long, empty bars. */
+@media (max-width: 640px) {
+  html #hud:not(.touch) .hud-top .resbar.surface {
+    display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; padding: 0;
+  }
+  html #hud:not(.touch) .resbar .res { justify-content: center; padding: 0 12px 0 10px; height: 38px; }
+  html #hud:not(.touch) .cluster.surface {
+    display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 6px 12px;
+    padding: 8px 14px 8px 10px; border-radius: 30px 10px 10px 30px;
+  }
+  html #hud:not(.touch) .cluster .me { grid-column: 1; grid-row: 1 / span 2; }
+  html #hud:not(.touch) .cluster .cl-sep { display: none; }
+  html #hud:not(.touch) .gauges { gap: 8px; }
+  html #hud:not(.touch) .gauge { width: 40px; height: 40px; }
+  html #hud:not(.touch) .gauge .uic { width: 24px; height: 24px; }
+  html #hud:not(.touch) .cl-lvl { grid-column: 2; grid-row: 1; margin: 0 0 0 14px; }
+  html #hud:not(.touch) .cl-body { grid-column: 2; grid-row: 2; contain: none; margin: 0; min-width: 0; }
+  /* With no fire yet the level strip has the card's height to itself. */
+  html #hud:not(.touch) .cl-body:empty + .cl-lvl, html #hud:not(.touch) .cl-body:empty ~ .cl-lvl { grid-row: 1 / span 2; }
+}
+@media (max-width: 440px) {
+  html #hud:not(.touch) .hud-top .resbar.surface { gap: 4px; }
+  html #hud:not(.touch) .resbar .res { padding: 0 9px 0 8px; gap: 2px; }
+  html #hud:not(.touch) .resbar .res .v { font-size: 15px; }
+  html #hud:not(.touch) .resbar .res .cap { font-size: 11px; }
+}
+
+/* As compact as it can be (the user, 2026-11-29): smaller gauges, thinner strips, little padding, lower stock
+   cells. Same stacked layout: the gauges at the left, the level and fire bars beside them. */
+@media (max-width: 640px) {
+  html #hud:not(.touch) .resbar .res { height: 32px; }
+  html #hud:not(.touch) .resbar .res .ic { height: 32px; }
+  html #hud:not(.touch) .cluster.surface { gap: 4px 10px; padding: 5px 10px 5px 6px; border-radius: 24px 10px 10px 24px; }
+  html #hud:not(.touch) .gauges { gap: 5px; }
+  html #hud:not(.touch) .gauge { width: 34px; height: 34px; }
+  html #hud:not(.touch) .gauge .uic { width: 20px; height: 20px; }
+  html #hud:not(.touch) .cl-lvl { padding: 2px 10px 2px 3px; }
+  html #hud:not(.touch) .cl-lvl .lv-emb { width: 26px; height: 22px; font-size: 13px; }
+  html #hud:not(.touch) .cl-lvl .lv-emb small { font-size: 7px; margin-bottom: -2px; }
+  html #hud:not(.touch) .cl-lvl .lv-emb::before { width: 38px; height: 38px; }
+  html #hud:not(.touch) .cl-row.cl-fire { min-height: 22px; padding: 2px 10px 2px 3px; }
+  html #hud:not(.touch) .cl-row.cl-fire > .uic { width: 26px; height: 18px; }
+  html #hud:not(.touch) .cl-lvl .lvbar, html #hud:not(.touch) .cl-row.cl-fire .firebar { height: 6px; }
+}
+
+/* Phones: the shared top band spread across its whole width (the user, 2026-11-29: "well spread out across
+   the div"). The fire's bar runs on to the pause key instead of stopping at 50 px, and the four stock items
+   share their line evenly instead of huddling at the left. */
+html #hud.touch .hud-top .cluster { gap: 8px; padding-right: 10px; }
+html #hud.touch .cl-body { min-width: 0; }
+html #hud.touch .cl-row.cl-fire { flex: 1 1 auto; gap: 6px; }
+html #hud.touch .cl-row.cl-fire .firebar { flex: 1 1 50px; max-width: none; }
+html #hud.touch .hud-top .resbar { justify-content: flex-start; gap: 10px; }
+/* Sideways (one line, touch.css ≥ 700 px) the cluster only takes its narrowest width, so the bar gets a set one. */
+@media (min-width: 700px) { html #hud.touch .cl-row.cl-fire .firebar { flex: none; width: 60px; } }
+/* Upright phones: two lines, not three (the user, 2026-11-29: less space between the elements). The gauges,
+   the fire and pause on the first; on the second the stock close together, the level's bar taking the rest. */
+@media (max-width: 699px) {
+  html #hud.touch .hud-top { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "cluster cluster pause" "res lvl lvl"; }
+  html #hud.touch .hud-top::before { grid-area: 1 / 1 / 3 / -1; }
+  html #hud.touch .hud-top .resbar { margin: 0 0 0 10px; padding: 3px 0 5px; }
+  html #hud.touch .hud-top .chip.lvl { align-self: stretch; align-items: center; margin: 0 10px 0 0; padding: 3px 0 5px 12px; border-top: 1px solid var(--line); border-radius: 0; }
+  html #hud.touch .chip.lvl .lvbar { min-width: 24px; }
+}
+@media (max-width: 699px) {
+  /* The kill count would be pushed off the line once the stock grows ($1250, 120/120); the bar says enough. */
+  html #hud.touch .chip.lvl .dim { display: none; }
+  html #hud.touch .hud-top .chip.lvl { min-width: 0; overflow: hidden; }
+}
+@media (max-width: 380px) { html #hud.touch .hud-top .resbar { gap: 7px; } }
+
+/* The level strip and the fire strip are the same size (the user, 2026-11-29: "make sure two of those bars are
+   equal size"): both start at the card's left edge and are 26 px tall (the level's was 14 px shorter and 10 px
+   lower). The badge sits on the level strip's left end, so that end is still covered (2026-11-28). The inner
+   bars were already the same length and stay so (both icons are 30 px wide, the same gap and right padding). */
+html #hud:not(.touch) .cl-lvl, html #hud:not(.touch) .cl-row.cl-fire {
+  box-sizing: border-box; height: 26px; min-height: 26px; padding: 0 12px 0 3px; align-items: center;
+}
+html #hud:not(.touch) .cl-lvl { margin-left: 0; flex-basis: 100%; }
+html #hud:not(.touch) .cl-lvl .lv-emb { margin: 0; }
+@media (max-width: 640px) {
+  html #hud:not(.touch) .cl-lvl, html #hud:not(.touch) .cl-row.cl-fire { height: 22px; min-height: 22px; padding: 0 10px 0 3px; }
+  html #hud:not(.touch) .cl-lvl { margin: 0; }
+}

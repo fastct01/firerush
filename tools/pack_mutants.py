@@ -18,10 +18,10 @@ pack's 1x size).
 Texture memory is the cost: one 2048 px page is about 21 MB on the GPU with mipmaps. Two switches
 trade sharpness and smoothness for pages:
 
-  --res R    store sprites at R times the pack's 1x size (default 0.6, which keeps every walk
-             frame on 5 pages; 1 is as sharp as the game's own villagers; the large creatures are
-             never stored above 0.5). The game draws at half the pack's size at zoom 1, so 0.6 is
-             still sharp up to zoom 1.2.
+  --res R    store sprites at R times the pack's 1x size (default 1, as sharp as the game's own
+             villagers: on a 2x display at zoom 1 a stored pixel is a screen pixel; 0.6 kept every
+             walk frame on 5 pages until 2026-11-26, when the animals were asked to be sharper).
+             A creature the pack itself stores below 1x (none since 2026-11-26) stays at the pack's size.
   --lean     keep every other frame of walk and idle (4 and 2 instead of 8 and 4).
 
 A frame stored below 1x carries an eighth number in atlas.json, the scale to draw it at, which
@@ -43,7 +43,7 @@ GAP = 3
 INK = (22, 26, 38)
 INK_R = 3  # pack px at 1x, as in tools/pack_assets.py
 DEFAULT_PACK = os.path.expanduser('~/Downloads/firerush-mutant-pack')
-DEFAULT_RES = 0.6
+DEFAULT_RES = 1.0
 
 
 def ink(im, r):

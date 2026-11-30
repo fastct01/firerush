@@ -49,6 +49,33 @@ describe('the mutants in the campaign', () => {
     expect(schedule(plan, g.seed).length).toBe(3);
   });
 
+  it('every animal of a wave comes, even one that found no room at first: it waits and tries again', () => {
+    const g = new Game(1234);
+    const plan = planWave(1, 1, g.seed);
+    const grid = (g as unknown as { terrainGrid: { passable: (x: number, y: number) => boolean } }).terrainGrid;
+    const passable = grid.passable.bind(grid);
+    grid.passable = () => false; // the edge of the camp is blocked when the wave starts
+    g.raid.at = g.time;
+    for (let i = 0; i < 20; i++) g.step(); // a second with nowhere to stand
+    expect(g.animals.filter((a) => a.raid).length).toBe(0);
+    grid.passable = passable;
+    const seen = new Set<number>();
+    for (let i = 0; i < 20 * 30 && g.raid.active; i++) {
+      g.step();
+      for (const a of g.animals) if (a.raid) seen.add(a.id);
+    }
+    expect(seen.size).toBe(plan.bodies);
+  });
+
+  it('the attack notices say "mutated animals", never which animal', () => {
+    const g = new Game(1234);
+    g.raid.at = g.time;
+    for (let i = 0; i < 20 * 3; i++) g.step();
+    const said = g.events.filter((e) => e.kind === 'bad').map((e) => e.text).join(' | ');
+    expect(said).toMatch(/Mutated animals are attacking the camp/);
+    expect(said).not.toMatch(/bear|wolves|wolf/i);
+  });
+
   it('the first waves are further apart than the later ones, which come every 45 seconds', () => {
     const g = new Game(1234);
     expect(g.attackIn).toBeCloseTo(HUNT.firstAfter, 0);
@@ -56,7 +83,7 @@ describe('the mutants in the campaign', () => {
     expect(lulls.length).toBe(6);
   });
 
-  it('every kill pays its bounty at once, towers included; the hero also gets the meat', () => {
+  it('only the big ones pay a bounty, at once, towers included: a boar pays nothing, a brute does; the hero also gets the meat', () => {
     const { g, a } = stage('boar', 0, 3, 4);
     const h = g.hero!;
     const f = g.world.furnace()!;
@@ -65,9 +92,18 @@ describe('the mutants in the campaign', () => {
     const cash = g.resources.cash;
     for (let i = 0; i < 20 * 30 && g.animals.includes(a); i++) { for (const s of g.survivors) s.inside = f.id; g.step(); }
     expect(g.animals.includes(a)).toBe(false);
-    expect(g.resources.cash).toBe(cash + Math.round(bounty(MOBS.boar.hp, 4)));
+    expect(g.resources.cash).toBe(cash); // a boar is not big enough
     expect(g.kills).toBe(1);
     expect(h.meatStack).toBe(0); // a tower's kill brings no meat
+
+    const big = stage('brute', 0, 3, 31);
+    big.a.hp = 0.001;
+    const bf = big.g.world.furnace()!;
+    big.g.world.place('watchtower', bf.x - 4, bf.y - 4);
+    for (let i = 0; i < 20 * 30 && big.g.animals.includes(big.a); i++) { for (const s of big.g.survivors) s.inside = bf.id; big.g.step(); }
+    expect(big.g.animals.includes(big.a)).toBe(false);
+    expect(big.g.resources.cash).toBe(Math.round(bounty(MOBS.brute.hp, 31))); // the brute pays
+    expect(HUNT.paid.sizes).toEqual(['XL']);
   });
 
   it('a wave-grown mutant has more health and bites harder, but walks no faster', () => {

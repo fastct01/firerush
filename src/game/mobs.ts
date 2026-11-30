@@ -95,7 +95,7 @@ export interface MobDef {
   /** Health bar height above its feet in game iso pixels, and half its length in tiles (ring, spacing, hit test). */
   barY: number;
   radius: number;
-  /** Food its carcass gives to whoever kills it by hand (before CAMPAIGN.meatYield). */
+  /** Food its carcass gives to whoever kills it by hand (the settlement scenario; the campaign rolls CAMPAIGN.meatChance for one piece). */
   meat: number;
   traits: readonly TraitId[];
   /** What the player needs to know, for the journal. */

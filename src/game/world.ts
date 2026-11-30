@@ -56,12 +56,17 @@ export const TREE_VARIANTS = 6;
 
 /** Collision radius (tiles) of each wilderness ruin, in the renderer's order: shack, crates, cart, crates, fence, fence. */
 const RUIN_RADIUS = [0.8, 0.45, 0.55, 0.45, 0.4, 0.4];
-/** The wrecks of the older camp around the furnace (same spots as the renderer's CAMP_DECOR): [x, y, radius]. */
-export const CAMP_RUINS: readonly (readonly [number, number, number])[] = [
-  [FURNACE_X - 6.4, FURNACE_Y - 2.6, 0.8], // shack
-  [FURNACE_X - 4.4, FURNACE_Y - 4.6, 0.4], // fence
-  [FURNACE_X + 9.4, FURNACE_Y + 7.6, 0.55], // cart
-  [FURNACE_X + 8.6, FURNACE_Y - 1.4, 0.45], // crates
+/** The wilderness ruins' sprites, in the renderer's order (scene.ts RUINS), picked the same way as RUIN_RADIUS. */
+export const RUIN_KINDS = ['ruin_shack', 'ruin_crates', 'ruin_cart', 'ruin_crates', 'ruin_fence', 'ruin_fence'] as const;
+/**
+ * The wrecks of the older camp around the furnace (same spots as the renderer's CAMP_DECOR):
+ * [x, y, radius, sprite]. The hero bumps into their measured bodies (bodies.ts RUIN_BODIES) at (x, y).
+ */
+export const CAMP_RUINS: readonly (readonly [number, number, number, string])[] = [
+  [FURNACE_X - 6.4, FURNACE_Y - 2.6, 0.8, 'ruin_shack'],
+  [FURNACE_X - 4.4, FURNACE_Y - 4.6, 0.4, 'ruin_fence'],
+  [FURNACE_X + 9.4, FURNACE_Y + 7.6, 0.55, 'ruin_cart'],
+  [FURNACE_X + 8.6, FURNACE_Y - 1.4, 0.45, 'ruin_crates'],
 ];
 
 /** A unique number for a tile of the endless world. */
@@ -194,6 +199,12 @@ export class World {
     if (c.terrain[i] !== Terrain.Snow || c.occ[i] || c.trees[i] || c.stumps[i]) return 0;
     if (Math.hypot(x + 0.5 - SPAWN_X, y + 0.5 - SPAWN_Y) <= 11 || hash2(x, y, 12) <= 0.9972) return 0;
     return RUIN_RADIUS[Math.floor(hash2(x, y, 13) * RUIN_RADIUS.length)];
+  }
+
+  /** The sprite of the wilderness ruin standing on this tile (campaign only; its body is bodies.ts RUIN_BODIES), or null. */
+  ruinKind(x: number, y: number): string | null {
+    if (!this.lush || !this.ruinRadius(x, y)) return null;
+    return RUIN_KINDS[Math.floor(hash2(x, y, 13) * RUIN_KINDS.length)];
   }
 
   buildingAt(x: number, y: number): Building | undefined {

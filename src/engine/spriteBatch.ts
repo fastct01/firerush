@@ -48,7 +48,12 @@ out vec4 o;
 ${GLSL_GRADE}
 void main() {
   // Negative LOD bias keeps sprites crisp when zoomed out (the mip chain is otherwise soft).
-  vec4 c = texture(uTex, vec3(vUv, vLayer), -0.6) * vColor; // premultiplied
+  vec4 t = texture(uTex, vec3(vUv, vLayer), -0.6);
+  // emissive 3: a mask, for the stencil buffer only: the sprite's solid pixels, nothing else.
+  if (vEmissive > 2.5) { if (t.a < 0.5) discard; o = vec4(0.0); return; }
+  // emissive 2: a flat silhouette in the given colour (someone seen through what hides them).
+  if (vEmissive > 1.5) { o = vColor * t.a; return; }
+  vec4 c = t * vColor; // premultiplied
   vec3 lit = mix(c.rgb * uAmbient, c.rgb, vEmissive);
   // Grade in straight alpha so soft edges don't darken.
   vec3 s = c.a > 0.004 ? grade(lit / c.a) * c.a : lit;

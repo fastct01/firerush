@@ -1,6 +1,6 @@
 /**
  * The asset pack's UI kit for the DOM HUD: icons, 9-slice buttons and panels, bars,
- * currency pills, slots, price tags, badges and the touch joystick. The CSS is injected
+ * currency pills, slots, price tags and badges (the touch layout is in touch.css). The CSS is injected
  * from here because the image URLs depend on the deploy base path.
  */
 import type { BuildingType, ResourceKey } from '../game/config';
@@ -102,14 +102,25 @@ export function installSkin(): void {
 #hud .jtabs button:hover { background: var(--tile-hover); }
 #hud .jtabs button.on { background: linear-gradient(#3f8fdc, #2a6fb8); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3); }
 
-/* Build: a flat round button in the middle of the dock, sized to sit inside it */
-#hud .buildbtn { width: 64px; height: 64px; margin: 0; min-height: 0; padding: 0; border: 2px solid rgba(255, 255, 255, 0.9); border-image: none; border-radius: 50%; flex-direction: column; justify-content: center; gap: 1px;
-  background: var(--accent); box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35); text-shadow: none; transition: background 0.12s, transform 0.12s; }
+/* The dock's two round buttons: a white rim round a coloured face, gold for Character, blue for Build */
+#hud .roundbtn { position: relative; width: 58px; height: 58px; margin: 0; min-height: 0; padding: 0; border: 3px solid #fff; border-image: none; border-radius: 50%;
+  display: grid; place-items: center; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35); text-shadow: none; transition: background 0.12s, transform 0.12s; }
+#hud .roundbtn .glyph { width: 42px; height: 42px; display: block; object-fit: contain; filter: drop-shadow(0 2px 2px rgba(10, 20, 40, 0.35)); transition: transform 0.16s cubic-bezier(0.3, 1.6, 0.5, 1); }
+#hud .roundbtn:active { border-image: none; transform: scale(0.96); }
+#hud .roundbtn:active .glyph { transition-duration: 0.05s; }
+#hud .roundbtn .badge { top: -5px; right: -5px; }
+#hud .bagbtn { background: #f2b52a; }
+#hud .bagbtn:hover { background: #f7c443; }
+#hud .bagbtn:active { background: #d99c16; }
+#hud .bagbtn .glyph { transform-origin: 50% 20%; }
+#hud .bagbtn:hover .glyph { transform: rotate(-7deg) scale(1.06); }
+#hud .bagbtn:active .glyph { transform: rotate(5deg) scale(0.98); }
+#hud .buildbtn { background: var(--accent); }
 #hud .buildbtn:hover { background: #3a8ee0; }
-#hud .buildbtn .glyph { width: 50px; height: 50px; display: block; object-fit: contain; filter: drop-shadow(0 2px 2px rgba(10, 20, 40, 0.35)); transform-origin: 30% 78%; transition: transform 0.16s cubic-bezier(0.3, 1.6, 0.5, 1); }
+#hud .buildbtn:active { background: #276db0; }
+#hud .buildbtn .glyph { width: 46px; height: 46px; transform-origin: 30% 78%; }
 #hud .buildbtn:hover .glyph { transform: rotate(-14deg) scale(1.06); }
-#hud .buildbtn:active .glyph { transform: rotate(16deg) scale(0.98); transition-duration: 0.05s; }
-#hud .buildbtn:active { border-image: none; background: #276db0; transform: scale(0.96); }
+#hud .buildbtn:active .glyph { transform: rotate(16deg) scale(0.98); }
 
 /* cards */
 #hud .card .lock { position: absolute; top: 6px; right: 6px; width: 20px; height: 20px; }
@@ -127,21 +138,12 @@ export function installSkin(): void {
 #hud .prompt .uic { width: 18px; height: 18px; }
 .floater .uic { width: 22px; height: 22px; margin-right: 3px; }
 
-/* touch: work button and joystick */
-#hud .actbtn { width: 58px; height: 58px; min-height: 0; padding: 0; border: 0; border-image: none; background: url(${ui('btn_round_orange')}) center/contain no-repeat; touch-action: none; }
-#hud .actbtn .uic { width: 30px; height: 30px; margin-top: -5px; }
-#hud .actbtn.on { transform: translateY(3px) scale(0.96); }
-#hud .joy { position: relative; width: 124px; height: 124px; background: url(${ui('hud_joystick_base')}) center/contain no-repeat; touch-action: none; opacity: 0.9;
-  filter: drop-shadow(0 4px 10px rgba(36, 66, 120, 0.25)); }
-#hud .joy .knob { position: absolute; left: 50%; top: 50%; width: 58px; height: 58px; margin: -29px 0 0 -29px; background: url(${ui('hud_joystick_knob')}) center/contain no-repeat; pointer-events: none; }
-
 @media (max-width: 640px) {
-  #hud .buildbtn { width: 56px; height: 56px; }
-  #hud .buildbtn .glyph { width: 44px; height: 44px; }
+  #hud .roundbtn { width: 52px; height: 52px; }
+  #hud .roundbtn .glyph { width: 37px; height: 37px; }
+  #hud .buildbtn .glyph { width: 41px; height: 41px; }
   #hud .hbar { min-width: 50px; height: 10px; }
   #hud .hbar > i { height: 6px; }
-  #hud .joy { width: 108px; height: 108px; }
-  #hud .actbtn { width: 50px; height: 50px; }
 }
 `;
   const el = document.createElement('style');

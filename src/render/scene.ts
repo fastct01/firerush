@@ -6,6 +6,7 @@ import type { Animal, Game, GameFx, Survivor } from '../game/game';
 import { MOBS, TRAIT } from '../game/mobs';
 import { DIRECTOR } from '../game/waves';
 import { CHUNK, FURNACE_X, FURNACE_Y, maxHp, tileKey, type Building, type Chunk, type World } from '../game/world';
+import { BODIES, bodyBox, ruinBox } from '../game/bodies';
 import type { Atlas } from './atlas';
 
 interface Item {
@@ -27,11 +28,13 @@ interface Item {
   x2: number;
   y2: number;
   th: number;
+  /** Part of a building that can hide the hero (see heroThroughWalls). */
+  occ: boolean;
 }
 
 interface Smoke { x: number; y: number; z: number; age: number; life: number; size: number; a: number }
 
-type PartKind = 'chip' | 'bark' | 'snow' | 'spark' | 'coal' | 'dust';
+type PartKind = 'chip' | 'bark' | 'snow' | 'spark' | 'coal' | 'dust' | 'ember' | 'drop';
 interface Particle {
   kind: PartKind;
   x: number; y: number; z: number;
@@ -44,22 +47,69 @@ interface Particle {
 }
 
 /** A static sprite of the world (tree, rock, stump, decoration) or a flat ground decal. */
-interface StaticEntry { depth: number; frame: string; tx: number; ty: number; tile: number; tree: boolean; decal: boolean; flip: boolean }
+/** `clutter`: low lumps lying on open ground (a coal seam's coal) that people walk over: never drawn over a walker's legs. */
+interface StaticEntry { depth: number; frame: string; tx: number; ty: number; tile: number; tree: boolean; decal: boolean; flip: boolean; clutter: boolean }
 
 interface FallingTree { variant: number; x: number; y: number; dir: number; t0: number; landed: boolean }
 /** A felled trunk left lying in the snow for a while. */
 interface Log { x: number; y: number; frame: string; t0: number }
-/** A killed animal: flinches, topples onto its side away from the hunter, lies still, fades. */
+/**
+ * A killed animal pops (the user, 2026-11-29): a white flash at the blow, then it swells, wobbling and glowing
+ * green from inside, and bursts (`landed`) into a splash of green drops that leave their marks on the snow.
+ */
 interface Dying { x: number; y: number; dir: number; flip: boolean; t0: number; landed: boolean; frame: string; scale: number }
+/** A mark on the snow: where a drop of the splash landed (wider the faster it came), or the puddle where the body burst. */
+interface Stain { x: number; y: number; t0: number; size: number; stretch: number; color: [number, number, number]; puddle: boolean; lobes?: Lobe[] }
+/**
+ * One piece of a puddle (fx_sludge, the glossy pool): its offset from the puddle's middle in screen pixels at
+ * scale 1, its scale, stretch, mirror, and how long after the burst it spreads. Rolled afresh for every puddle
+ * (the user, 2026-11-29: "make that this splash is different every time").
+ */
+interface Lobe { ox: number; oy: number; k: number; sx: number; sy: number; flip: boolean; delay: number }
 /** The waves' own effects: a brute's drum in flight (seconds), the pool it leaves, the ice cracking before a worm, the glow on the horizon before an attack. */
 const DRUM_FLIGHT = 0.7;
 const SLUDGE_LIFE = TRAIT.lob.poolSeconds;
 const CRACK_LIFE = TRAIT.burrow.warn;
 const GLOW_LIFE = DIRECTOR.glow;
-const DIE_FLINCH = 0.07;
-const DIE_FALL = 0.2;
-const DIE_GONE = 1.8;
-const DIE_FADE = 0.45;
+/**
+ * A puddle's shape, never the same twice: 2-4 smaller lobes round the edge of the main pool (drawn first, so the
+ * pool's gloss sits on top), the pool itself stretched and mirrored at random, then 3-7 droplets thrown out past its
+ * rim, landing a moment later. Offsets are in screen pixels at scale 1 (the pool is 130 px wide there), half as
+ * deep as wide, as everything lying on the snow.
+ */
+function puddleLobes(r: () => number): Lobe[] {
+  const out: Lobe[] = [];
+  for (let i = 0, n = 2 + Math.floor(r() * 3); i < n; i++) {
+    const a = r() * Math.PI * 2;
+    const d = 30 + r() * 24;
+    out.push({ ox: Math.cos(a) * d, oy: Math.sin(a) * d * 0.5, k: 0.35 + r() * 0.3, sx: 0.8 + r() * 0.5, sy: 0.75 + r() * 0.35, flip: r() < 0.5, delay: 0.03 + r() * 0.08 });
+  }
+  out.push({ ox: (r() - 0.5) * 10, oy: (r() - 0.5) * 5, k: 1, sx: 0.8 + r() * 0.45, sy: 0.75 + r() * 0.35, flip: r() < 0.5, delay: 0 });
+  for (let i = 0, n = 3 + Math.floor(r() * 5); i < n; i++) {
+    const a = r() * Math.PI * 2;
+    const d = 60 + r() * 45;
+    out.push({ ox: Math.cos(a) * d, oy: Math.sin(a) * d * 0.5, k: 0.08 + r() * 0.12, sx: 0.8 + r() * 0.5, sy: 0.8 + r() * 0.3, flip: r() < 0.5, delay: 0.08 + r() * 0.25 });
+  }
+  // And the whole puddle a little bigger or smaller each time.
+  const f = 0.85 + r() * 0.35;
+  for (const l of out) { l.ox *= f; l.oy *= f; l.k *= f; }
+  return out;
+}
+/** One drop of the spill's green, a little different every time (bright beads, darker gobs). */
+const sludgeGreen = (r: () => number): [number, number, number] => {
+  const k = r();
+  return [0.22 + 0.2 * k, 0.62 + 0.3 * k, 0.08 + 0.1 * k];
+};
+/** The pop: seconds of white flash at the blow, and from the blow to the burst. */
+const POP_FLASH = 0.05;
+const POP_AT = 0.17;
+/** Seconds the marks stay on the snow (the last STAIN_FADE of them melting away), and how many at most. */
+const STAIN_LIFE = 4;
+const PUDDLE_LIFE = 4.6;
+const STAIN_FADE = 1.6;
+const MAX_STAINS = 700;
+/** The puff sprite's visible disc is about this many pixels across (tools/pack_assets.py: 96 px, soft edge). */
+const PUFF_DISC = 64;
 const LOG_LIFE = 24;
 /** Torch beside the coal mine's tunnel mouth (tiles from the footprint's back corner). */
 const MINE_TORCH: [number, number] = [1.62, 1.14];
@@ -73,6 +123,10 @@ export interface Ghost {
 
 /** Pine variants in world order (see world.ts TREE_VARIANTS). */
 const TREES = ['', 'tree_pine_large', 'tree_pine_medium', 'tree_pine_heavy_snow', 'tree_pine_light_snow', 'tree_pine_small', 'tree_pine_sapling'];
+
+/** The hero's silhouette, seen through a building that hides him: a dark rim round a clear blue, so it reads on snow and on wood. */
+const GHOST = rgba(0.36, 0.64, 1, 0.62);
+const GHOST_RIM = rgba(0.06, 0.09, 0.18, 0.7);
 
 /** One-sprite buildings. */
 const BUILDING_SPRITE: Partial<Record<BuildingType, string>> = {
@@ -222,6 +276,7 @@ export class SceneRenderer {
   private falling: FallingTree[] = [];
   private logs: Log[] = [];
   private dying: Dying[] = [];
+  private stains: Stain[] = [];
   /** Watchtower arrows in flight: from the tower top (x0, y0) to the animal (x1, y1). Crossbow bolts start lower (h0: your shoulder). */
   private arrows: { x0: number; y0: number; x1: number; y1: number; t0: number; h0?: number }[] = [];
   /** The waves' effects: the green glow on the horizon (a centre and the way out from the furnace), drums in flight, the pools they leave, and cracking ice. */
@@ -241,7 +296,8 @@ export class SceneRenderer {
   private impactAt = -1;
   private lastTime = 0;
   /** Called when a felled tree or a killed animal hits the ground (for the thud sound). */
-  onLand: () => void = () => {};
+  /** A dying animal's body hits the snow: its sprite and draw scale, so the sound can be as heavy as the body. */
+  onLand: (frame: string, scale: number) => void = () => {};
   /** A felled tree hits the ground. */
   onTreeLand: () => void = () => {};
   /** Called on every footstep: `cover` = snow on the ground 0..1, `deep` = loose snow, `packed` = trodden path. */
@@ -252,9 +308,162 @@ export class SceneRenderer {
 
   private f(name: string, i?: number): SpriteFrame { return this.atlas.frame(name, i); }
 
+  /** The hero's items this frame, for his silhouette where a building hides him (heroThroughWalls). */
+  private heroGhost: Item[] | null = null;
+
+  /**
+   * Sort the hero against the buildings round him by their solid bodies (bodies.ts) rather than
+   * their footprints: in front of a wall he is drawn over it, behind it under it. His items are
+   * kept for the silhouette drawn after the world, where buildings cover him.
+   */
+  private placeHero(game: Game, x: number, y: number, from: number): void {
+    const items = this.items.slice(from);
+    if (!items.length) return;
+    let lo = -Infinity;
+    let hi = Infinity;
+    for (const b of game.world.buildings.values()) {
+      const body = BODIES[b.type];
+      if (!body || x < b.x - 2 || y < b.y - 2 || x > b.x + b.w + 2 || y > b.y + b.h + 2) continue;
+      const [x0, y0, x1, y1] = bodyBox(b.type, b.x, b.y)!;
+      const depth = b.x + b.y + (b.w + b.h) / 2; // as pushBuilding sorts it
+      if (x >= x1 || y >= y1) { lo = Math.max(lo, depth + 0.02); continue; } // past a front wall
+      const behind = x <= x0 || y <= y0;
+      if (behind) hi = Math.min(hi, depth - 0.02);
+    }
+    // The ruins of the old camp the same way, by their measured bodies (bodies.ts RUIN_BODIES). Each is
+    // drawn at the depth of the spot it stands on, its back corner (camp: dx + dy; wilderness: x + y + 1).
+    for (const [kind, ax, ay] of game.ruinsNear(x, y)) {
+      const box = ruinBox(kind, ax, ay);
+      if (!box) continue;
+      const [x0, y0, x1, y1] = box;
+      if (x >= x1 || y >= y1) { lo = Math.max(lo, ax + ay + 0.02); continue; } // past a front wall
+      if (x <= x0 || y <= y0) hi = Math.min(hi, ax + ay - 0.02);
+    }
+    // When both hold (round a corner), being in front of one wall wins.
+    const shift = Math.max(lo, Math.min(hi, x + y)) - (x + y);
+    if (shift) for (const it of items) it.depth += shift;
+    this.heroGhost = items;
+  }
+
+  /** An item's rectangle on screen (iso px): exact for plain and cropped sprites, a safe square round a turned one. */
+  private bounds(it: Item): [number, number, number, number] {
+    const f = it.frame;
+    if (it.kind === 3) return [Math.min(it.x, it.x2) - it.th, Math.min(it.y, it.y2) - it.th, Math.max(it.x, it.x2) + it.th, Math.max(it.y, it.y2) + it.th];
+    if (it.kind === 1) {
+      const r = Math.hypot(f.w, f.h) * Math.max(Math.abs(it.sx), Math.abs(it.sy));
+      return [it.x - r, it.y - r, it.x + r, it.y + r];
+    }
+    const s = it.kind === 2 ? 1 : it.scale;
+    const x0 = it.x - f.ax * s;
+    const y0 = it.y - f.ay * s;
+    return [x0, y0, x0 + f.w * s, y0 + f.h * s];
+  }
+
+  /** As bounds, but exact for a turned sprite too (its four corners, as SpriteBatch.drawRotated places them). */
+  private tightBounds(it: Item): [number, number, number, number] {
+    if (it.kind !== 1) return this.bounds(it);
+    const f = it.frame;
+    const c = Math.cos(it.angle);
+    const s = Math.sin(it.angle);
+    const mx = it.flip ? -it.sx : it.sx;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const [lx, ly] of [[0, 0], [f.w, 0], [f.w, f.h], [0, f.h]]) {
+      const rx = (lx - f.ax) * mx;
+      const ry = (ly - f.ay) * it.sy;
+      const px = it.x + rx * c - ry * s;
+      const py = it.y + rx * s + ry * c;
+      x0 = Math.min(x0, px); y0 = Math.min(y0, py); x1 = Math.max(x1, px); y1 = Math.max(y1, py);
+    }
+    return [x0, y0, x1, y1];
+  }
+
+  /**
+   * The coal lumps on a seam are walked over (the user, 2026-11-30: "make sure the character also walks normally on
+   * coal"): a lump that sorts in front of a walker (the hero, a villager, an animal or mob, the trader, a body popping)
+   * and whose sprite overlaps theirs goes just behind them, so it is never drawn over their legs. `walkers` holds
+   * each one's items as (from, to) in this.items; their real rectangles and depths are used, after placeHero's
+   * shift, so it fits a hare and a mammoth alike and leaves lumps that touch nobody where they were.
+   */
+  private walkOverCoal(clutter: Item[], walkers: number[]): void {
+    if (!clutter.length || !walkers.length) return;
+    const boxes: number[] = [];
+    for (let k = 0; k < walkers.length; k += 2) {
+      let d = Infinity, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (let i = walkers[k]; i < walkers[k + 1]; i++) {
+        const it = this.items[i];
+        if (it.kind === 3) continue; // a bar or a line over them, not their body
+        const [a, b, c, e] = this.tightBounds(it);
+        d = Math.min(d, it.depth);
+        x0 = Math.min(x0, a); y0 = Math.min(y0, b); x1 = Math.max(x1, c); y1 = Math.max(y1, e);
+      }
+      if (d < Infinity) boxes.push(d, x0, y0, x1, y1);
+    }
+    for (const it of clutter) {
+      const [a, b, c, e] = this.bounds(it);
+      for (let k = 0; k < boxes.length; k += 5) {
+        if (it.depth > boxes[k] && a < boxes[k + 3] && c > boxes[k + 1] && b < boxes[k + 4] && e > boxes[k + 2]) it.depth = boxes[k] - 0.002;
+      }
+    }
+  }
+
+  private drawItem(it: Item, dx: number, dy: number, color: number, emissive: number): void {
+    if (it.kind === 0) this.batch.draw(it.frame, it.x + dx, it.y + dy, it.scale, color, emissive, it.flip);
+    else if (it.kind === 1) this.batch.drawRotated(it.frame, it.x + dx, it.y + dy, it.angle, it.sx, it.sy, color, emissive, it.flip);
+    else if (it.kind === 2) this.batch.drawCropped(it.frame, it.x + dx, it.y + dy, it.t0, it.t1, 1, color, emissive);
+  }
+
+  private stencil: boolean | null = null;
+
+  /**
+   * The hero seen through what hides him. The building sprites drawn in front of him are drawn
+   * again into the stencil buffer only (their solid pixels), and his silhouette is drawn where
+   * they marked. So it shows exactly where a wall or a roof covers him, and not at all when
+   * nothing does: beside the furnace's tower, in the empty air above its base, he is himself.
+   * Until 2026-11-27 a box as wide as the base and as tall as the tower stood in for the
+   * building, and he turned into a silhouette all over wherever that box was.
+   */
+  private heroThroughWalls(hero: Item[]): void {
+    const gl = this.gl;
+    this.stencil ??= !!gl.getContextAttributes()?.stencil;
+    if (!this.stencil) return;
+    let depth = -Infinity;
+    let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const it of hero) {
+      depth = Math.max(depth, it.depth);
+      const [a, b, c, d] = this.bounds(it);
+      x0 = Math.min(x0, a); y0 = Math.min(y0, b); x1 = Math.max(x1, c); y1 = Math.max(y1, d);
+    }
+    const front = this.items.filter((it) => {
+      if (!it.occ || it.depth <= depth) return false;
+      const [a, b, c, d] = this.bounds(it);
+      return a < x1 && c > x0 && b < y1 && d > y0;
+    });
+    if (!front.length) return;
+    this.batch.flush();
+    gl.enable(gl.STENCIL_TEST);
+    gl.stencilMask(0xff);
+    gl.clearStencil(0);
+    gl.clear(gl.STENCIL_BUFFER_BIT);
+    // Mark the solid pixels of what is in front of him.
+    gl.stencilFunc(gl.ALWAYS, 1, 0xff);
+    gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+    gl.colorMask(false, false, false, false);
+    for (const it of front) this.drawItem(it, 0, 0, it.color, 3);
+    this.batch.flush();
+    gl.colorMask(true, true, true, true);
+    // His silhouette, only there: a dark rim (nudged a pixel and a half each way) round a clear blue.
+    gl.stencilFunc(gl.EQUAL, 1, 0xff);
+    gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+    for (const [dx, dy, c] of [[-1.5, 0, GHOST_RIM], [1.5, 0, GHOST_RIM], [0, -1.5, GHOST_RIM], [0, 1.5, GHOST_RIM], [0, 0, GHOST]] as const) {
+      for (const it of hero) this.drawItem(it, dx, dy, c, 2);
+    }
+    this.batch.flush();
+    gl.disable(gl.STENCIL_TEST);
+  }
+
   private item(depth: number, frame: SpriteFrame, x: number, y: number): Item {
     const it = this.pool.pop() ?? ({} as Item);
-    it.depth = depth; it.kind = 0; it.frame = frame; it.x = x; it.y = y; it.scale = 1; it.color = WHITE; it.emissive = 0; it.flip = false;
+    it.depth = depth; it.kind = 0; it.frame = frame; it.x = x; it.y = y; it.scale = 1; it.color = WHITE; it.emissive = 0; it.flip = false; it.occ = false;
     it.angle = 0; it.sx = 1; it.sy = 1; it.t0 = 0; it.t1 = 1;
     this.items.push(it);
     return it;
@@ -339,8 +548,8 @@ export class SceneRenderer {
     const list: StaticEntry[] = [];
     const x0 = c.cx * CHUNK;
     const y0 = c.cy * CHUNK;
-    const add = (frame: string, tx: number, ty: number, depth: number, tile: number, tree = false, decal = false, flip = false) =>
-      list.push({ frame, tx, ty, depth, tile, tree, decal, flip });
+    const add = (frame: string, tx: number, ty: number, depth: number, tile: number, tree = false, decal = false, flip = false, clutter = false) =>
+      list.push({ frame, tx, ty, depth, tile, tree, decal, flip, clutter });
     const near = (x: number, y: number, t: number) => {
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (w.terrainAt(x + dx, y + dy) === t) return true;
       return false;
@@ -365,8 +574,8 @@ export class SceneRenderer {
           add(v, x + 0.5 + jx, y + 0.5 + jy, x + y + 1, key, false, false, h > 0.5);
           if (n >= 4 && h > 0.8) add('snow_pile', x + 0.2, y + 0.8, x + y + 1.05, key);
         } else if (t === Terrain.Coal && free) {
-          if (h > 0.72) add('prop_coal_pile', x + 0.5 + jx, y + 0.5 + jy, x + y + 0.6, key, false, false, h > 0.86);
-          else if (h > 0.3) add('item_coal', x + 0.5 + jx, y + 0.5 + jy, x + y + 0.5, key, false, false, h > 0.5);
+          if (h > 0.72) add('prop_coal_pile', x + 0.5 + jx, y + 0.5 + jy, x + y + 0.6, key, false, false, h > 0.86, true);
+          else if (h > 0.3) add('item_coal', x + 0.5 + jx, y + 0.5 + jy, x + y + 0.5, key, false, false, h > 0.5, true);
         }
         if (c.trees[i]) {
           add(TREES[c.trees[i]] ?? TREES[1], x + 0.5, y + 0.5, x + y + 1, key, true, false, hash2(x, y, 4) > 0.5);
@@ -418,6 +627,35 @@ export class SceneRenderer {
       this.spawn('chip', x, y, 0.45 + r() * 0.1, (-dx + -dy * side) * sp, (-dy + dx * side) * sp, 1.5 + r() * 2,
         1.6 + r() * 1.8, 2.6 + r() * 0.6, sludge ? [0.35 + r() * 0.15, 0.7 + r() * 0.2, 0.12] : [0.55 + r() * 0.15, 0.05, 0.06]);
     }
+  }
+
+  /**
+   * The body bursts (the user, 2026-11-29: "they pop, a splash of green drops, a trace of the drops on the snow for
+   * a moment"): drops flung out every way from the middle of the body, a puff of green spray, and a puddle where it
+   * stood. The bigger the body, the more drops and the further they fly.
+   */
+  private splash(d: Dying, time: number): void {
+    const r = Math.random;
+    const fr = this.f(d.frame);
+    const size = Math.min(2.6, Math.max(0.5, (fr.w * d.scale) / 100));
+    const z = Math.min(3, Math.max(0.25, (fr.ay * d.scale * 0.55) / 32)); // the middle of the body (a raven's is up in the air)
+    for (let i = 0, n = Math.round(10 + 14 * size); i < n; i++) {
+      const a = r() * Math.PI * 2;
+      const sp = (0.9 + r() * 2.4) * (0.75 + 0.3 * size);
+      this.spawn('drop', d.x + Math.cos(a) * 0.1 * size, d.y + Math.sin(a) * 0.1 * size, z * (0.7 + r() * 0.5),
+        Math.cos(a) * sp, Math.sin(a) * sp, 1.5 + r() * 3.5, (3.2 + r() * 4.6) * (0.8 + 0.3 * size), 3, sludgeGreen(r));
+    }
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2 + r() * 0.6;
+      this.spawn('dust', d.x, d.y, z, Math.cos(a) * 1.3 * size, Math.sin(a) * 1.3 * size, 0.2, (0.3 + r() * 0.15) * size, 0.4 + r() * 0.15, [0.55, 0.95, 0.35]);
+    }
+    this.stain({ x: d.x, y: d.y, t0: time, size, stretch: 1, color: [0.7 + r() * 0.15, 0.9 + r() * 0.1, 0.55 + r() * 0.2], puddle: true, lobes: puddleLobes(r) });
+    this.shake = Math.max(this.shake, 1.2 + size);
+  }
+
+  private stain(s: Stain): void {
+    this.stains.push(s);
+    if (this.stains.length > MAX_STAINS) this.stains.shift();
   }
 
   /** React to a simulation cue (chips flying, trees shaking, falling…). */
@@ -497,9 +735,14 @@ export class SceneRenderer {
       case 'hunt': {
         const kind = fx.animal ?? 'deer';
         const scale = fx.scale ?? 1;
-        this.dying.push({ x: fx.x, y: fx.y, dir: screenDir, flip: facesLeft(fx.dir ?? 7), t0: time, landed: false, frame: fx.sprite ?? `animal_${kind}`, scale });
-        // The blow lands: a spray of blood away from the hunter that settles on the snow (green sludge from a mutant).
-        this.blood(fx.x, fx.y, dx, dy, kind === 'hare' ? 5 : Math.round(10 * scale), kind !== 'hare' && kind !== 'deer');
+        this.dying.push({ x: fx.x, y: fx.y, dir: screenDir, flip: facesLeft(fx.dir ?? 7), t0: time, landed: false, frame: fx.sprite ?? `mutant_${kind}`, scale });
+        // The blow lands: a first spurt of drops away from the hunter, before the body bursts (updateEffects). Every
+        // animal out there is infected, the deer and hares too, so it is green sludge, not blood.
+        for (let i = 0; i < (kind === 'hare' ? 3 : 5); i++) {
+          const sp = 1.2 + r() * 1.8;
+          const side = (r() - 0.5) * 1.2;
+          this.spawn('drop', fx.x, fx.y, 0.5 + r() * 0.15, (-dx + -dy * side) * sp, (-dy + dx * side) * sp, 1.8 + r() * 1.8, 3 + r() * 3, 3, sludgeGreen(r));
+        }
         for (let i = 0; i < 6; i++) this.spawn('snow', fx.x, fx.y, 0.3, (r() - 0.5) * 1.5, (r() - 0.5) * 1.5, 1 + r(), 0.2, 0.9, [1, 1, 1]);
         this.shake = Math.max(this.shake, kind === 'hare' ? 1.4 : 2.6 * scale);
         this.hitstopUntil = time + 0.05;
@@ -587,6 +830,14 @@ export class SceneRenderer {
     for (const p of this.parts) {
       p.age += dt;
       if (p.resting) continue;
+      if (p.kind === 'ember') {
+        // A rising ember: carried up by the heat (slower as it cools), drifting with the wind, wandering.
+        p.vz = Math.max(0.15, p.vz - 0.5 * dt);
+        p.vx += (this.wind[0] * 0.9 - p.vx) * dt + Math.sin(p.age * 7 + p.rot) * 0.9 * dt;
+        p.vy += (this.wind[1] * 0.9 - p.vy) * dt + Math.cos(p.age * 6 + p.rot) * 0.9 * dt;
+        p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+        continue;
+      }
       const g = p.kind === 'snow' ? 0.35 : p.kind === 'dust' ? -0.6 : p.kind === 'spark' ? 9 : 13;
       p.vz -= g * dt;
       if (p.kind === 'snow' || p.kind === 'dust') { p.vx *= 1 - dt * 1.5; p.vy *= 1 - dt * 1.5; }
@@ -596,6 +847,13 @@ export class SceneRenderer {
       p.rot += p.vr * dt;
       if (p.z <= 0) {
         if (p.kind === 'spark' || p.kind === 'snow') { p.age = p.life; continue; }
+        if (p.kind === 'drop') {
+          // A drop hits the snow and stays there as a mark, wider the faster it came.
+          const sp = Math.hypot(p.vx, p.vy);
+          this.stain({ x: p.x, y: p.y, t0: time, size: p.size * (1.4 + Math.random() * 0.5), stretch: 1 + Math.min(0.35, sp * 0.1), color: p.color, puddle: false });
+          p.age = p.life;
+          continue;
+        }
         p.z = 0;
         p.vz = -p.vz * 0.32;
         p.vx *= 0.55; p.vy *= 0.55; p.vr *= 0.5;
@@ -623,17 +881,14 @@ export class SceneRenderer {
     this.falling = this.falling.filter((t) => time - t.t0 < 2.2);
     this.logs = this.logs.filter((l) => time - l.t0 < LOG_LIFE);
     for (const d of this.dying) {
-      if (!d.landed && time - d.t0 >= DIE_FLINCH + DIE_FALL) {
+      if (!d.landed && time - d.t0 >= POP_AT) {
         d.landed = true;
-        this.shake = Math.max(this.shake, 3.2);
-        for (let i = 0; i < 12; i++) {
-          this.spawn('snow', d.x + (Math.random() - 0.5) * 0.9, d.y + (Math.random() - 0.5) * 0.9, 0.1, (Math.random() - 0.5) * 1.4, (Math.random() - 0.5) * 1.4,
-            0.8 + Math.random() * 1.2, 0.2 + Math.random() * 0.2, 0.8 + Math.random() * 0.6, [1, 1, 1]);
-        }
-        this.onLand();
+        this.splash(d, time);
+        this.onLand(d.frame, d.scale);
       }
     }
-    this.dying = this.dying.filter((d) => time - d.t0 < DIE_GONE);
+    this.dying = this.dying.filter((d) => !d.landed);
+    this.stains = this.stains.filter((s) => time - s.t0 < (s.puddle ? PUDDLE_LIFE : STAIN_LIFE));
     this.arrows = this.arrows.filter((a) => time - a.t0 < ARROW_FLIGHT);
     this.drums = this.drums.filter((d) => time - d.t0 < DRUM_FLIGHT);
     this.sludge = this.sludge.filter((p) => time - p.t0 < SLUDGE_LIFE);
@@ -659,6 +914,18 @@ export class SceneRenderer {
    * How deep a villager stands in loose snow (0..1): none on thawed ground (the heat
    * field is above freezing) or on a trodden path.
    */
+  /** How much of the ground at (x, y) is coal seam, 0..1: blended between the four nearest tile centres. */
+  private coalUnder(w: World, x: number, y: number): number {
+    const fx = x - 0.5;
+    const fy = y - 0.5;
+    const i = Math.floor(fx);
+    const j = Math.floor(fy);
+    const u = fx - i;
+    const v = fy - j;
+    const c = (tx: number, ty: number) => (w.terrainAt(tx, ty) === Terrain.Coal ? 1 : 0);
+    return (c(i, j) * (1 - u) + c(i + 1, j) * u) * (1 - v) + (c(i, j + 1) * (1 - u) + c(i + 1, j + 1) * u) * v;
+  }
+
   private snowDepth(s: Survivor, trail: number): number {
     return clamp01(1 - trail * 1.4) * snowCover(s.temp);
   }
@@ -677,8 +944,11 @@ export class SceneRenderer {
   private pushSurvivor(game: Game, s: Survivor, x: number, y: number, time: number, isHero: boolean, alpha: number, trail: number): void {
     const A = this.atlas;
     const ix = isoX(x, y);
-    const deep = this.snowDepth(s, trail);
-    // Boots sink into fresh snow.
+    // Boots sink into fresh snow, but not into a coal seam: there they tread on the coal (and kick up no snow).
+    // Eased across the seam's edge (as the ground blends it), so he doesn't jump 2.5 px stepping onto it.
+    const coal = this.coalUnder(game.world, x, y);
+    const onCoal = coal > 0.5;
+    const deep = (1 - coal) * this.snowDepth(s, trail);
     const iy = isoY(x, y) + deep * 2.5;
     const depth = x + y;
     // Each step: report it (footstep crunch) with how much loose snow is under the boot.
@@ -688,7 +958,7 @@ export class SceneRenderer {
         this.lastStep.set(s.id, step);
         this.onStep(s, snowCover(s.temp), deep, trail);
         // Running kicks up a little snow behind each stride.
-        if (s.running && snowCover(s.temp) > 0.3) {
+        if (s.running && !onCoal && snowCover(s.temp) > 0.3) {
           for (let i = 0; i < 3; i++) this.spawn('snow', x + (Math.random() - 0.5) * 0.2, y + (Math.random() - 0.5) * 0.2, 0.05,
             (Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 0.8, 0.8 + Math.random() * 0.8, 0.18 + Math.random() * 0.12, 0.5 + Math.random() * 0.3, [1, 1, 1]);
         }
@@ -699,9 +969,10 @@ export class SceneRenderer {
     const who = this.outfit(s, game, isHero);
     const working = s.state === 'working' && !s.sick && (isHero || s.task.startsWith('Build'));
     const hold = isHero && time < this.hitstopUntil;
-    // Every blow with the axe (a tree, coal, a deer, a wolf) is the spin, a full circle a blow (pushSpin,
-    // which also draws the pack, on the turning body). Building keeps the hammer sheet below.
-    const spin = working && isHero && !s.task.startsWith('Build');
+    // Every blow with the axe (a tree, a deer, a wolf) is the spin, a full circle a blow (pushSpin, which
+    // also draws the pack, on the turning body). Building and mining coal have their own swings below: a
+    // builder's hammer and a pickaxe (the user, 2026-11-28; tools/pack_hero.py tool_sprites).
+    const spin = working && isHero && !s.task.startsWith('Build') && s.task !== 'Mining coal';
     // The stack stays on their back while they work, so each new log lands there straight away.
     if (working && !spin && s.woodStack + s.meatStack > 0) this.pushBackpack(s, ix, iy, depth, false);
     if (spin) {
@@ -714,7 +985,7 @@ export class SceneRenderer {
       const dx = t ? t.x - x : 0;
       const dy = t ? t.y - y : 0;
       const aim = t && Math.hypot(dx, dy) > 0.05 ? Math.atan2((dx + dy) * 0.5, dx - dy) : Math.PI / 2 + (s.dir * Math.PI) / 4;
-      this.pushSpin(s, x, y, ix, iy, depth, p, hold, time, tint, game.armed.axe, aim);
+      this.pushSpin(s, x, y, ix, iy, depth, p, hold, time, tint, game.armed.axe, aim, onCoal);
       return;
     }
     if (working) {
@@ -726,7 +997,8 @@ export class SceneRenderer {
         p = Math.min(0.999, (s.workT + alpha * TICK_DT) / cycle);
       }
       const spear = who === 'hunter' || (who === 'hero' && (s.task === 'Hunting' || s.task === 'Fighting'));
-      const sheet = spear ? `char_${who === 'hero' ? 'hero' : 'hunter'}_thrust` : `char_${who === 'villager' ? 'survivor' : who}_work`;
+      const tool = who === 'hero' && s.task.startsWith('Build') ? 'char_hero_hammer' : who === 'hero' && s.task === 'Mining coal' ? 'char_hero_pick' : '';
+      const sheet = spear ? `char_${who === 'hero' ? 'hero' : 'hunter'}_thrust` : tool || `char_${who === 'villager' ? 'survivor' : who}_work`;
       const fr = hold ? 4 : spear ? thrustFrame(p, time) : workFrame(p);
       // Squash on impact.
       const since = (time - this.impactAt) / 0.14;
@@ -778,7 +1050,7 @@ export class SceneRenderer {
    *  - at the blow everything holds for the hit-stop with the whole ribbon out, then the axe
    *    carries on past the target while the ribbon dies away.
    */
-  private pushSpin(s: Survivor, wx: number, wy: number, ix: number, iy: number, depth: number, p: number, hold: boolean, time: number, tint: number, axeTier: number, aim: number): void {
+  private pushSpin(s: Survivor, wx: number, wy: number, ix: number, iy: number, depth: number, p: number, hold: boolean, time: number, tint: number, axeTier: number, aim: number, onCoal = false): void {
     const A = this.atlas;
     const tier = Math.min(axeTier, AXE_LOOK.length - 1);
     const [axeTint, axeBig] = AXE_LOOK[tier];
@@ -868,8 +1140,8 @@ export class SceneRenderer {
     // The hands close round the handle: the two mittens drawn again, over it.
     if (front) this.pushRot(axeLayer + 0.001, A.dirFrame('char_hero_spin_hands', j, 0), ix, by, lean, sx, sy, tint);
 
-    // Loose snow thrown up along the circle (tiles: half a tile is HX px across, HY px down).
-    if (speed > 0.45 && snowCover(s.temp) > 0.3 && Math.random() < 0.55) {
+    // Loose snow thrown up along the circle (tiles: half a tile is HX px across, HY px down); none off a coal seam.
+    if (speed > 0.45 && !onCoal && snowCover(s.temp) > 0.3 && Math.random() < 0.55) {
       const HX = isoX(1, 0);
       const HY = isoY(1, 0);
       const world = (qx: number, qy: number): [number, number] => [(qx / HX + qy / HY) / 2, (qy / HY - qx / HX) / 2];
@@ -907,8 +1179,8 @@ export class SceneRenderer {
     for (let i = 0; i < logs; i++, k++) {
       const row = Math.floor(i / 2);
       const side = i % 2 === 0 ? -1 : 1;
-      // Odd rows run the other way, as in a stacked woodpile.
-      const f = this.f(row % 2 === 0 ? 'log_single_x' : 'log_single_y');
+      // Odd rows run the other way, as in a stacked woodpile. Bare logs: no snow on what is carried.
+      const f = this.f(row % 2 === 0 ? 'log_bare_x' : 'log_bare_y');
       const lean = sway * 0.012 * row;
       this.pushRot(depth + 0.0001 * k, f, x + side * 2.6 * scale + sway * row * 0.3, top - row * 4.2 * scale + (side > 0 ? 1.2 : 0) * scale, lean, ls, ls, WHITE, flip);
     }
@@ -943,7 +1215,7 @@ export class SceneRenderer {
       ? this.atlas.dirFrame(`${sheet}_attack`, a.dir, Math.min(5, Math.floor((a.attackT / every) * 6)))
       : a.state === 'walk' || a.state === 'flee' ? this.atlas.dirFrame(`${sheet}_walk`, a.dir, Math.floor(time * (a.state === 'flee' ? 14 : 10) + a.id))
         : this.atlas.dirFrame(`${sheet}_idle`, a.dir, Math.floor(time * 5 + a.id)));
-    if (a.kind === 'hare') { this.push(depth, anim('animal_hare', 1), ix, isoY(a.x, a.y)); return; }
+    if (a.kind === 'hare') { this.push(depth, anim('mutant_hare', 1), ix, isoY(a.x, a.y)); return; }
     const m = a.mob;
     const d = MOBS[a.kind];
     if (m?.under) return;
@@ -1000,6 +1272,32 @@ export class SceneRenderer {
    * as the furnace really burns its fuel, and a fresh one drops in, with a puff of sparks, every time
    * a unit is used up. The piece of meat on the grill slides onto a spit above the flames and browns.
    */
+  /** The wind on screen for drifting embers (set each frame from the weather in updateSmoke). */
+  private wind: [number, number] = [0, 0];
+
+  /** Fire's own unsteadiness, -1..1: three waves at unrelated rates, so it never settles into a beat. */
+  private fireN(t: number, seed: number): number {
+    return 0.5 * Math.sin(t * 7.3 + seed) + 0.3 * Math.sin(t * 13.1 + seed * 1.7) + 0.2 * Math.sin(t * 23.7 + seed * 0.6);
+  }
+
+  /** A flame sheet's frame on an uneven rhythm (8.5 to 15.5 frames a second, always forward), not a steady loop. */
+  private flameFrame(sheet: string, t: number, seed: number): SpriteFrame {
+    return this.f(sheet, Math.floor(t * 12 + 1.5 * Math.sin(t * 2.3 + seed) + seed * 5) % 12);
+  }
+
+  /**
+   * A living flame (the user, 2026-11-28: the fire more realistic): it stretches up and squats back, sways
+   * from its base and leans with the wind, with a smaller, brighter core flickering on its own beat inside.
+   */
+  private pushFlame(depth: number, sheet: string, x: number, y: number, scale: number, seed: number, time: number): void {
+    const n = this.fireN(time, seed);
+    const m = this.fireN(time * 0.6, seed + 3);
+    const lean = Math.max(-0.12, Math.min(0.12, (this.wind[0] - this.wind[1]) * 0.05)) + 0.05 * m;
+    this.pushRot(depth, this.flameFrame(sheet, time, seed), x, y, lean, scale * (1 - 0.06 * n), scale * (1 + 0.14 * n), WHITE, false, 1);
+    const c = this.fireN(time * 1.4, seed + 7);
+    this.pushRot(depth + 0.0001, this.flameFrame(sheet, time * 1.15, seed + 6), x, y, lean * 0.6, scale * 0.58 * (1 - 0.05 * c), scale * 0.66 * (1 + 0.16 * c), rgba(1, 0.95, 0.75, 0.75), false, 1);
+  }
+
   private pushFirebox(game: Game, b: Building, ix: number, iy: number, depth: number, level: number, time: number): void {
     const [x0, y0, x1, y1] = this.atlas.extra.building_furnace_lit_nofire?.door ?? [-14, 37.5, 14, 57.3];
     const cx = ix + (x0 + x1) / 2;
@@ -1045,12 +1343,12 @@ export class SceneRenderer {
     }
 
     // Flames behind the logs: each catches, roars and dies down as its log burns.
-    if (level >= 3) this.push(next(), this.f('fx_flame_large_sheet', Math.floor(time * 12 + 5) % 12), cx, sill - 2, 0.05 + level * 0.012, WHITE, 1);
+    if (level >= 3) this.push(next(), this.flameFrame('fx_flame_large_sheet', time, 5), cx, sill - 2, (0.05 + level * 0.012) * (1 + 0.12 * this.fireN(time, 5)), WHITE, 1);
     logs.forEach((g, i) => {
       if (g.falling) return;
       const fl = Math.sin(Math.PI * Math.min(0.97, g.p * 0.9 + 0.12));
       const s = (coal ? 0.09 : 0.12) + level * 0.02;
-      this.push(next(), this.f('fx_flame_small_sheet', Math.floor(time * 12 + i * 5) % 12), g.x + (g.flip ? 1 : -1), g.y - 1.5, s * (0.45 + 0.55 * fl), WHITE, 1, g.flip);
+      this.push(next(), this.flameFrame('fx_flame_small_sheet', time, i * 5), g.x + (g.flip ? 1 : -1), g.y - 1.5, s * (0.45 + 0.55 * fl) * (1 + 0.15 * this.fireN(time, i * 2.3)), WHITE, 1, g.flip);
     });
     // The ember bed along the sill: a glowing band with sparkling coals.
     const glow = this.f('glow');
@@ -1123,7 +1421,7 @@ export class SceneRenderer {
           // Roaring: the bare furnace with a separate, bigger flame on top.
           this.push(depth, this.f('building_furnace_lit_nofire'), ix, iy, 1, tint, 0.25);
           const at = this.atlas.extra.building_furnace_lit_nofire?.fire_at ?? [0, -14];
-          this.push(depth + 0.01, anim('fx_flame_large_sheet', 12), ix + at[0], iy + at[1], 0.85 + (level - 3) * 0.14, WHITE, 1);
+          this.pushFlame(depth + 0.01, 'fx_flame_large_sheet', ix + at[0], iy + at[1], 0.85 + (level - 3) * 0.14, b.id, time);
         }
         if (level) this.pushFirebox(game, b, ix, iy, depth, level, time);
         else this.fuelDay = -1;
@@ -1132,7 +1430,7 @@ export class SceneRenderer {
       }
       case 'campfire': {
         const lit = built && !ghost && game.woodAvailable;
-        this.at(lit ? anim('fx_campfire_sheet', 12, b.id) : this.f('fx_campfire_cold'), x + 0.5, y + 0.5, 0, tint, lit ? 0.6 : 0);
+        this.at(lit ? this.flameFrame('fx_campfire_sheet', time, b.id) : this.f('fx_campfire_cold'), x + 0.5, y + 0.5, 0, tint, lit ? 0.6 : 0);
         break;
       }
       case 'lamp': this.at(anim('fx_torch_sheet', 12, b.id * 3), x + 0.5, y + 0.5, 0, tint, built ? 0.6 : 0); break;
@@ -1307,6 +1605,39 @@ export class SceneRenderer {
     if (me) this.ring('zone_select_ring', lx(me), ly(me), 0.55, rgba(1, 1, 1, 0.65 + 0.3 * Math.sin(time * 4)), 0.6);
     for (const a of game.animals) if (a.state === 'attack' && !a.mob?.under && vis(isoX(a.x, a.y), isoY(a.x, a.y))) this.ring('zone_attack_ring', a.x, a.y, 1.1 * (a.mob?.scale ?? 1), rgba(1, 0.5, 0.5, 0.8), 0.5);
     // What the mutants leave on the ground: the cold pools of the brutes' drums, and the ice cracking where a worm is about to come up.
+    // The marks of the kills: a puddle where each body burst, and the drops of its splash, melting into the snow.
+    const puffFr = A.frames.puff;
+    const sludgeFr = this.f('fx_sludge');
+    for (const s of this.stains) {
+      const age = time - s.t0;
+      const ix = isoX(s.x, s.y);
+      const iy = isoY(s.x, s.y);
+      if (age < 0 || !vis(ix, iy)) continue;
+      const life = s.puddle ? PUDDLE_LIFE : STAIN_LIFE;
+      const k = Math.min(1, age * 14) * clamp01((life - age) / STAIN_FADE);
+      if (s.puddle) {
+        // Its own shape every time (puddleLobes): the smaller lobes under the main pool, the droplets on top. Each
+        // piece spreads out fast after its own short delay, then they all sink in together, shrinking a little.
+        const base = (0.3 + 0.32 * s.size) * (0.85 + 0.15 * k);
+        const [tr, tg, tb] = s.color;
+        for (const l of s.lobes ?? []) {
+          const t = age - l.delay;
+          if (t <= 0) continue;
+          const grow = 0.45 + 0.55 * Math.min(1, t * 5);
+          const sc = base * l.k * grow;
+          this.batch.drawRotated(sludgeFr, ix + l.ox * base, iy + l.oy * base, 0, sc * l.sx, sc * l.sy, rgba(tr, tg, tb, 0.85 * k), 0.1, l.flip);
+        }
+        continue;
+      }
+      // A flat splat, smeared the way the drop was flying, darkening as it soaks in.
+      const sc = (s.size / PUFF_DISC) * (0.8 + 0.2 * k);
+      const [r, g, b] = s.color;
+      const soak = 1 - 0.3 * clamp01(age / life);
+      // A round splat lying flat on the snow (half as deep as wide on screen: never turned, or it stands up like a
+      // blade): a darker rim, then the wet middle. The faster the drop came, the wider it spread.
+      this.batch.drawRotated(puffFr, ix, iy, 0, sc * 1.2 * s.stretch, sc * 0.62, rgba(r * 0.5 * soak, g * 0.55 * soak, b * 0.5 * soak, 0.75 * k), 0.08);
+      this.batch.drawRotated(puffFr, ix, iy, 0, sc * s.stretch, sc * 0.5, rgba(r * soak, g * soak, b * soak, 0.9 * k), 0.12);
+    }
     for (const p of this.sludge) {
       const age = time - p.t0;
       if (age < 0 || !vis(isoX(p.x, p.y), isoY(p.x, p.y))) continue;
@@ -1321,6 +1652,10 @@ export class SceneRenderer {
     }
 
     // ---- 2. depth-sorted sprites ----
+    // The coal lumps on a seam are walked over: their items are kept here, and each walker's items (from, to) below,
+    // so that just before the sort a lump is put behind anyone whose sprite it overlaps (walkOverCoal).
+    const clutter: Item[] = [];
+    const walkers: number[] = [];
     for (const s of visibleStatics) {
       if (s.decal) continue;
       const ix = isoX(s.tx, s.ty);
@@ -1337,6 +1672,9 @@ export class SceneRenderer {
       } else {
         this.push(s.depth, fr, ix, iy, 1, occludes ? fade : WHITE, 0, s.flip);
       }
+      if (s.clutter) clutter.push(this.items[this.items.length - 1]);
+      // A ruin hides the hero as a building does: he shows through it as a silhouette (heroThroughWalls).
+      if (s.frame.startsWith('ruin_')) this.items[this.items.length - 1].occ = true;
     }
     // Felled trees topple over, bounce once, then fade; the trunk stays behind as a log.
     for (const t of this.falling) {
@@ -1355,7 +1693,10 @@ export class SceneRenderer {
       if (!vis(isoX(b.x, b.y), isoY(b.x, b.y) + (b.w + b.h) * 16)) continue;
       // Construction sites are drawn as a translucent blueprint.
       const tint = !b.built ? rgba(0.7, 0.85, 1, 0.45 + 0.4 * (b.progress / BUILDINGS[b.type].buildHours)) : b.id === sel ? rgba(1.15, 1.1, 0.9) : WHITE;
+      const from = this.items.length;
       this.pushBuilding(game, b, time, tint, false);
+      // Its sprites can hide the hero, unless you can see through it (a watchtower's legs).
+      if (!BODIES[b.type]?.open) for (let k = from; k < this.items.length; k++) this.items[k].occ = this.items[k].kind !== 3 && this.items[k].emissive < 1.5;
       if (!b.built) continue;
       // People at work in the open-air workplaces.
       const inside = b.workers.filter((id) => game.survivors.some((s) => s.id === id && s.inside === b.id)).length;
@@ -1373,50 +1714,62 @@ export class SceneRenderer {
     }
 
     // Survivors outdoors (positions interpolated between simulation ticks).
+    this.heroGhost = null;
     for (const s of game.survivors) {
       if (!s.alive || s.inside) continue;
       const x = lx(s);
       const y = ly(s);
       if (!vis(isoX(x, y), isoY(x, y))) continue;
+      const from = this.items.length;
       this.pushSurvivor(game, s, x, y, time, s === game.hero, alpha, game.trails.sample(x, y));
+      if (s === game.hero) this.placeHero(game, x, y, from);
+      walkers.push(from, this.items.length);
     }
     for (const d of game.deer) {
       const ix = isoX(d.x, d.y);
       const iy = isoY(d.x, d.y);
       if (!vis(ix, iy)) continue;
       const moving = Math.hypot(d.tx - d.x, d.ty - d.y) > 0.05 && d.wait <= 0;
-      this.push(d.x + d.y, A.dirFrame(moving ? 'animal_deer_walk' : 'animal_deer_idle', d.dir, Math.floor(time * (moving ? 10 : 5) + d.x * 3)), ix, iy);
+      const sheet = d.moose ? 'mutant_moose' : 'mutant_deer'; // infected, like everything else out there (tools/infect_prey.py)
+      this.push(d.x + d.y, A.dirFrame(`${sheet}_${moving ? 'walk' : 'idle'}`, d.dir, Math.floor(time * (moving ? 10 : 5) + d.x * 3)), ix, iy);
+      walkers.push(this.items.length - 1, this.items.length);
     }
-    for (const a of game.animals) if (vis(isoX(a.x, a.y), isoY(a.x, a.y))) this.pushAnimal(a, time);
+    for (const a of game.animals) {
+      if (!vis(isoX(a.x, a.y), isoY(a.x, a.y))) continue;
+      const from = this.items.length;
+      this.pushAnimal(a, time);
+      walkers.push(from, this.items.length);
+    }
     // The travelling trader at the stall, with his cart and a crate of goods.
     const trader = game.trader;
     if (trader && vis(isoX(trader.x, trader.y), isoY(trader.x, trader.y))) {
       this.at('prop_log_cart', trader.x - 0.75, trader.y + 0.35, 0);
       this.at('prop_crate', trader.x + 0.55, trader.y - 0.45, 0);
       this.push(trader.x + trader.y, A.dirFrame('char_villager_idle', 0, Math.floor(time * 5)), isoX(trader.x, trader.y), isoY(trader.x, trader.y));
+      walkers.push(this.items.length - 1, this.items.length);
     }
     for (const d of this.dying) {
       const ix = isoX(d.x, d.y);
       const iy = isoY(d.x, d.y);
       if (!vis(ix, iy)) continue;
+      // The pop: a white flash and a jolt away from the blow, then it swells, wobbling and glowing green from
+      // inside, until it bursts (updateEffects: splash). Nothing of the body is left after that.
       const age = time - d.t0;
-      let ang: number;
-      let lift = 0;
-      if (age < DIE_FLINCH) {
-        // Hit: rears up away from the spear.
-        const t = age / DIE_FLINCH;
-        ang = -d.dir * 0.22 * Math.sin(t * Math.PI);
-        lift = -3 * Math.sin(t * Math.PI);
-      } else if (age < DIE_FLINCH + DIE_FALL) {
-        // Legs buckle and it keels over onto its side.
-        ang = d.dir * 1.45 * ((age - DIE_FLINCH) / DIE_FALL) ** 2.2;
-      } else {
-        // A small bounce on the snow, then a last twitch.
-        const t = age - DIE_FLINCH - DIE_FALL;
-        ang = d.dir * (1.45 - 0.08 * Math.sin(t * 40) * Math.exp(-t * 14) + (t > 0.3 && t < 0.4 ? 0.03 * Math.sin((t - 0.3) * 62) : 0));
+      const t = clamp01(age / POP_AT);
+      const wob = Math.sin(age * 62) * t;
+      const swell = 1 + 0.3 * t * t;
+      const ang = -d.dir * 0.12 * Math.sin(Math.min(1, age / POP_FLASH) * Math.PI);
+      const fr = A.frame(d.frame);
+      const sx = d.scale * swell * (1 + 0.07 * wob);
+      const sy = d.scale * swell * (1 - 0.06 * wob);
+      if (age < POP_FLASH) {
+        this.pushRot(d.x + d.y, fr, ix, iy, ang, sx, sy, WHITE, d.flip, 2); // a flat white silhouette
+        walkers.push(this.items.length - 1, this.items.length);
+        continue;
       }
-      const a = clamp01(age > DIE_GONE - DIE_FADE ? (DIE_GONE - age) / DIE_FADE : 1);
-      this.pushRot(d.x + d.y, A.frame(d.frame), ix, iy + lift, ang, d.scale, d.scale, rgba(1, 1, 1, a), d.flip);
+      this.pushRot(d.x + d.y, fr, ix, iy, ang, sx, sy, rgba(1 - 0.35 * t, 1, 1 - 0.45 * t, 1), d.flip, 0.3 * t);
+      this.pushRot(d.x + d.y + 0.001, fr, ix, iy, ang, sx, sy, rgba(0.55, 1, 0.3, 0.55 * t * t), d.flip, 2); // the green glow
+      walkers.push(this.items.length - 2, this.items.length);
     }
 
     if (ghost) {
@@ -1426,6 +1779,7 @@ export class SceneRenderer {
       this.pushBuilding(game, fake, time, c, false, true);
     }
 
+    this.walkOverCoal(clutter, walkers);
     this.items.sort((a, b) => a.depth - b.depth);
     for (const it of this.items) {
       if (it.kind === 0) this.batch.draw(it.frame, it.x, it.y, it.scale, it.color, it.emissive, it.flip);
@@ -1437,6 +1791,9 @@ export class SceneRenderer {
       }
     }
     this.drawn = this.items.length;
+    // The hero where a building hides him: his silhouette over it, so you can always see where you are.
+    const hero = this.heroGhost as Item[] | null; // set by placeHero during the pass above
+    if (hero) this.heroThroughWalls(hero);
 
     // Watchtower arrows: a dark shaft with a pale tip, on a shallow arc from the platform to the animal.
     for (const ar of this.arrows) {
@@ -1474,6 +1831,21 @@ export class SceneRenderer {
       if (p.kind === 'snow' || p.kind === 'dust') {
         const grow = p.kind === 'dust' ? 1 + t * 1.5 : 1;
         this.batch.draw(puff, px, py, p.size * grow, rgba(r, g, b, (p.kind === 'dust' ? 0.5 : 0.9) * fadeA * Math.min(1, t * 8)), 0);
+      } else if (p.kind === 'ember') {
+        // Yellow-white while hot, cooling to red, shrinking and flickering out.
+        const tw = 0.65 + 0.35 * Math.sin(time * 19 + p.rot * 7);
+        this.solidQuad(px, py, p.size * (1 - t * 0.5), p.size * (1 - t * 0.5), p.rot, rgba(1, 0.85 - 0.55 * t, 0.45 - 0.4 * t, fadeA * tw), 1);
+      } else if (p.kind === 'drop') {
+        // A drop of sludge in flight: a round bead stretched along its path, a wet glint, its shadow on the snow.
+        const vx = (p.vx - p.vy) * 32;
+        const vy = (p.vx + p.vy) * 16 - p.vz * 32;
+        const sc = p.size / PUFF_DISC;
+        this.batch.drawRotated(puff, isoX(p.x, p.y), isoY(p.x, p.y), 0, sc, sc * 0.45, rgba(0.12, 0.25, 0.15, 0.22), 0);
+        const ang = Math.atan2(vy, vx);
+        const st = 1 + Math.min(0.9, Math.hypot(vx, vy) / 320);
+        this.batch.drawRotated(puff, px, py, ang, sc * 1.25 * st, sc * 1.25, rgba(r * 0.55, g * 0.6, b * 0.5, 1), 0.3);
+        this.batch.drawRotated(puff, px, py, ang, sc * st, sc, rgba(r, g, b, 1), 0.45);
+        this.batch.draw(puff, px - p.size * 0.16, py - p.size * 0.2, sc * 0.35, rgba(0.92, 1, 0.85, 0.9), 0.7);
       } else if (p.kind === 'spark') {
         const len = Math.max(2, Math.hypot(p.vx, p.vy - p.vz) * 2.5);
         this.solidQuad(px, py, len, p.size, Math.atan2((p.vx + p.vy) * 16 - p.vz * 32, (p.vx - p.vy) * 32), rgba(r, g, b, fadeA), 1);
@@ -1507,12 +1879,21 @@ export class SceneRenderer {
       this.batch.draw(A.frames.hp_bg, x - 14, y, 1, WHITE, 1);
       this.batch.drawCropped(A.frame(fill), x - 13, y + 1, 0, t, 1, WHITE, 1);
     };
+    // Where the hero is on screen: a marker he stands over goes faint, so it reads as behind him.
+    const you = game.hero && !game.hero.inside ? game.hero : null;
+    const meX = you ? isoX(lx(you), ly(you)) : NaN;
+    const meY = you ? isoY(lx(you), ly(you)) : NaN;
     const pin = (x: number, y: number, z: number, icon: string | null, meat = false) => {
       const bob = Math.sin(time * 3 + x) * 2;
       const px = isoX(x, y) - 12;
       const py = isoY(x, y, z) - 30 + bob;
-      this.batch.draw(A.frame(meat ? 'hud_marker_pin_meat' : 'hud_marker_pin'), px, py, 0.5, WHITE, 1);
-      if (icon) this.batch.draw(A.frame(icon), px + 12 - 7, py + 12 - 7, 0.22, WHITE, 1);
+      const over = px < meX + 14 && px + 24 > meX - 14 && py < meY && py + 30 > meY - 37;
+      const c = over ? rgba(1, 1, 1, 0.25) : WHITE;
+      this.batch.draw(A.frame('hud_marker_pin'), px, py, 0.5, c, 1);
+      // Meat: the same stack of steaks as the food in the stock bar (the user, 2026-11-28), centred in the
+      // pin's head (it used to be the pin with a drumstick drawn in, hud_marker_pin_meat).
+      if (meat) this.batch.draw(A.frame('item_meat_stack'), px + 12, py + 15, 0.42, c, 1);
+      if (icon) this.batch.draw(A.frame(icon), px + 12 - 7, py + 12 - 7, 0.22, c, 1);
     };
     for (const b of w.buildings.values()) {
       if (b.built) continue;
@@ -1533,19 +1914,18 @@ export class SceneRenderer {
     }
     // The trader: a dollar pin over his head, so you can find him.
     if (trader && vis(isoX(trader.x, trader.y), isoY(trader.x, trader.y))) pin(trader.x, trader.y, 1.75, 'icon_cash');
-    // Hungry? A meat pin over the nearest deer.
-    const h0 = game.hero;
-    if (h0 && game.resources.food < Math.max(4, game.alive.length * 2)) {
-      let best = Infinity;
-      let deer: { x: number; y: number } | null = null;
-      for (const d of game.deer) { const dd = Math.hypot(d.x - h0.x, d.y - h0.y); if (dd < best && dd > 2) { best = dd; deer = d; } }
-      if (deer && best < 30) pin(deer.x, deer.y, 1.7, null, true);
-    }
+    // Every animal you can hunt for meat carries the meat pin (a stack of steaks, as in the stock bar), so you can tell food
+    // from the mutants at a glance: each deer and moose, and each hare. (The user asked, 2026-11-28; it
+    // used to be only the nearest deer, and only when food ran low.) Heights follow the sprites.
+    for (const d of game.deer) if (vis(isoX(d.x, d.y), isoY(d.x, d.y))) pin(d.x, d.y, d.moose ? 1.95 : 1.7, null, true);
+    for (const a of game.animals) if (a.kind === 'hare' && vis(isoX(a.x, a.y), isoY(a.x, a.y))) pin(a.x, a.y, 0.7, null, true);
     for (const s of game.survivors) {
-      if (!s.alive || s.inside || (s.task !== 'Hunting' && s.task !== 'Fighting') || s.workProgress <= 0) continue;
+      // Hunting only: no bar over a fight (the user, 2026-11-30).
+      if (!s.alive || s.inside || s.task !== 'Hunting' || s.workProgress <= 0) continue;
       bar(isoX(lx(s), ly(s)), isoY(lx(s), ly(s)) - 50, s.workProgress, 'hp_fill_yellow');
     }
     // A bouncing arrow over whatever E would work on.
+    const h0 = game.hero;
     const tgt = game.heroTarget;
     if (h0 && tgt && !h0.task) {
       const z = tgt.kind === 'chop' ? 2.9 : tgt.kind === 'build' ? 2.2 : tgt.kind === 'mine' ? 0.9 : 1.6;
@@ -1559,7 +1939,7 @@ export class SceneRenderer {
     gl.blendFunc(gl.ONE, gl.ONE);
     const glow = A.frames.glow;
     const k = 0.18 + 0.82 * night;
-    const flick = 0.92 + 0.08 * Math.sin(time * 13) * Math.sin(time * 7.3);
+    const flick = 0.88 + 0.12 * this.fireN(time, 0); // firelight wavers with the flames, not on a steady beat
     const furnace = w.furnace();
     const level = furnace && furnace.built && game.furnaceFuelled ? game.furnaceLevel : 0;
     if (furnace && level > 0) {
@@ -1588,7 +1968,7 @@ export class SceneRenderer {
         if (occupied) this.batch.draw(glow, cx, cy - 22, 1.5, rgba(1, 0.65, 0.25, 0.4 * k), 1);
       }
     }
-    for (const p of this.parts) if (p.kind === 'spark') this.batch.draw(glow, isoX(p.x, p.y), isoY(p.x, p.y, p.z), 0.12, rgba(1, 0.6, 0.2, 0.6 * (1 - p.age / p.life)), 1);
+    for (const p of this.parts) if (p.kind === 'spark' || p.kind === 'ember') this.batch.draw(glow, isoX(p.x, p.y), isoY(p.x, p.y, p.z), p.kind === 'ember' ? 0.09 : 0.12, rgba(1, 0.55, 0.18, (p.kind === 'ember' ? 0.45 : 0.6) * (1 - p.age / p.life)), 1);
     this.batch.flush();
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   }
@@ -1603,6 +1983,16 @@ export class SceneRenderer {
       p.y += wind[1] * ws * dt;
     }
     this.smoke = this.smoke.filter((p) => p.age < p.life);
+    // Embers rising off the fires: more the hotter the furnace burns.
+    this.wind = [game.weather.windDir[0] * ws, game.weather.windDir[1] * ws];
+    for (const b of game.world.buildings.values()) {
+      if (!b.built) continue;
+      const fire = b.type === 'furnace' && game.furnaceLit ? { x: b.x + 1.5, y: b.y + 1.5, z: game.furnaceLevel >= 3 ? 2.7 : 2.4, rate: 1.5 + game.furnaceLevel * 1.2 }
+        : b.type === 'campfire' && game.woodAvailable ? { x: b.x + 0.5, y: b.y + 0.5, z: 0.45, rate: 1.8 } : null;
+      if (!fire || Math.random() > fire.rate * dt) continue;
+      const r = Math.random;
+      this.spawn('ember', fire.x + (r() - 0.5) * 0.4, fire.y + (r() - 0.5) * 0.4, fire.z, (r() - 0.5) * 0.4, (r() - 0.5) * 0.4, 0.8 + r() * 0.9, 1.2 + r() * 1.3, 1.4 + r() * 1.6, [1, 0.8, 0.4]);
+    }
     this.smokeTimer += dt;
     if (this.smokeTimer < 0.12 || this.smoke.length > 220) return;
     this.smokeTimer = 0;

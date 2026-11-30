@@ -1,0 +1,47 @@
+/*
+ * Messages, three forms of the same steel: the story card is a banner with swallow-tail ends, the
+ * reminder a tab pointing up at the player card, the notices slanted strips. Palette and frame
+ * as every box (frost.css, shapes.css).
+ */
+html #hud .story {
+  background: none; box-shadow: none; clip-path: none; border-radius: 0;
+  border: 0 solid transparent; border-image: var(--bi-banner); padding-left: 26px; padding-right: 26px;
+}
+html #hud.touch .story:not(.pinned) { padding-left: 22px; padding-right: 22px; }
+html #hud .story.urgent { border-image: var(--bi-banner-danger); }
+
+html #hud .reminder {
+  margin-top: 16px; background: none; box-shadow: none; clip-path: none; border-radius: 0;
+  border: 0 solid transparent; border-image: var(--bi-pointer);
+}
+html #hud .reminder.urgent { border-image: var(--bi-pointer-danger); color: #ffe0e0; }
+
+/* Notices: a slanted strip; the colour of the news (good, warn, bad) is a disc behind the icon. */
+html #hud .toast {
+  --rim: #edbf97; background: none; box-shadow: none; clip-path: none; border-radius: 0;
+  border: 0 solid transparent; border-image: var(--bi-strip); padding-left: 20px; padding-right: 22px;
+}
+html #hud .toast .uic { box-sizing: content-box; padding: 3px; border-radius: 50%; background: var(--rim); box-shadow: 0 0 0 1.5px #15051d, 0 0 0 2.5px rgba(232, 180, 110, 0.5); }
+html #hud .toast.good { --rim: #3f9d6b; }
+html #hud .toast.warn { --rim: #c98a22; }
+html #hud .toast.bad { --rim: #b8343f; border-image: var(--bi-strip-danger); color: #ffe0e0; }
+
+/* The story card in one text style (the user, 2026-11-28): the chapter line, the title and the text all in
+   the game's own face, told apart by size and colour only. */
+html #hud .story .st-kicker, html #hud .story .st-title, html #hud .story .st-text {
+  font-family: var(--serif);
+  font-variant: normal; text-transform: none; letter-spacing: 0.2px;
+}
+html #hud .story .st-kicker { font-weight: 700; font-size: 12.5px; }
+html #hud .story .st-title { font-weight: 800; }
+/* No chapter line ("Chapter 1 · Alone in the cold") over the title (the user, 2026-11-28). */
+html #hud .story .st-kicker { display: none; }
+
+/* Shorter story banner (the user, 2026-11-28): with only the title left, the banner hugs it instead of
+   running 540 px wide, up to that width (a long title wraps), and its top and bottom padding are trimmed.
+   A counted step's progress bar keeps a usable length. */
+html #hud .story { width: fit-content; max-width: min(540px, 100%); padding-top: 8px; padding-bottom: 8px; }
+html #hud .story .st-body { flex: 0 1 auto; }
+html #hud .story .st-bar i { flex: 1 0 140px; }
+/* No count at the end of the story's bar ("4 / 10", the user, 2026-11-28): the bar alone shows the progress. */
+html #hud .story .st-bar em { display: none; }

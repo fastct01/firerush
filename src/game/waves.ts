@@ -186,6 +186,8 @@ export function planWave(w: number, sectors: number, seed: number): WavePlan {
 export interface Spawn {
   /** Seconds after the wave begins. */
   t: number;
+  /** Failed tries to find it room at the edge of the camp (it waits and tries again; see Game.updateWave). */
+  tries?: number;
   /** Index into plan.groups, or -1 - i for plan.bigs[i]. */
   group: number;
   /** Which of the struck sectors it comes at, 0 .. plan.fronts - 1. */

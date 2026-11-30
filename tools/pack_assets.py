@@ -151,31 +151,6 @@ def generated():
     return out
 
 
-def bed_icon():
-    """A bed in the style of the pack's UI icons (thick dark outline, flat fills, top highlight)."""
-    S = 4
-    N = 128
-    im = Image.new('RGBA', (N * S, N * S), (0, 0, 0, 0))
-    d = ImageDraw.Draw(im)
-    ink = (31, 40, 61, 255)
-    def rr(box, r, fill, out=7):
-        x0, y0, x1, y1 = box
-        d.rounded_rectangle([(x0 - out) * S, (y0 - out) * S, (x1 + out) * S, (y1 + out) * S], radius=(r + out) * S, fill=ink)
-        d.rounded_rectangle([x0 * S, y0 * S, x1 * S, y1 * S], radius=r * S, fill=fill)
-    # legs, frame, headboard
-    rr((14, 92, 24, 112), 3, (150, 96, 52, 255))
-    rr((104, 92, 114, 112), 3, (150, 96, 52, 255))
-    rr((14, 30, 32, 100), 6, (192, 132, 74, 255))
-    d.rectangle([17 * S, 34 * S, 22 * S, 94 * S], fill=(222, 170, 110, 255))
-    rr((20, 78, 114, 100), 6, (192, 132, 74, 255))
-    # mattress + blanket, pillow
-    rr((36, 56, 112, 80), 8, (90, 150, 226, 255))
-    d.rounded_rectangle([40 * S, 58 * S, 108 * S, 64 * S], radius=3 * S, fill=(150, 196, 246, 255))
-    rr((36, 50, 60, 66), 7, (246, 248, 252, 255), out=6)
-    im = im.resize((N, N), Image.LANCZOS)
-    return im
-
-
 def tools_icon(hammer_path):
     """Crossed hammer and wrench (the Build button), in the style of the pack's UI icons."""
     S = 4
@@ -226,7 +201,7 @@ def tools_icon(hammer_path):
     return out
 
 
-def build_hammer_icon(N=256, sparkle=True):
+def build_hammer_icon(N=256, sparkle=False):
     """
     The Build button's hammer: a small 3D model (a faceted steel head with a brass collar and a rivet,
     a tapered shaft, a leather-wrapped grip and a brass pommel) turned towards the viewer, lit from the
@@ -426,22 +401,6 @@ def bell_icon():
     return im.resize((N, N), Image.LANCZOS)
 
 
-def stamina_icon():
-    """A lightning bolt (stamina) in the style of the pack's UI icons."""
-    S = 4
-    N = 128
-    im = Image.new('RGBA', (N * S, N * S), (0, 0, 0, 0))
-    d = ImageDraw.Draw(im)
-    bolt = [(74, 8), (30, 70), (60, 70), (48, 120), (98, 50), (66, 50), (82, 8)]
-    pts = [(x * S, y * S) for x, y in bolt]
-    d.line(pts + [pts[0]], fill=(31, 40, 61, 255), width=14 * S, joint='curve')
-    d.polygon(pts, fill=(31, 40, 61, 255))
-    inner = [(74, 16), (40, 64), (68, 64), (58, 104), (88, 56), (58, 56), (76, 16)]
-    d.polygon([(x * S, y * S) for x, y in inner], fill=(196, 232, 78, 255))
-    d.polygon([(x * S, y * S) for x, y in [(74, 16), (40, 64), (52, 64), (76, 16)]], fill=(232, 250, 160, 255))
-    return im.resize((N, N), Image.LANCZOS)
-
-
 def people_icon():
     """Two flat person silhouettes (People button) in the style of the pack's UI icons."""
     S = 4
@@ -484,9 +443,88 @@ def plain_zone(im):
     return im
 
 
-def meat_stack_icon(src):
-    """The food icon: three of the meat slabs the villager carries, stacked like on his back."""
+RIM_STEEL = ((184, 188, 198), (138, 143, 155), (92, 97, 110))  # lit top edge, middle, shaded bottom edge
+RIM_INK, RIM_INSET = (30, 33, 44), (24, 26, 34)
+
+
+def steel_rim(im, width=10.0, ss=4):
+    """
+    A bevelled steel rim round a drop zone's top face (the user, 2026-11-30, from a mock-up: the pads framed in
+    steel, without the mock-up's green corner lights): an ink edge, steel lit from the top, a dark inset line.
+    """
+    import numpy as np
+    px = np.asarray(im.convert('RGBA')).astype(np.float64)
+    h, w = px.shape[:2]
+    luma = px[..., :3] @ np.array([0.299, 0.587, 0.114])
+    face = np.where(luma < 52, 0.0, px[..., 3] / 255)  # the top face: everything but the dark lip under it
+    # supersampled and stretched x2 vertically, so a square erosion follows the iso diamond evenly
+    # (with a clear margin round it, as the trimmed sprite's face can touch its top edge)
+    P = 4
+    padded = np.pad(face, P)
+    big = Image.fromarray((padded * 255).astype(np.uint8)).resize(((w + 2 * P) * ss, (h + 2 * P) * ss * 2), Image.BILINEAR)
+    big = big.point(lambda v: 255 if v >= 128 else 0)
+    def inner(d):
+        n = int(round(d * ss)) * 2 + 1
+        er = big.filter(ImageFilter.MinFilter(n)) if n > 1 else big
+        return np.asarray(er.resize((w + 2 * P, h + 2 * P), Image.BOX)).astype(np.float64)[P:P + h, P:P + w] / 255
+    f0 = inner(0)
+    f1 = inner(1.2)          # inside the ink edge
+    f2 = inner(width)        # inside the steel
+    f3 = inner(width + 1.3)  # inside the inset line
+    yy, xx = np.mgrid[0:h, 0:w]
+    t = np.clip(yy / (h - 1), 0, 1)[..., None]
+    lo, mid, hi = (np.array(c, dtype=np.float64) for c in RIM_STEEL)
+    steel = np.where(t < 0.5, lo + (mid - lo) * (t / 0.5), mid + (hi - mid) * ((t - 0.5) / 0.5))
+    steel *= (1.0 - 0.1 * np.clip((xx - w * 0.35) / (w * 0.3), 0, 1))[..., None]  # the right-hand edges a shade darker
+    # the bevel: lighter on the outer half of the band, darker towards the face
+    fb = inner(width / 2)
+    steel_c = steel * (1.06 * (f1 - fb) / np.maximum(f1 - f2, 1e-9))[..., None] + steel * (0.9 * (fb - f2) / np.maximum(f1 - f2, 1e-9))[..., None]
+    out = px.copy()
+    rgb = px[..., :3]
+    a_ink, a_steel, a_inset, a_face = f0 - f1, f1 - f2, f2 - f3, f3
+    tot = np.maximum(f0, 1e-9)[..., None]
+    mix = (np.array(RIM_INK) * a_ink[..., None] + steel_c * a_steel[..., None] + np.array(RIM_INSET) * a_inset[..., None]
+           + rgb * a_face[..., None]) / tot
+    sel = f0 > 0.02
+    out[..., :3] = np.where(sel[..., None], mix, rgb)
+    return Image.fromarray(np.clip(np.round(out), 0, 255).astype(np.uint8), 'RGBA')
+
+
+def cook_slab(slab):
+    """
+    The pack's raw meat slab, seared (2026-11-29: the user wanted cooked meat to be the same icon as raw,
+    cooked): the red face browned with grill marks across it, the cut side dark, the white fat rim and
+    the bone crisped golden. Outline and shading are the slab's own; only the colours change.
+    """
+    out = slab.copy()
+    px = out.load()
+    lerp = lambda a, b, t: tuple(round(a[i] + (b[i] - a[i]) * t) for i in range(3))
+    for y in range(out.height):
+        for x in range(out.width):
+            r, g, b, a = px[x, y]
+            if a == 0:
+                continue
+            v = (r + g + b) / 3
+            if r > 150 and r - g > 55:                          # the meat's face
+                c = lerp((118, 58, 28), (206, 136, 80), min(1, max(0, (v - 110) / 75)))
+                if (x - y * 0.85) % 13 < 2.6:                   # grill marks
+                    c = lerp(c, (58, 26, 12), 0.8)
+            elif r > 90 and r - g > 55:                         # its dark cut side
+                c = lerp((72, 34, 18), (104, 52, 26), min(1, max(0, (v - 55) / 30)))
+            elif v > 165 and max(r, g, b) - min(r, g, b) < 50:  # the fat rim and the bone
+                c = lerp((166, 102, 48), (230, 172, 98), min(1, max(0, (v - 185) / 55)))
+            else:
+                continue
+            px[x, y] = c + (a,)
+    return out
+
+
+def meat_stack_icon(src, cooked=False):
+    """The food icon: three of the meat slabs the villager carries, stacked like on his back (raw meat);
+    `cooked` sears them (icon_meat_stack_cooked, cooked meat)."""
     slab = Image.open(os.path.join(src, '2x', 'items', 'item_meat_slab.png')).convert('RGBA')
+    if cooked:
+        slab = cook_slab(slab)
     slab, _ = trim(slab)
     N = 128
     k = min(104 / slab.width, 60 / slab.height)
@@ -634,7 +672,7 @@ def main():
         if key in SCENERY_SOURCES:
             raw[key] = (im, (ox, oy))
         if key in ('zone_wood_drop', 'zone_meat_drop', 'zone_cash_collect'):
-            fr, off = trim(plain_zone(im))
+            fr, off = trim(steel_rim(plain_zone(im)))
             sprites.append((key + '_plain', fr, (ox - off[0], oy - off[1])))
         for k in ('fire_at', 'smoke_at', 'footprint', 'nine_slice'):
             if k in a:
@@ -652,11 +690,13 @@ def main():
                     if cat in INK_CATS:
                         fr, pad = ink(fr)
                     fr = pack_furnace.open_door(key, fr, pad, src, r * cols + c)
+                    fr = pack_furnace.hazard_bands(key, fr)  # hazard stripes on the plinth
                     fr, off = trim(fr)
                     sprites.append((f'{key}:{r * cols + c}', fr, (ox + pad - off[0], oy + pad - off[1])))
         else:
             fr, pad = (ink(im) if cat in INK_CATS else (im, 0))
             fr = pack_furnace.open_door(key, fr, pad, src)
+            fr = pack_furnace.hazard_bands(key, fr)  # hazard stripes on the plinth
             fr, off = trim(fr)
             sprites.append((key, fr, (ox + pad - off[0], oy + pad - off[1])))
     for name, (im, o) in generated().items():
@@ -665,10 +705,22 @@ def main():
     sprites.append(('furnace_log',) + pack_furnace.log_sprite(src))
     # Ruins of an older camp and small stones, made from the pack's own sprites.
     sprites.extend(pack_extras.scenery(raw, ink, trim))
+    # The hero in his armour (2026-11-30): his own sheets re-drawn by pack_hero (hero_armour.py), in place of the pack's PNGs.
+    hero, hero_sheets = pack_hero.hero_sprites(src, ink, trim)
+    hero_names = {s[0] for s in hero}
+    sprites[:] = [s for s in sprites if s[0] not in hero_names]
+    sprites.extend(hero)
+    sheets.update(hero_sheets)
     # A pose the pack does not have: the hero with both hands on the axe, for the spin.
     spin, spin_sheets = pack_hero.spin_sprites(src, ink, trim)
     sprites.extend(spin)
     sheets.update(spin_sheets)
+    # The logs carried on the back, without the snow the pack's lying logs have.
+    sprites.extend(pack_hero.bare_logs(src, ink, trim))
+    # The hero building with a hammer and mining with a pick (2026-11-28).
+    tool_frames, tool_sheets = pack_hero.tool_sprites(src, ink, trim)
+    sprites.extend(tool_frames)
+    sheets.update(tool_sheets)
     # A building the pack does not have, outlined like the rest.
     gh, (gox, goy) = greenhouse()
     gh, pad = ink(gh)
@@ -676,10 +728,14 @@ def main():
     sprites.append(('building_greenhouse', gh, (gox + pad - off[0], goy + pad - off[1])))
     extra['building_greenhouse'] = {'footprint': [2, 2]}
     # UI icons the pack does not have, drawn in its style.
-    bed_icon().save(os.path.join(dst, 'ui', 'icon_bed.png'))
-    stamina_icon().save(os.path.join(dst, 'ui', 'icon_stamina.png'))
+    pack_extras.flame_icon().save(os.path.join(dst, 'ui', 'icon_heat.png'))  # a more natural fire than the pack's teardrop (2026-11-29)
+    pack_extras.bed_icon().save(os.path.join(dst, 'ui', 'icon_bed.png'))  # a cosy bed with a red quilted duvet (2026-11-29; cabin_bed_icon before)
+    pack_extras.stamina_disc_icon().save(os.path.join(dst, 'ui', 'icon_stamina.png'))
+    pack_extras.cutlery_icon().save(os.path.join(dst, 'ui', 'icon_hunger.png'))
+    pack_extras.armour_icon().save(os.path.join(dst, 'ui', 'icon_armour.png'))
     people_icon().save(os.path.join(dst, 'ui', 'icon_people.png'))
     meat_stack_icon(src).save(os.path.join(dst, 'ui', 'icon_meat_stack.png'))
+    meat_stack_icon(src, cooked=True).save(os.path.join(dst, 'ui', 'icon_meat_stack_cooked.png'))
     tools_icon(os.path.join(src, '1x', manifest['icon_hammer']['file'])).save(os.path.join(dst, 'ui', 'icon_tools.png'))
     build_hammer_icon().save(os.path.join(dst, 'ui', 'icon_build_hammer.png'))
     bell_icon().save(os.path.join(dst, 'ui', 'icon_bell.png'))
@@ -690,10 +746,14 @@ def main():
     pack_extras.furnace_cog_icon().save(os.path.join(dst, 'ui', 'icon_dock_lab.png'))
     # The Character panel: its dock icon and the weapons sold there.
     pack_extras.hero_icon().save(os.path.join(dst, 'ui', 'icon_dock_hero.png'))
+    # icon_dock_bag.png is the user's own backpack art since 2026-11-28 (cut out of their mock-up), so it is not
+    # redrawn here; pack_extras.backpack_icon() is the drawn one it replaced.
     pack_extras.steel_axe_icon().save(os.path.join(dst, 'ui', 'icon_steel_axe.png'))
     pack_extras.battle_axe_icon().save(os.path.join(dst, 'ui', 'icon_battle_axe.png'))
     pack_extras.crossbow_icon().save(os.path.join(dst, 'ui', 'icon_crossbow.png'))
     pack_extras.arbalest_icon().save(os.path.join(dst, 'ui', 'icon_arbalest.png'))
+    for n in range(1, len(pack_extras.LEVEL_BADGES) + 1):  # the hero's level badge, one per level (hud.ts)
+        pack_extras.level_badge(n).save(os.path.join(dst, 'ui', f'lv_badge_{n}.png'))
     # The HUD's axe is the hero's own axe sprite, in the colours of each axe tier.
     for suffix, tint in pack_extras.HERO_AXE_ICONS:
         pack_extras.hero_axe_icon(axe()[0], tint).save(os.path.join(dst, 'ui', f'icon_hero_axe{suffix}.png'))

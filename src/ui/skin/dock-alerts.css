@@ -1,0 +1,20 @@
+/*
+ * The dock, a cradle curving under its two round buttons; the alert chips, arrow tags with a
+ * notched tail (red for danger); the end-of-game dialog, a plaque with its corners scooped in.
+ * Same palette and frame as every box (frost.css, shapes.css).
+ */
+html #hud .dock.surface {
+  clip-path: none; background: var(--frost), var(--brushed), var(--plate);
+  border-radius: 14px 14px 56px 56px / 14px 14px 44px 44px; padding-bottom: 11px;
+}
+
+html #hud .chip.surface:not(.lvl) {
+  background: none; box-shadow: none; clip-path: none; border-radius: 0;
+  border: 0 solid transparent; border-image: var(--bi-chip); padding: 5px 22px 5px 14px;
+}
+html #hud .chip.surface.danger:not(.lvl) { border-image: var(--bi-chip-danger); }
+
+html #hud .modal .box.surface {
+  background: none; box-shadow: none; clip-path: none; border-radius: 0;
+  border: 0 solid transparent; border-image: var(--bi-plaque); padding: 26px 30px 24px;
+}

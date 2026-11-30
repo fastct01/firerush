@@ -19,7 +19,8 @@ WARMUP_FRAMES = 60
 def load(path: pathlib.Path) -> tuple[str, pd.DataFrame, dict]:
     data = json.loads(path.read_text())
     cfg = data["config"]
-    label = f"{data['solverActual']} | {cfg['readback']} | q{cfg['quality']} | {path.stem}"
+    scene = cfg.get("scene", "settlement")
+    label = f"{scene} | {data['solverActual']} | {cfg['readback']} | q{cfg['quality']} | {path.stem}"
     df = pd.DataFrame(data["samples"]).iloc[WARMUP_FRAMES:]
     return label, df, data
 
@@ -43,6 +44,11 @@ def main() -> None:
             row[f"{col}_med"] = s.median()
             row[f"{col}_p99"] = s.quantile(0.99)
         row["missed_frames_%"] = 100 * (df["frameMs"] > 1000 / 60 * 1.25).mean()
+        # The siege benchmark's load: mutants on the field and sprites drawn (older exports have neither).
+        for col in ["mobs", "sprites"]:
+            if col in df:
+                row[f"{col}_med"] = df[col].median()
+                row[f"{col}_max"] = df[col].max()
         rows.append(row)
 
         xs = df["workMs"].sort_values().to_numpy()

@@ -1,0 +1,391 @@
+/*
+ * cold.inc HUD: messages. The story banner, the carry prompt, the notices (toasts), the reminder and the
+ * status chips, re-skinned after the user's mock-up (riveted gunmetal, toxic green), from the kit's pieces
+ * (src/ui/skin/inc/kit.css). Faces keep the purple plates of frost.css; reds stay for danger.
+ *
+ * Pseudo-elements taken here (none were used by the older skins):
+ *   .story::before   the raised steel hump on the banner's top edge with the biohazard badge on it
+ *   .story::after    the hazard-stripe plate set into the banner's bottom rim
+ *   .st-body::before / ::after   the green capsule lenses in the banner's two end housings (placed on .story)
+ *   .st-medal::after the chrome socket ring round the story's medal
+ *   .prompt::after   the little hazard plate under the carry prompt
+ *   .toast::after, .chip::after   a small status lamp; .reminder::before its pointer nub, ::after a lamp
+ * Custom properties of this file are all --msg-*.
+ */
+
+/* The kit's capsule light recoloured for warnings (amber) and danger (red); the banner's own 9-slice frame
+   (chevron end housings, inner lip; slices 18 34, centre open), the reminder's pointer nub, and the bezel
+   greys mixed from the kit's steel (so they follow tools/hud_inc.py if it retunes the kit). */
+:root {
+  --msg-light-red: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='40' viewBox='0 0 22 40'%3E%3Cdefs%3E%3Cfilter id='b1' x='-50%25' y='-50%25' width='200%25' height='200%25'%3E%3CfeGaussianBlur stdDeviation='2.2'/%3E%3C/filter%3E%3ClinearGradient id='g2' gradientUnits='userSpaceOnUse' x1='0' y1='3' x2='0' y2='37'%3E%3Cstop offset='0' stop-color='%23eef0f3'/%3E%3Cstop offset='0.25' stop-color='%23a5a9b1'/%3E%3Cstop offset='0.6' stop-color='%23666a74'/%3E%3Cstop offset='0.85' stop-color='%234a4d56'/%3E%3Cstop offset='1' stop-color='%239a9ea6'/%3E%3C/linearGradient%3E%3CradialGradient id='g3' gradientUnits='userSpaceOnUse' cx='11' cy='20' r='15.87'%3E%3Cstop offset='0' stop-color='%23ffe4dc'/%3E%3Cstop offset='0.35' stop-color='%23ff8a6a'/%3E%3Cstop offset='0.7' stop-color='%23ff3b2e'/%3E%3Cstop offset='1' stop-color='%238c1010'/%3E%3C/radialGradient%3E%3Cfilter id='b4' x='-50%25' y='-50%25' width='200%25' height='200%25'%3E%3CfeGaussianBlur stdDeviation='0.6'/%3E%3C/filter%3E%3C/defs%3E%3Crect x='2' y='2' width='18' height='36' rx='9.0' fill='%23ff3b2e' fill-opacity='.55' filter='url(%23b1)'/%3E%3Crect x='3' y='3' width='16' height='34' rx='8.0' fill='%23120d18'/%3E%3Crect x='4.2' y='4.2' width='13.6' height='31.6' rx='6.8' fill='url(%23g2)'/%3E%3Crect x='6.2' y='6.2' width='9.6' height='27.6' rx='4.8' fill='%232a0a0a'/%3E%3Crect x='7.2' y='7.2' width='7.6' height='25.6' rx='3.8' fill='url(%23g3)'/%3E%3Crect x='10.1' y='10.24' width='1.8' height='19.52' rx='.9' fill='%23ffffff' fill-opacity='.55' filter='url(%23b4)'/%3E%3Crect x='8.2' y='9.86' width='1.3' height='11.52' rx='.65' fill='%23ffffff' fill-opacity='.8'/%3E%3C/svg%3E");
+  --msg-light-amber: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='40' viewBox='0 0 22 40'%3E%3Cdefs%3E%3Cfilter id='b1' x='-50%25' y='-50%25' width='200%25' height='200%25'%3E%3CfeGaussianBlur stdDeviation='2.2'/%3E%3C/filter%3E%3ClinearGradient id='g2' gradientUnits='userSpaceOnUse' x1='0' y1='3' x2='0' y2='37'%3E%3Cstop offset='0' stop-color='%23eef0f3'/%3E%3Cstop offset='0.25' stop-color='%23a5a9b1'/%3E%3Cstop offset='0.6' stop-color='%23666a74'/%3E%3Cstop offset='0.85' stop-color='%234a4d56'/%3E%3Cstop offset='1' stop-color='%239a9ea6'/%3E%3C/linearGradient%3E%3CradialGradient id='g3' gradientUnits='userSpaceOnUse' cx='11' cy='20' r='15.87'%3E%3Cstop offset='0' stop-color='%23fff3c8'/%3E%3Cstop offset='0.35' stop-color='%23ffd060'/%3E%3Cstop offset='0.7' stop-color='%23ffab1f'/%3E%3Cstop offset='1' stop-color='%23a35a08'/%3E%3C/radialGradient%3E%3Cfilter id='b4' x='-50%25' y='-50%25' width='200%25' height='200%25'%3E%3CfeGaussianBlur stdDeviation='0.6'/%3E%3C/filter%3E%3C/defs%3E%3Crect x='2' y='2' width='18' height='36' rx='9.0' fill='%23ffab1f' fill-opacity='.55' filter='url(%23b1)'/%3E%3Crect x='3' y='3' width='16' height='34' rx='8.0' fill='%23120d18'/%3E%3Crect x='4.2' y='4.2' width='13.6' height='31.6' rx='6.8' fill='url(%23g2)'/%3E%3Crect x='6.2' y='6.2' width='9.6' height='27.6' rx='4.8' fill='%232a1a05'/%3E%3Crect x='7.2' y='7.2' width='7.6' height='25.6' rx='3.8' fill='url(%23g3)'/%3E%3Crect x='10.1' y='10.24' width='1.8' height='19.52' rx='.9' fill='%23ffffff' fill-opacity='.55' filter='url(%23b4)'/%3E%3Crect x='8.2' y='9.86' width='1.3' height='11.52' rx='.65' fill='%23ffffff' fill-opacity='.8'/%3E%3C/svg%3E");
+  --msg-banner-src: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='88' height='48' viewBox='0 0 88 48'%3E %3Cdefs%3E %3ClinearGradient id='tg' gradientUnits='userSpaceOnUse' x1='0' y1='1' x2='0' y2='8.6'%3E%3Cstop offset='0' stop-color='%23eef0f3'/%3E%3Cstop offset='.3' stop-color='%23b4b7bf'/%3E%3Cstop offset='.7' stop-color='%237c7f8a'/%3E%3Cstop offset='1' stop-color='%23555863'/%3E%3C/linearGradient%3E %3ClinearGradient id='bg' gradientUnits='userSpaceOnUse' x1='0' y1='39.4' x2='0' y2='47'%3E%3Cstop offset='0' stop-color='%239a9ea7'/%3E%3Cstop offset='.45' stop-color='%236c6f7a'/%3E%3Cstop offset='1' stop-color='%233a3d46'/%3E%3C/linearGradient%3E %3ClinearGradient id='sideg' gradientUnits='userSpaceOnUse' x1='0' y1='0' x2='30' y2='0'%3E%3Cstop offset='0' stop-color='%239fa3ab'/%3E%3Cstop offset='1' stop-color='%235d606b'/%3E%3C/linearGradient%3E %3ClinearGradient id='hg' gradientUnits='userSpaceOnUse' x1='2' y1='0' x2='29' y2='0'%3E%3Cstop offset='0' stop-color='%23e2e5e9'/%3E%3Cstop offset='.25' stop-color='%23b3b6be'/%3E%3Cstop offset='.7' stop-color='%237a7d88'/%3E%3Cstop offset='1' stop-color='%2350535e'/%3E%3C/linearGradient%3E %3CradialGradient id='sg' cx='.4' cy='.35' r='.7'%3E%3Cstop offset='0' stop-color='%23f2f3f5'/%3E%3Cstop offset='.6' stop-color='%239da1a9'/%3E%3Cstop offset='1' stop-color='%234a4d56'/%3E%3C/radialGradient%3E %3CclipPath id='c'%3E%3Cpath d='M15.6 1.4 L72.4 1.4 L86.6 15.2 L86.6 32.8 L72.4 46.6 L15.6 46.6 L1.4 32.8 L1.4 15.2 Z'/%3E%3C/clipPath%3E %3Cmask id='m'%3E%3Crect width='88' height='48' fill='%23fff'/%3E%3Cpath d='M32 8.6 L56 8.6 L58 10.6 L58 37.4 L56 39.4 L32 39.4 L30 37.4 L30 10.6 Z' fill='%23000'/%3E%3C/mask%3E %3C/defs%3E %3Cg mask='url(%23m)'%3E %3Cpath d='M15 0 L73 0 L88 15 L88 33 L73 48 L15 48 L0 33 L0 15 Z' fill='%23120d18'/%3E %3Cg clip-path='url(%23c)'%3E %3Crect x='0' y='0' width='88' height='48' fill='url(%23sideg)'/%3E %3Crect x='0' y='0' width='88' height='8.6' fill='url(%23tg)'/%3E %3Crect x='0' y='39.4' width='88' height='8.6' fill='url(%23bg)'/%3E %3Cpath d='M0 2.6 H88' stroke='%23fff' stroke-opacity='.55' stroke-width='.8'/%3E %3C/g%3E %3Cpath d='M32 8.6 L56 8.6 L58 10.6 L58 37.4 L56 39.4 L32 39.4 L30 37.4 L30 10.6 Z' fill='none' stroke='%23120d18' stroke-width='2.4'/%3E %3Cpath d='M14 2.6 L26 2.6 L28.6 5.2 L28.6 42.8 L26 45.4 L14 45.4 L2.6 33.5 L2.6 14.5 Z' fill='url(%23hg)' stroke='%23120d18' stroke-width='1.1'/%3E %3Cpath d='M3.8 14.8 L14.4 3.8 L25.6 3.8' fill='none' stroke='%23fff' stroke-opacity='.6' stroke-width='.9'/%3E %3Cpath d='M3.8 33.2 L14.4 44.2 L25.6 44.2' fill='none' stroke='%23120d18' stroke-opacity='.45' stroke-width='.9'/%3E  %3Cg transform='translate(88 0) scale(-1 1)'%3E %3Cpath d='M14 2.6 L26 2.6 L28.6 5.2 L28.6 42.8 L26 45.4 L14 45.4 L2.6 33.5 L2.6 14.5 Z' fill='url(%23hg)' stroke='%23120d18' stroke-width='1.1'/%3E %3Cpath d='M3.8 14.8 L14.4 3.8 L25.6 3.8' fill='none' stroke='%23fff' stroke-opacity='.6' stroke-width='.9'/%3E %3Cpath d='M3.8 33.2 L14.4 44.2 L25.6 44.2' fill='none' stroke='%23120d18' stroke-opacity='.45' stroke-width='.9'/%3E %3C/g%3E %3C/g%3E %3Cpath d='M32 10.0 L56 10.0 M31.4 10.6 L31.4 37.4' fill='none' stroke='%230d0812' stroke-opacity='.85' stroke-width='1.6' transform=''/%3E %3Cpath d='M56.6 10.6 L56.6 37.4' stroke='%230d0812' stroke-opacity='.85' stroke-width='1.6'/%3E %3Cpath d='M32 38.3 L56 38.3' stroke='%23fff' stroke-opacity='.13' stroke-width='1'/%3E %3C/svg%3E");
+  --msg-bezel: color-mix(in srgb, var(--inc-steel) 70%, var(--inc-steel-hi));   /* bezel grey (~#90939c) */
+  --msg-lip: color-mix(in srgb, var(--inc-steel) 35%, var(--inc-steel-hi));     /* lighter lip (~#b6b9c0) */
+  --msg-nub: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='11' viewBox='0 0 22 11'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23eef0f3'/%3E%3Cstop offset='.45' stop-color='%239a9ea7'/%3E%3Cstop offset='.5' stop-color='%234a4d57'/%3E%3Cstop offset='1' stop-color='%232c2e36'/%3E%3C/linearGradient%3E%3Cfilter id='b' x='-50%25' y='-100%25' width='200%25' height='300%25'%3E%3CfeGaussianBlur stdDeviation='.8'/%3E%3C/filter%3E%3C/defs%3E%3Cpath d='M1 11 L10 1.6 Q11 .6 12 1.6 L21 11 Z' fill='url(%23g)' stroke='%23120d18' stroke-width='1.4' stroke-linejoin='round'/%3E%3Crect x='7.5' y='7.4' width='7' height='2' rx='1' fill='%23a6f52a' filter='url(%23b)'/%3E%3Crect x='7.5' y='7.4' width='7' height='2' rx='1' fill='%23d6ff8c'/%3E%3C/svg%3E");
+  --msg-hump: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='124' height='22' viewBox='0 0 124 22'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23eef0f3'/%3E%3Cstop offset='.22' stop-color='%23b2b5bd'/%3E%3Cstop offset='.62' stop-color='%23757883'/%3E%3Cstop offset='1' stop-color='%234a4d57'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M1 22 L13.5 2.6 Q14.6 1 16.6 1 L107.4 1 Q109.4 1 110.5 2.6 L123 22 Z' fill='url(%23g)'/%3E%3Cpath d='M1 22 L13.5 2.6 Q14.6 1 16.6 1 L107.4 1 Q109.4 1 110.5 2.6 L123 22' fill='none' stroke='%23120d18' stroke-width='1.6'/%3E%3Cpath d='M15.6 3.4 H108.4' stroke='%23ffffff' stroke-opacity='.55'/%3E%3C/svg%3E");
+}
+
+/* ---------- the story banner ---------- */
+/* A steel plate with chevron-cut end housings, a green capsule lens in each, the bio badge on a hump on top
+   and a hazard plate in the bottom rim. The frame stands 8px out at the ends only, so the banner keeps its
+   old height; the purple face is laid inside the frame (it would show past the cut corners otherwise). */
+html #hud .story {
+  --msg-cap: var(--inc-green); --msg-cap-hi: var(--inc-green-hi); --msg-cap-lo: var(--inc-green-deep); --msg-cap-glow: var(--inc-glow);
+  --msg-face: var(--plate);
+  clip-path: none; border-radius: 0; box-shadow: none;
+  border: 0 solid transparent; border-image: var(--msg-banner-src) 18 34 18 34 / 18px 34px / 0 8px stretch;
+  background:
+    radial-gradient(ellipse 60% 70% at 50% 0%, color-mix(in srgb, var(--inc-green) 7%, transparent), transparent 70%) 20px 5px / calc(100% - 40px) calc(100% - 10px) no-repeat,
+    var(--msg-face) 20px 5px / calc(100% - 40px) calc(100% - 10px) no-repeat;
+  padding: 9px 30px 9px 30px; margin-top: 0;
+  filter: drop-shadow(0 3px 2px rgba(18, 13, 24, 0.45));
+}
+html #hud .story.urgent {
+  --msg-cap: #ff4a3a; --msg-cap-hi: #ffe2dc; --msg-cap-lo: #8a0f12; --msg-cap-glow: rgba(255, 70, 50, 0.6);
+  --msg-face: linear-gradient(180deg, rgba(150, 46, 54, 0.97), rgba(94, 24, 32, 0.97));
+  border-image: var(--msg-banner-src) 18 34 18 34 / 18px 34px / 0 8px stretch;
+}
+html #hud .story .st-bar { margin-top: 5px; }
+/* The hump: a trapezoid steel tab rising from the top rim, two screws and two little lights on it, the hex
+   biohazard badge in its middle standing above it. */
+html #hud .story::before {
+  content: ''; position: absolute; left: 50%; top: -26px; width: 124px; height: 35px; transform: translateX(-50%);
+  pointer-events: none;
+  background:
+    var(--inc-bio) 50% 0 / 48px 35px no-repeat,
+    var(--inc-light-h) 26px 18px / 18px 10px no-repeat,
+    var(--inc-light-h) calc(100% - 26px) 18px / 18px 10px no-repeat,
+    var(--inc-screw) 12px 22px / 8px 8px no-repeat,
+    var(--inc-screw) calc(100% - 12px) 22px / 8px 8px no-repeat,
+    var(--msg-hump) 50% 100% / 124px 19px no-repeat;
+}
+/* The hazard plate, set into the bottom rim. */
+html #hud .story::after {
+  content: ''; position: absolute; left: 50%; bottom: -7px; width: 72px; height: 14px; transform: translateX(-50%);
+  pointer-events: none; background: var(--inc-hazard-plate) center / 100% 100% no-repeat;
+}
+/* The capsule lenses, centred in the end housings: a glowing core in a steel bezel. They grow with the
+   banner up to 28px (no bigger than the dock's lights) with the same soft halo as the kit's lights. */
+html #hud .story .st-body::before, html #hud .story .st-body::after {
+  content: ''; position: absolute; top: 50%; left: 2.5px; width: 10px; height: clamp(18px, calc(100% - 44px), 28px);
+  transform: translateY(-50%); border-radius: 5px; pointer-events: none;
+  background:
+    linear-gradient(90deg, transparent 22%, rgba(255, 255, 255, 0.8) 30%, transparent 46%),
+    linear-gradient(90deg, var(--msg-cap-lo), var(--msg-cap) 28%, var(--msg-cap-hi) 52%, var(--msg-cap) 74%, var(--msg-cap-lo));
+  box-shadow: 0 0 0 1.5px var(--inc-ink), 0 0 0 3.5px var(--msg-bezel), 0 0 0 4.5px var(--inc-ink), 0 0 6px 1px var(--msg-cap-glow);
+}
+html #hud .story .st-body::after { left: auto; right: 2.5px; }
+
+html #hud .story .st-title { color: var(--ink); text-shadow: 0 2px 0 rgba(18, 13, 24, 0.75), 0 0 3px rgba(18, 13, 24, 0.6); }
+/* The medal sits in a chrome socket ring; its progress arc runs inside the ring, lifted above it, glowing. */
+html #hud .story .st-medal {
+  background: radial-gradient(circle at 50% 32%, #4a4e58, #1d1f26 72%);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.12), inset 0 -2px 4px rgba(0, 0, 0, 0.5);
+}
+html #hud .story .st-medal::after {
+  content: ''; position: absolute; inset: -4px; pointer-events: none;
+  background: var(--inc-ring-plain) center / 100% 100% no-repeat;
+}
+html #hud .story .st-ring { inset: 4px; width: auto; height: auto; z-index: 1; }
+html #hud .story .st-ring circle { stroke-width: 5; }
+html #hud .story .st-ring .track { stroke: rgba(255, 255, 255, 0.08); }
+html #hud .story .st-ring .arc { stroke: var(--inc-green); filter: drop-shadow(0 0 2px var(--inc-glow)); }
+html #hud .story.urgent .st-ring .arc { stroke: #ff7a6a; filter: drop-shadow(0 0 2px rgba(255, 80, 60, 0.6)); }
+html #hud .story.done .st-medal { background: radial-gradient(circle at 50% 32%, #6fc23a, #2b6a12 72%); }
+html #hud .story.urgent .st-medal { background: radial-gradient(circle at 50% 32%, #b6434c, #5a1c26 72%); }
+/* The step's progress bar: a dark slot in a steel lip, filling toxic green (red when urgent). */
+html #hud .story .st-bar i {
+  height: 8px; border-radius: 4px; background: #15101c;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.8), 0 0 0 1px var(--inc-ink), 0 0 0 2px color-mix(in srgb, var(--msg-bezel) 55%, transparent);
+}
+html #hud .story .st-bar u {
+  border-radius: 4px; background: linear-gradient(180deg, var(--inc-green-hi), var(--inc-green) 40%, var(--inc-green-deep));
+  box-shadow: 0 0 6px var(--inc-glow);
+}
+html #hud .story.urgent .st-bar u { background: linear-gradient(180deg, #ffd9d2, #ff6a5a 40%, #a3161a); box-shadow: 0 0 6px rgba(255, 80, 60, 0.5); }
+
+/* ---------- the carry prompt ---------- */
+/* The kit's capsule (purple face, steel rim, green strips in the round ends) at 28px tall, and the kit's
+   hazard plate under it. */
+html #hud .prompt {
+  clip-path: none; border-radius: 0; box-shadow: none; background: none;
+  border: 0 solid transparent; border-image: var(--inc-pill-src) 15 17 15 17 fill / 13px 15px / 0 stretch;
+  box-sizing: border-box; padding: 4px 13px 4px 9px; gap: 4px;
+  color: var(--ink); text-shadow: 0 1px 0 rgba(18, 13, 24, 0.8), 0 0 2px rgba(18, 13, 24, 0.6);
+  filter: drop-shadow(0 2px 1px rgba(18, 13, 24, 0.5));
+}
+html #hud .prompt::after {
+  content: ''; position: absolute; left: 50%; bottom: -7px; width: 48px; height: 10px; transform: translateX(-50%);
+  pointer-events: none; background: var(--inc-hazard-plate) center / 100% 100% no-repeat;
+}
+/* The key: a gunmetal cap in a steel lip, its letter lit green. */
+html #hud .prompt kbd {
+  min-width: 20px; padding: 0 5px; border-radius: 5px; color: var(--inc-green);
+  background: var(--inc-face-dark); text-shadow: 0 0 4px var(--inc-glow);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 0 0 1px var(--inc-ink), 0 0 0 2px var(--msg-lip);
+}
+
+/* ---------- notices (toasts) and the reminder ---------- */
+/* A riveted steel frame round the purple face; the colour of the news is the disc behind the icon and the
+   lamp on the right edge (green good, amber warning, red bad). */
+html #hud .toast, html #hud .reminder {
+  --msg-lamp: var(--inc-light-v);
+  clip-path: none; border-radius: 4px; box-shadow: none;
+  border: 0 solid transparent; border-image: var(--inc-frame-thin-src) 14 / 12px / 1px stretch;
+  background: var(--plate); position: relative; overflow: visible;
+  filter: drop-shadow(0 2px 1px rgba(18, 13, 24, 0.45));
+}
+html #hud .toast { --msg-disc: #5d6370; padding: 6px 20px 6px 11px; }
+html #hud .toast .uic {
+  box-sizing: content-box; padding: 3px; border-radius: 50%; background: var(--msg-disc);
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.35), 0 0 0 1.5px var(--inc-ink), 0 0 0 3px var(--msg-bezel), 0 0 0 4px var(--inc-ink);
+}
+html #hud .toast.good { --msg-disc: var(--inc-green-deep); }
+html #hud .toast.warn { --msg-disc: #c98a22; --msg-lamp: var(--msg-light-amber); }
+html #hud .toast.bad { --msg-disc: #b8343f; --msg-lamp: var(--msg-light-red); }
+html #hud .toast.bad, html #hud .reminder.urgent {
+  border-image: var(--inc-frame-thin-src) 14 / 12px / 1px stretch; border-radius: 4px; color: #ffe0e0;
+  background: linear-gradient(180deg, rgba(140, 40, 50, 0.97), rgba(84, 22, 30, 0.97));
+}
+html #hud .toast::after, html #hud .reminder::after {
+  content: ''; position: absolute; right: -7px; top: 50%; width: 12px; height: 22px; transform: translateY(-50%);
+  background: var(--msg-lamp) center / contain no-repeat;
+}
+
+/* The reminder points up at the player card: a steel nub (dark lower half, outlined, a green tick at its
+   foot) on its top edge, stopping short of the card. */
+html #hud .reminder { margin-top: 16px; padding: 7px 14px 7px 10px; }
+html #hud .reminder.urgent { --msg-lamp: var(--msg-light-red); }
+html #hud .reminder::before {
+  content: ''; position: absolute; left: 14px; top: -10px; width: 22px; height: 11px; pointer-events: none;
+  background: var(--msg-nub) center / 100% 100% no-repeat;
+}
+
+/* ---------- status chips (danger, wave, trader) ---------- */
+/* Small riveted plates, a lamp set into the right end: green as a rule, red and pulsing for danger. */
+html #hud .status .chip.surface:not(.lvl) {
+  --msg-led-hi: var(--inc-green-hi); --msg-led: var(--inc-green); --msg-led-lo: var(--inc-green-deep); --msg-led-glow: var(--inc-glow);
+  position: relative; clip-path: none; border-radius: 4px; box-shadow: none;
+  border: 0 solid transparent; border-image: var(--inc-frame-thin-src) 14 / 12px / 1px stretch;
+  background: var(--plate); padding: 5px 26px 5px 10px; color: var(--ink);
+  filter: drop-shadow(0 2px 1px rgba(18, 13, 24, 0.45));
+}
+html #hud .status .chip.surface:not(.lvl)::after {
+  content: ''; position: absolute; right: 7px; top: 50%; width: 11px; height: 11px; margin-top: -5.5px; border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, var(--msg-led-hi) 0 1.2px, var(--msg-led) 2.6px, var(--msg-led-lo) 4.2px);
+  box-shadow: 0 0 0 1px var(--inc-ink), 0 0 0 2.5px var(--msg-bezel), 0 0 0 3.5px var(--inc-ink), 0 0 7px 1px var(--msg-led-glow);
+}
+html #hud .status .chip.surface.danger:not(.lvl) {
+  --msg-led-hi: #ffe2dc; --msg-led: #ff4a3a; --msg-led-lo: #8a0f12; --msg-led-glow: rgba(255, 70, 50, 0.6);
+  border-image: var(--inc-frame-thin-src) 14 / 12px / 1px stretch; border-radius: 4px; color: var(--ink);
+  background: linear-gradient(180deg, rgba(150, 46, 54, 0.97), rgba(90, 22, 30, 0.97));
+}
+html #hud .status .chip.surface.danger:not(.lvl)::after { animation: msgLamp 1.1s ease-in-out infinite; }
+html #hud .status .chip.surface.click:not(.lvl) { background: var(--plate-hi); }
+@keyframes msgLamp { 50% { opacity: 0.45; } }
+
+/* ---------- phones ---------- */
+/* The banner: the same frame at 0.6 scale, small lenses, no hump and no hazard plate (no room above or
+   below it: the notices sit 6px over it, the world prompt right under it); a small badge rides the top rim. */
+html #hud.touch .story, html #hud.touch .story.urgent {
+  border-image: var(--msg-banner-src) 18 34 18 34 / 11px 20px / 0 5px stretch;
+  background:
+    radial-gradient(ellipse 60% 70% at 50% 0%, color-mix(in srgb, var(--inc-green) 7%, transparent), transparent 70%) 11px 3px / calc(100% - 22px) calc(100% - 6px) no-repeat,
+    var(--msg-face) 11px 3px / calc(100% - 22px) calc(100% - 6px) no-repeat;
+}
+html #hud.touch .story:not(.pinned) { padding: 7px 22px; margin-top: 0; }
+html #hud.touch .story.pinned { padding: 10px 22px; margin-top: 0; }
+html #hud.touch .story::before { top: -5px; width: 18px; height: 13px; background: var(--inc-bio) center / contain no-repeat; }
+html #hud.touch .story::after { display: none; }
+html #hud.touch .story .st-body::before { left: 1px; }
+html #hud.touch .story .st-body::after { right: 1px; }
+html #hud.touch .story .st-body::before, html #hud.touch .story .st-body::after {
+  width: 6px; height: clamp(12px, calc(100% - 24px), 26px); border-radius: 3px;
+  box-shadow: 0 0 0 1px var(--inc-ink), 0 0 0 2.2px var(--msg-bezel), 0 0 0 3px var(--inc-ink), 0 0 4px 1px var(--msg-cap-glow);
+}
+html #hud.touch .story .st-medal::after { inset: -3px; }
+html #hud.touch .story .st-ring { inset: 3px; }
+html #hud.touch .toast, html #hud.touch .reminder { border-image-width: 9px; padding: 5px 11px 5px 7px; }
+html #hud.touch .toast::after, html #hud.touch .reminder::after { right: -6px; width: 10px; height: 18px; }
+html #hud.touch .status .chip.surface:not(.lvl) { border-image-width: 9px; padding: 5px 23px 5px 8px; }
+html #hud.touch .status .chip.surface:not(.lvl)::after { right: 7px; width: 9px; height: 9px; margin-top: -4.5px; }
+
+/* The box over the player has a silver lining only (the user, 2026-11-29): a purple capsule in a plain silver rim,
+   no green in its ends, no hazard plate under it, and the key's letter cream, not green. */
+html #hud .prompt {
+  border-image: none; border: 0; border-radius: 999px;
+  background: linear-gradient(180deg, #4a2160, #2a1038);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 0 0 1px #120d18, 0 0 0 3px #c9ced6, 0 0 0 4px #6f717c, 0 0 0 5px #120d18;
+  filter: drop-shadow(0 2px 1px rgba(18, 13, 24, 0.5));
+}
+html #hud .prompt::after { content: none; }
+html #hud .prompt kbd { color: var(--ink); text-shadow: none; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 0 0 1px #120d18, 0 0 0 2px #c9ced6; }
+
+/* No biohazard badge on top of the story banner (the user, 2026-11-29): the steel hump keeps its two lights and
+   screws; on phones the hump was only the badge, so it goes. */
+html #hud .story::before {
+  background:
+    var(--inc-light-h) 26px 18px / 18px 10px no-repeat,
+    var(--inc-light-h) calc(100% - 26px) 18px / 18px 10px no-repeat,
+    var(--inc-screw) 12px 22px / 8px 8px no-repeat,
+    var(--inc-screw) calc(100% - 12px) 22px / 8px 8px no-repeat,
+    var(--msg-hump) 50% 100% / 124px 19px no-repeat;
+}
+html #hud.touch .story::before { content: none; }
+
+/* =====================================================================================================================
+ * Asymmetric edges: the story banner and the carry chip. The user asked for it on 2026-11-29 ("make those box and
+ * elements not symmetrical at all around the edges"). Appended to the end of messages.css, so it wins over the rules
+ * above at equal specificity; the banner's phone rules repeat #hud.touch for the same reason.
+ * One language with the dock (dock.css), each in its own arrangement: the weight sits on the LEFT (the heavier housing,
+ * the lit lens, more screws), the top-left and bottom-right corners are cut deep while top-right and bottom-left stay
+ * tight, top pieces ride in a side third, hazard plates hang in the right third (each its own width and fixing), and
+ * screws come in uneven counts.
+ * Pseudo-elements now: .story::before the cowling (left third), .story::after the hazard plate (right third),
+ * .st-body::before the one lens (.st-body::after is off); .prompt::before the strap on the chip's top rim
+ * (.prompt::after stays off, as above). All pictures are inline SVG.
+ * ===================================================================================================================== */
+/* ---------- the story banner, built lopsided ----------
+   A heavy left housing (the one lit lens, two screws set corner to corner, a deep cut at its top-left, a tight one at
+   its bottom-left) and a slim wedge cap on the right (one screw, two short vents, a deep cut at the bottom-right); the
+   cowling on the top edge stands in the left third (steep at its left, a long ramp to the right, a big and a small light
+   and one screw); the hazard plate hangs in the right third (slanted at its left, one screw at its square right end).
+   Same pseudo-elements as above; .st-body::after (the right lens) is retired. Frame source 112x48, slices 18 26 18 46,
+   drawn 1:1 on desktop (outset 10px left, 6px right), 0.6 on phones. */
+html #hud {
+  --msg-asym-frame: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='112' height='48' viewBox='0 0 112 48'%3E %3Cdefs%3E %3ClinearGradient id='tg' gradientUnits='userSpaceOnUse' x1='0' y1='1' x2='0' y2='8.6'%3E%3Cstop offset='0' stop-color='%23eef0f3'/%3E%3Cstop offset='.3' stop-color='%23b4b7bf'/%3E%3Cstop offset='.7' stop-color='%237c7f8a'/%3E%3Cstop offset='1' stop-color='%23555863'/%3E%3C/linearGradient%3E %3ClinearGradient id='bg' gradientUnits='userSpaceOnUse' x1='0' y1='39.4' x2='0' y2='47'%3E%3Cstop offset='0' stop-color='%239a9ea7'/%3E%3Cstop offset='.45' stop-color='%236c6f7a'/%3E%3Cstop offset='1' stop-color='%233a3d46'/%3E%3C/linearGradient%3E %3CradialGradient id='sg' cx='.4' cy='.35' r='.7'%3E%3Cstop offset='0' stop-color='%23f2f3f5'/%3E%3Cstop offset='.6' stop-color='%239da1a9'/%3E%3Cstop offset='1' stop-color='%234a4d56'/%3E%3C/radialGradient%3E %3ClinearGradient id='hg' gradientUnits='userSpaceOnUse' x1='2' y1='0' x2='37' y2='0'%3E%3Cstop offset='0' stop-color='%23e2e5e9'/%3E%3Cstop offset='.22' stop-color='%23b3b6be'/%3E%3Cstop offset='.7' stop-color='%237a7d88'/%3E%3Cstop offset='1' stop-color='%2350535e'/%3E%3C/linearGradient%3E %3ClinearGradient id='cg' gradientUnits='userSpaceOnUse' x1='92' y1='0' x2='110' y2='0'%3E%3Cstop offset='0' stop-color='%23c4c7ce'/%3E%3Cstop offset='.45' stop-color='%238d909a'/%3E%3Cstop offset='1' stop-color='%23555863'/%3E%3C/linearGradient%3E %3CclipPath id='c'%3E%3Cpath d='M16.6 1.4 L107.4 1.4 L110.6 4.6 L110.6 30.4 L94.4 46.6 L4.6 46.6 L1.4 43.4 L1.4 16.6 Z'/%3E%3C/clipPath%3E %3Cmask id='m'%3E%3Crect width='112' height='48' fill='%23fff'/%3E%3Cpath d='M44 8.6 L89 8.6 L90 9.6 L90 36.4 L87 39.4 L42 39.4 L41 38.4 L41 11.6 Z' fill='%23000'/%3E%3C/mask%3E %3C/defs%3E %3Cg mask='url(%23m)'%3E %3Cpath d='M16 0 L108 0 L112 4 L112 31 L95 48 L4 48 L0 44 L0 16 Z' fill='%23120d18'/%3E %3Cg clip-path='url(%23c)'%3E %3Crect width='112' height='48' fill='%23686b76'/%3E %3Crect width='112' height='8.6' fill='url(%23tg)'/%3E %3Crect y='39.4' width='112' height='8.6' fill='url(%23bg)'/%3E %3Cpath d='M0 2.6 H112' stroke='%23fff' stroke-opacity='.55' stroke-width='.8'/%3E %3C/g%3E %3Cpath d='M44 8.6 L89 8.6 L90 9.6 L90 36.4 L87 39.4 L42 39.4 L41 38.4 L41 11.6 Z' fill='none' stroke='%23120d18' stroke-width='2.4'/%3E %3Cpath d='M17.1 2.6 L34 2.6 L37 5.6 L37 42.4 L34 45.4 L5.1 45.4 L2.6 42.9 L2.6 17.1 Z' fill='url(%23hg)' stroke='%23120d18' stroke-width='1.1'/%3E %3Cpath d='M3.8 17.3 L17.3 3.8 L33.6 3.8' fill='none' stroke='%23fff' stroke-opacity='.6' stroke-width='.9'/%3E %3Cpath d='M3.8 42.5 L5.6 44.2 L33.6 44.2' fill='none' stroke='%23120d18' stroke-opacity='.45' stroke-width='.9'/%3E %3Cpath d='M33.4 14 V36' stroke='%23120d18' stroke-opacity='.35' stroke-width='.9'/%3E%3Cpath d='M34.3 14 V36' stroke='%23fff' stroke-opacity='.25' stroke-width='.7'/%3E  %3Cpath d='M92.6 2.6 L106.9 2.6 L109.4 5.1 L109.4 29.9 L93.9 45.4 L92.6 45.4 Z' fill='url(%23cg)' stroke='%23120d18' stroke-width='1.1'/%3E %3Cpath d='M93.8 44 V3.8 L106.4 3.8' fill='none' stroke='%23fff' stroke-opacity='.45' stroke-width='.8'/%3E  %3Cpath d='M96 31.6 H103.4 M96 35.4 H99.6' stroke='%23120d18' stroke-width='1.6' stroke-linecap='round' stroke-opacity='.8'/%3E %3Cpath d='M96 32.6 H103.4 M96 36.4 H99.6' stroke='%23fff' stroke-width='.6' stroke-linecap='round' stroke-opacity='.25'/%3E %3C/g%3E %3Cpath d='M44 10 L89 10 M42.4 11.6 L42.4 38' fill='none' stroke='%230d0812' stroke-opacity='.85' stroke-width='1.6'/%3E %3Cpath d='M88.6 10.6 L88.6 36' stroke='%230d0812' stroke-opacity='.85' stroke-width='1.6'/%3E %3Cpath d='M42 38.3 L87 38.3' stroke='%23fff' stroke-opacity='.13' stroke-width='1'/%3E %3C/svg%3E");
+  --msg-asym-hump: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='22' viewBox='0 0 64 22'%3E %3Cdefs%3E %3ClinearGradient id='tg' gradientUnits='userSpaceOnUse' x1='0' y1='1' x2='0' y2='8.6'%3E%3Cstop offset='0' stop-color='%23eef0f3'/%3E%3Cstop offset='.3' stop-color='%23b4b7bf'/%3E%3Cstop offset='.7' stop-color='%237c7f8a'/%3E%3Cstop offset='1' stop-color='%23555863'/%3E%3C/linearGradient%3E %3ClinearGradient id='bg' gradientUnits='userSpaceOnUse' x1='0' y1='39.4' x2='0' y2='47'%3E%3Cstop offset='0' stop-color='%239a9ea7'/%3E%3Cstop offset='.45' stop-color='%236c6f7a'/%3E%3Cstop offset='1' stop-color='%233a3d46'/%3E%3C/linearGradient%3E %3CradialGradient id='sg' cx='.4' cy='.35' r='.7'%3E%3Cstop offset='0' stop-color='%23f2f3f5'/%3E%3Cstop offset='.6' stop-color='%239da1a9'/%3E%3Cstop offset='1' stop-color='%234a4d56'/%3E%3C/radialGradient%3E %3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23eef0f3'/%3E%3Cstop offset='.22' stop-color='%23b2b5bd'/%3E%3Cstop offset='.62' stop-color='%23757883'/%3E%3Cstop offset='1' stop-color='%234a4d57'/%3E%3C/linearGradient%3E %3ClinearGradient id='bz' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23eef0f3'/%3E%3Cstop offset='.3' stop-color='%23a5a9b1'/%3E%3Cstop offset='.7' stop-color='%235a5d67'/%3E%3Cstop offset='1' stop-color='%239a9ea6'/%3E%3C/linearGradient%3E %3Cfilter id='bl' x='-50%25' y='-50%25' width='200%25' height='200%25'%3E%3CfeGaussianBlur stdDeviation='1.4'/%3E%3C/filter%3E %3CradialGradient id='k1' gradientUnits='userSpaceOnUse' cx='20' cy='8.5' r='11'%3E%3Cstop offset='0' stop-color='%23eaffb4'/%3E%3Cstop offset='.35' stop-color='%23c4fb5c'/%3E%3Cstop offset='.7' stop-color='%23a6f52a'/%3E%3Cstop offset='1' stop-color='%233f9a14'/%3E%3C/radialGradient%3E%3CradialGradient id='k2' gradientUnits='userSpaceOnUse' cx='37.7' cy='9' r='6'%3E%3Cstop offset='0' stop-color='%23eaffb4'/%3E%3Cstop offset='.35' stop-color='%23c4fb5c'/%3E%3Cstop offset='.7' stop-color='%23a6f52a'/%3E%3Cstop offset='1' stop-color='%233f9a14'/%3E%3C/radialGradient%3E %3C/defs%3E %3Cpath d='M1 22 L6.2 2.8 Q6.8 1 8.8 1 L40 1 Q42 1 43.6 2.2 L63 22 Z' fill='url(%23g)'/%3E %3Cpath d='M1 22 L6.2 2.8 Q6.8 1 8.8 1 L40 1 Q42 1 43.6 2.2 L63 22' fill='none' stroke='%23120d18' stroke-width='1.6' stroke-linejoin='round'/%3E %3Cpath d='M8.2 3.4 H41' stroke='%23fff' stroke-opacity='.55'/%3E %3Cpath d='M45.4 5.6 L59.4 19.8' stroke='%23fff' stroke-opacity='.18'/%3E %3Cg%3E %3Crect x='8.30' y='2.80' width='23.40' height='12.40' rx='6.20' fill='%23a6f52a' fill-opacity='.5' filter='url(%23bl)'/%3E %3Crect x='9.5' y='4' width='21' height='10' rx='5.00' fill='%23120d18'/%3E %3Crect x='10.50' y='5.00' width='19.00' height='8.00' rx='4.00' fill='url(%23bz)'/%3E %3Crect x='11.70' y='6.20' width='16.60' height='5.60' rx='2.80' fill='%2310240a'/%3E %3Crect x='12.30' y='6.80' width='15.40' height='4.40' rx='2.20' fill='url(%23k1)'/%3E %3Crect x='13.50' y='7.40' width='7.15' height='1.10' rx='0.55' fill='%23fff' fill-opacity='.8'/%3E %3C/g%3E %3Cg%3E %3Crect x='31.80' y='4.30' width='11.90' height='9.40' rx='4.70' fill='%23a6f52a' fill-opacity='.5' filter='url(%23bl)'/%3E %3Crect x='33' y='5.5' width='9.5' height='7' rx='3.50' fill='%23120d18'/%3E %3Crect x='33.70' y='6.20' width='8.10' height='5.60' rx='2.80' fill='url(%23bz)'/%3E %3Crect x='34.54' y='7.04' width='6.42' height='3.92' rx='1.96' fill='%2310240a'/%3E %3Crect x='34.96' y='7.46' width='5.58' height='3.08' rx='1.54' fill='url(%23k2)'/%3E %3Crect x='36.16' y='8.06' width='1.75' height='0.77' rx='0.39' fill='%23fff' fill-opacity='.8'/%3E %3C/g%3E  %3C/svg%3E");
+  --msg-asym-hump-red: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='22' viewBox='0 0 64 22'%3E %3Cdefs%3E %3ClinearGradient id='tg' gradientUnits='userSpaceOnUse' x1='0' y1='1' x2='0' y2='8.6'%3E%3Cstop offset='0' stop-color='%23eef0f3'/%3E%3Cstop offset='.3' stop-color='%23b4b7bf'/%3E%3Cstop offset='.7' stop-color='%237c7f8a'/%3E%3Cstop offset='1' stop-color='%23555863'/%3E%3C/linearGradient%3E %3ClinearGradient id='bg' gradientUnits='userSpaceOnUse' x1='0' y1='39.4' x2='0' y2='47'%3E%3Cstop offset='0' stop-color='%239a9ea7'/%3E%3Cstop offset='.45' stop-color='%236c6f7a'/%3E%3Cstop offset='1' stop-color='%233a3d46'/%3E%3C/linearGradient%3E %3CradialGradient id='sg' cx='.4' cy='.35' r='.7'%3E%3Cstop offset='0' stop-color='%23f2f3f5'/%3E%3Cstop offset='.6' stop-color='%239da1a9'/%3E%3Cstop offset='1' stop-color='%234a4d56'/%3E%3C/radialGradient%3E %3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23eef0f3'/%3E%3Cstop offset='.22' stop-color='%23b2b5bd'/%3E%3Cstop offset='.62' stop-color='%23757883'/%3E%3Cstop offset='1' stop-color='%234a4d57'/%3E%3C/linearGradient%3E %3ClinearGradient id='bz' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23eef0f3'/%3E%3Cstop offset='.3' stop-color='%23a5a9b1'/%3E%3Cstop offset='.7' stop-color='%235a5d67'/%3E%3Cstop offset='1' stop-color='%239a9ea6'/%3E%3C/linearGradient%3E %3Cfilter id='bl' x='-50%25' y='-50%25' width='200%25' height='200%25'%3E%3CfeGaussianBlur stdDeviation='1.4'/%3E%3C/filter%3E %3CradialGradient id='k1' gradientUnits='userSpaceOnUse' cx='20' cy='8.5' r='11'%3E%3Cstop offset='0' stop-color='%23ffe4dc'/%3E%3Cstop offset='.35' stop-color='%23ff8a6a'/%3E%3Cstop offset='.7' stop-color='%23ff3b2e'/%3E%3Cstop offset='1' stop-color='%238c1010'/%3E%3C/radialGradient%3E%3CradialGradient id='k2' gradientUnits='userSpaceOnUse' cx='37.7' cy='9' r='6'%3E%3Cstop offset='0' stop-color='%23ffe4dc'/%3E%3Cstop offset='.35' stop-color='%23ff8a6a'/%3E%3Cstop offset='.7' stop-color='%23ff3b2e'/%3E%3Cstop offset='1' stop-color='%238c1010'/%3E%3C/radialGradient%3E %3C/defs%3E %3Cpath d='M1 22 L6.2 2.8 Q6.8 1 8.8 1 L40 1 Q42 1 43.6 2.2 L63 22 Z' fill='url(%23g)'/%3E %3Cpath d='M1 22 L6.2 2.8 Q6.8 1 8.8 1 L40 1 Q42 1 43.6 2.2 L63 22' fill='none' stroke='%23120d18' stroke-width='1.6' stroke-linejoin='round'/%3E %3Cpath d='M8.2 3.4 H41' stroke='%23fff' stroke-opacity='.55'/%3E %3Cpath d='M45.4 5.6 L59.4 19.8' stroke='%23fff' stroke-opacity='.18'/%3E %3Cg%3E %3Crect x='8.30' y='2.80' width='23.40' height='12.40' rx='6.20' fill='%23ff3b2e' fill-opacity='.5' filter='url(%23bl)'/%3E %3Crect x='9.5' y='4' width='21' height='10' rx='5.00' fill='%23120d18'/%3E %3Crect x='10.50' y='5.00' width='19.00' height='8.00' rx='4.00' fill='url(%23bz)'/%3E %3Crect x='11.70' y='6.20' width='16.60' height='5.60' rx='2.80' fill='%2310240a'/%3E %3Crect x='12.30' y='6.80' width='15.40' height='4.40' rx='2.20' fill='url(%23k1)'/%3E %3Crect x='13.50' y='7.40' width='7.15' height='1.10' rx='0.55' fill='%23fff' fill-opacity='.8'/%3E %3C/g%3E %3Cg%3E %3Crect x='31.80' y='4.30' width='11.90' height='9.40' rx='4.70' fill='%23ff3b2e' fill-opacity='.5' filter='url(%23bl)'/%3E %3Crect x='33' y='5.5' width='9.5' height='7' rx='3.50' fill='%23120d18'/%3E %3Crect x='33.70' y='6.20' width='8.10' height='5.60' rx='2.80' fill='url(%23bz)'/%3E %3Crect x='34.54' y='7.04' width='6.42' height='3.92' rx='1.96' fill='%2310240a'/%3E %3Crect x='34.96' y='7.46' width='5.58' height='3.08' rx='1.54' fill='url(%23k2)'/%3E %3Crect x='36.16' y='8.06' width='1.75' height='0.77' rx='0.39' fill='%23fff' fill-opacity='.8'/%3E %3C/g%3E  %3C/svg%3E");
+  --msg-asym-hazard: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='58' height='14' viewBox='0 0 58 14'%3E %3Cdefs%3E %3ClinearGradient id='tg' gradientUnits='userSpaceOnUse' x1='0' y1='1' x2='0' y2='8.6'%3E%3Cstop offset='0' stop-color='%23eef0f3'/%3E%3Cstop offset='.3' stop-color='%23b4b7bf'/%3E%3Cstop offset='.7' stop-color='%237c7f8a'/%3E%3Cstop offset='1' stop-color='%23555863'/%3E%3C/linearGradient%3E %3ClinearGradient id='bg' gradientUnits='userSpaceOnUse' x1='0' y1='39.4' x2='0' y2='47'%3E%3Cstop offset='0' stop-color='%239a9ea7'/%3E%3Cstop offset='.45' stop-color='%236c6f7a'/%3E%3Cstop offset='1' stop-color='%233a3d46'/%3E%3C/linearGradient%3E %3CradialGradient id='sg' cx='.4' cy='.35' r='.7'%3E%3Cstop offset='0' stop-color='%23f2f3f5'/%3E%3Cstop offset='.6' stop-color='%239da1a9'/%3E%3Cstop offset='1' stop-color='%234a4d56'/%3E%3C/radialGradient%3E %3ClinearGradient id='pg' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23d9dce1'/%3E%3Cstop offset='.35' stop-color='%239a9ea7'/%3E%3Cstop offset='1' stop-color='%234a4d57'/%3E%3C/linearGradient%3E %3Cpattern id='p' patternUnits='userSpaceOnUse' width='9' height='14' patternTransform='skewX(-38)'%3E%3Crect width='9' height='14' fill='%2316171d'/%3E%3Crect x='.5' width='4.6' height='14' fill='%233f9a14'/%3E%3Crect x='.9' width='3.8' height='14' fill='%23a6f52a'/%3E%3C/pattern%3E %3ClinearGradient id='sh' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='.28'/%3E%3Cstop offset='.45' stop-color='%23fff' stop-opacity='0'/%3E%3Cstop offset='1' stop-color='%23000' stop-opacity='.4'/%3E%3C/linearGradient%3E %3CclipPath id='w'%3E%3Cpath d='M6.2 3.4 L45 3.4 L45 10.6 L10.4 10.6 Z'/%3E%3C/clipPath%3E %3C/defs%3E %3Cpath d='M0 0 L58 0 L58 8.6 L52.6 14 L8.2 14 Z' fill='%23120d18'/%3E %3Cpath d='M2.4 1.3 L56.7 1.3 L56.7 8.1 L52.1 12.7 L9.1 12.7 Z' fill='url(%23pg)'/%3E %3Cpath d='M2.4 1.3 H56.7' stroke='%23fff' stroke-opacity='.5' stroke-width='.7'/%3E %3Cpath d='M5.4 2.6 L45.8 2.6 L45.8 11.4 L9.9 11.4 Z' fill='%23120d18'/%3E %3Cg clip-path='url(%23w)'%3E%3Crect width='58' height='14' fill='url(%23p)'/%3E%3Crect width='58' height='14' fill='url(%23sh)'/%3E%3C/g%3E  %3C/svg%3E");
+  --msg-asym-mini: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='10' viewBox='0 0 40 10'%3E %3Cdefs%3E %3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23eef0f3'/%3E%3Cstop offset='.3' stop-color='%23a9acb4'/%3E%3Cstop offset='1' stop-color='%235a5d67'/%3E%3C/linearGradient%3E %3ClinearGradient id='bz' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23eef0f3'/%3E%3Cstop offset='.3' stop-color='%23a5a9b1'/%3E%3Cstop offset='.7' stop-color='%235a5d67'/%3E%3Cstop offset='1' stop-color='%239a9ea6'/%3E%3C/linearGradient%3E %3Cfilter id='bl' x='-50%25' y='-50%25' width='200%25' height='200%25'%3E%3CfeGaussianBlur stdDeviation='1'/%3E%3C/filter%3E %3CradialGradient id='k1' gradientUnits='userSpaceOnUse' cx='12' cy='3.5' r='8'%3E%3Cstop offset='0' stop-color='%23eaffb4'/%3E%3Cstop offset='.35' stop-color='%23c4fb5c'/%3E%3Cstop offset='.7' stop-color='%23a6f52a'/%3E%3Cstop offset='1' stop-color='%233f9a14'/%3E%3C/radialGradient%3E %3C/defs%3E %3Cpath d='M.8 10 L3 1.6 Q3.3 .7 4.3 .7 L25 .7 Q26 .7 26.8 1.4 L39.2 10 Z' fill='url(%23g)' stroke='%23120d18' stroke-width='1.1' stroke-linejoin='round'/%3E %3Cg%3E %3Crect x='3.80' y='0.60' width='20.40' height='9.40' rx='4.70' fill='%23a6f52a' fill-opacity='.5' filter='url(%23bl)'/%3E %3Crect x='5' y='1.8' width='18' height='7' rx='3.50' fill='%23120d18'/%3E %3Crect x='5.70' y='2.50' width='16.60' height='5.60' rx='2.80' fill='url(%23bz)'/%3E %3Crect x='6.54' y='3.34' width='14.92' height='3.92' rx='1.96' fill='%2310240a'/%3E %3Crect x='6.96' y='3.76' width='14.08' height='3.08' rx='1.54' fill='url(%23k1)'/%3E %3Crect x='8.16' y='4.36' width='6.42' height='0.77' rx='0.39' fill='%23fff' fill-opacity='.8'/%3E %3C/g%3E %3C/svg%3E");
+  --msg-asym-mini-red: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='10' viewBox='0 0 40 10'%3E %3Cdefs%3E %3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23eef0f3'/%3E%3Cstop offset='.3' stop-color='%23a9acb4'/%3E%3Cstop offset='1' stop-color='%235a5d67'/%3E%3C/linearGradient%3E %3ClinearGradient id='bz' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23eef0f3'/%3E%3Cstop offset='.3' stop-color='%23a5a9b1'/%3E%3Cstop offset='.7' stop-color='%235a5d67'/%3E%3Cstop offset='1' stop-color='%239a9ea6'/%3E%3C/linearGradient%3E %3Cfilter id='bl' x='-50%25' y='-50%25' width='200%25' height='200%25'%3E%3CfeGaussianBlur stdDeviation='1'/%3E%3C/filter%3E %3CradialGradient id='k1' gradientUnits='userSpaceOnUse' cx='12' cy='3.5' r='8'%3E%3Cstop offset='0' stop-color='%23ffe4dc'/%3E%3Cstop offset='.35' stop-color='%23ff8a6a'/%3E%3Cstop offset='.7' stop-color='%23ff3b2e'/%3E%3Cstop offset='1' stop-color='%238c1010'/%3E%3C/radialGradient%3E %3C/defs%3E %3Cpath d='M.8 10 L3 1.6 Q3.3 .7 4.3 .7 L25 .7 Q26 .7 26.8 1.4 L39.2 10 Z' fill='url(%23g)' stroke='%23120d18' stroke-width='1.1' stroke-linejoin='round'/%3E %3Cg%3E %3Crect x='3.80' y='0.60' width='20.40' height='9.40' rx='4.70' fill='%23ff3b2e' fill-opacity='.5' filter='url(%23bl)'/%3E %3Crect x='5' y='1.8' width='18' height='7' rx='3.50' fill='%23120d18'/%3E %3Crect x='5.70' y='2.50' width='16.60' height='5.60' rx='2.80' fill='url(%23bz)'/%3E %3Crect x='6.54' y='3.34' width='14.92' height='3.92' rx='1.96' fill='%2310240a'/%3E %3Crect x='6.96' y='3.76' width='14.08' height='3.08' rx='1.54' fill='url(%23k1)'/%3E %3Crect x='8.16' y='4.36' width='6.42' height='0.77' rx='0.39' fill='%23fff' fill-opacity='.8'/%3E %3C/g%3E %3C/svg%3E");
+}
+html #hud .story { --msg-asym-glow: color-mix(in srgb, var(--inc-green) 8%, transparent); }
+html #hud .story.urgent { --msg-asym-glow: rgba(255, 90, 70, 0.12); }
+html #hud .story, html #hud .story.urgent {
+  border-image: var(--msg-asym-frame) 18 26 18 46 / 18px 26px 18px 46px / 0 6px 0 10px stretch;
+  background:
+    radial-gradient(ellipse 55% 80% at 22% 0%, var(--msg-asym-glow), transparent 70%) 27px 5px / calc(100% - 39px) calc(100% - 10px) no-repeat,
+    var(--msg-face) 27px 5px / calc(100% - 39px) calc(100% - 10px) no-repeat;
+  padding: 9px 24px 9px 40px;
+}
+/* The cowling, in the left third, its steep side just past the housing. */
+html #hud .story::before {
+  left: 28px; top: -12px; width: 64px; height: 22px; transform: none;
+  background: var(--msg-asym-hump) 0 0 / 100% 100% no-repeat;
+}
+html #hud .story.urgent::before { background-image: var(--msg-asym-hump-red); }
+/* The hazard plate, in the right third. */
+html #hud .story::after {
+  left: auto; right: 22px; bottom: -7px; width: 58px; height: 14px; transform: none;
+  background: var(--msg-asym-hazard) 0 0 / 100% 100% no-repeat;
+}
+/* The one lens, in the left housing, a little bigger than the old pair. */
+html #hud .story .st-body::before {
+  left: 4px; width: 12px; height: clamp(20px, calc(100% - 40px), 30px); border-radius: 6px;
+}
+html #hud .story .st-body::after { content: none; }
+/* Narrow windows with a mouse (640px and less): the banner sits just under the player card, whose hazard tab hangs into
+   the gap; the cowling comes down 4px, a size smaller, so it clears that tab (its foot stays on the rim). */
+@media (max-width: 640px) {
+  html #hud .story::before { top: -8px; width: 52px; height: 18px; }
+}
+
+/* Phones: the same frame at 0.6, the lens on the left only. */
+html #hud.touch .story, html #hud.touch .story.urgent {
+  border-image: var(--msg-asym-frame) 18 26 18 46 / 11px 16px 11px 28px / 0 4px 0 6px stretch;
+  background:
+    radial-gradient(ellipse 55% 80% at 22% 0%, var(--msg-asym-glow), transparent 70%) 16px 3px / calc(100% - 24px) calc(100% - 6px) no-repeat,
+    var(--msg-face) 16px 3px / calc(100% - 24px) calc(100% - 6px) no-repeat;
+}
+html #hud.touch .story:not(.pinned) { padding: 7px 16px 7px 25px; }
+html #hud.touch .story.pinned { padding: 10px 16px 10px 25px; }
+html #hud.touch .story .st-body::before { left: 3px; width: 7px; height: clamp(13px, calc(100% - 22px), 26px); border-radius: 3.5px; }
+html #hud.touch .story .st-body::after { content: none; }
+/* A low cowling with one light on the top rim's left third and a small hazard plate under the right third, each
+   standing out 2-3px at most. */
+html #hud.touch .story::before {
+  content: ''; left: 16px; top: -2px; width: 40px; height: 10px;
+  background: var(--msg-asym-mini) 0 0 / 100% 100% no-repeat;
+}
+html #hud.touch .story.urgent::before { background-image: var(--msg-asym-mini-red); }
+html #hud.touch .story::after { display: block; right: 13px; bottom: -3px; width: 35px; height: 8.5px; }
+
+/* ---------- the carry chip, built lopsided ----------
+   Still metal only, no green (the user's silver lining): one 9-slice frame, face included, whose ends differ. Left: a
+   heavy steel bracket clamped over the end, 2px proud of the rim, a big top-left chamfer, two screws. Right: a slim
+   steel cap with one small screw, a tight top-right chamfer and a big bottom-right one. A small strap clips the top rim
+   in the right third (.prompt::before). The key cap's corners follow the same diagonal (round top-left and bottom-right). */
+html #hud .prompt {
+  border: 0 solid transparent; border-radius: 0; box-shadow: none; background: none;
+  border-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='40' viewBox='0 0 160 40'%3E%3Cdefs%3E%3ClinearGradient id='fc' gradientUnits='userSpaceOnUse' x1='0' y1='7' x2='0' y2='33'%3E%3Cstop offset='0' stop-color='%234a2160'/%3E%3Cstop offset='1' stop-color='%232a1038'/%3E%3C/linearGradient%3E%3ClinearGradient id='sv' gradientUnits='userSpaceOnUse' x1='0' y1='2' x2='0' y2='38'%3E%3Cstop offset='0' stop-color='%23f1f3f6'/%3E%3Cstop offset='.3' stop-color='%23cfd3da'/%3E%3Cstop offset='.7' stop-color='%23b4b8c0'/%3E%3Cstop offset='1' stop-color='%238a8e97'/%3E%3C/linearGradient%3E%3ClinearGradient id='st' gradientUnits='userSpaceOnUse' x1='0' y1='0' x2='0' y2='40'%3E%3Cstop offset='0' stop-color='%23e6e8ec'/%3E%3Cstop offset='.18' stop-color='%23b9bbc2'/%3E%3Cstop offset='.45' stop-color='%2383858f'/%3E%3Cstop offset='.75' stop-color='%235d5f6b'/%3E%3Cstop offset='1' stop-color='%23363843'/%3E%3C/linearGradient%3E%3ClinearGradient id='cp' gradientUnits='userSpaceOnUse' x1='0' y1='7' x2='0' y2='33'%3E%3Cstop offset='0' stop-color='%23d4d7dd'/%3E%3Cstop offset='.5' stop-color='%239a9ea7'/%3E%3Cstop offset='1' stop-color='%235d5f6b'/%3E%3C/linearGradient%3E%3ClinearGradient id='sh' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='%23120d18' stop-opacity='.55'/%3E%3Cstop offset='1' stop-color='%23120d18' stop-opacity='0'/%3E%3C/linearGradient%3E%3CclipPath id='cc'%3E%3Cpath d='M13.07,7 L153.93,7 L155,8.07 L155,23.93 L145.93,33 L6.07,33 L6,32.93 L6,14.07 L13.07,7Z'/%3E%3C/clipPath%3E%3ClinearGradient id='sa0' gradientUnits='userSpaceOnUse' x1='0' y1='8.85' x2='0' y2='13.55'%3E%3Cstop offset='0' stop-color='%232a2c33'/%3E%3Cstop offset='1' stop-color='%239da1a9'/%3E%3C/linearGradient%3E%3CradialGradient id='sb0' gradientUnits='userSpaceOnUse' cx='7.78' cy='10.26' r='3.53'%3E%3Cstop offset='0' stop-color='%23ffffff'/%3E%3Cstop offset='0.3' stop-color='%23d9dce1'/%3E%3Cstop offset='0.7' stop-color='%23868a93'/%3E%3Cstop offset='1' stop-color='%2343464e'/%3E%3C/radialGradient%3E%3ClinearGradient id='sa1' gradientUnits='userSpaceOnUse' x1='0' y1='26.45' x2='0' y2='31.15'%3E%3Cstop offset='0' stop-color='%232a2c33'/%3E%3Cstop offset='1' stop-color='%239da1a9'/%3E%3C/linearGradient%3E%3CradialGradient id='sb1' gradientUnits='userSpaceOnUse' cx='7.78' cy='27.86' r='3.53'%3E%3Cstop offset='0' stop-color='%23ffffff'/%3E%3Cstop offset='0.3' stop-color='%23d9dce1'/%3E%3Cstop offset='0.7' stop-color='%23868a93'/%3E%3Cstop offset='1' stop-color='%2343464e'/%3E%3C/radialGradient%3E%3ClinearGradient id='sa2' gradientUnits='userSpaceOnUse' x1='0' y1='9.84' x2='0' y2='13.36'%3E%3Cstop offset='0' stop-color='%232a2c33'/%3E%3Cstop offset='1' stop-color='%239da1a9'/%3E%3C/linearGradient%3E%3CradialGradient id='sb2' gradientUnits='userSpaceOnUse' cx='150.78' cy='10.89' r='2.65'%3E%3Cstop offset='0' stop-color='%23ffffff'/%3E%3Cstop offset='0.3' stop-color='%23d9dce1'/%3E%3Cstop offset='0.7' stop-color='%23868a93'/%3E%3Cstop offset='1' stop-color='%2343464e'/%3E%3C/radialGradient%3E%3C/defs%3E%3Cpath d='M11,2 L156,2 L160,6 L160,26 L148,38 L4,38 L1,35 L1,12 L11,2Z' fill='%23120d18'/%3E%3Cpath d='M11.41,3 L155.59,3 L159,6.41 L159,25.59 L147.59,37 L4.41,37 L2,34.59 L2,12.41 L11.41,3Z' fill='%236f717c'/%3E%3Cpath d='M11.83,4 L155.17,4 L158,6.83 L158,25.17 L147.17,36 L4.83,36 L3,34.17 L3,12.83 L11.83,4Z' fill='url(%23sv)'/%3E%3Cpath d='M12.66,6 L154.34,6 L156,7.66 L156,24.34 L146.34,34 L5.66,34 L5,33.34 L5,13.66 L12.66,6Z' fill='%23120d18'/%3E%3Cpath d='M13.07,7 L153.93,7 L155,8.07 L155,23.93 L145.93,33 L6.07,33 L6,32.93 L6,14.07 L13.07,7Z' fill='url(%23fc)'/%3E%3Cg clip-path='url(%23cc)'%3E%3Crect x='6' y='7' width='149' height='1' fill='%23fff' fill-opacity='.12'/%3E%3Crect x='17' y='7' width='4' height='26' fill='url(%23sh)'/%3E%3Crect x='147' y='7' width='9' height='26' fill='%23120d18'/%3E%3Crect x='148' y='7' width='8' height='26' fill='url(%23cp)'/%3E%3Crect x='148' y='7' width='1' height='26' fill='%23fff' fill-opacity='.35'/%3E%3C/g%3E%3Cpath d='M8,0 L15.5,0 L17,1.5 L17,38.5 L15.5,40 L2.5,40 L0,37.5 L0,8 L8,0Z' fill='%23120d18'/%3E%3Cpath d='M8.41,1 L15.09,1 L16,1.91 L16,38.09 L15.09,39 L2.91,39 L1,37.09 L1,8.41 L8.41,1Z' fill='url(%23st)'/%3E%3Cpath d='M1.6,8.41 L8.41,1.6 L15,1.6' fill='none' stroke='%23fff' stroke-opacity='.55' stroke-width='1'/%3E%3Cpath d='M15.5,3 L15.5,37' stroke='%232a2c33' stroke-opacity='.5' stroke-width='1'/%3E%3C/svg%3E") 16 22 16 23 fill / 16px 22px 16px 23px / 7px 5px 7px 6px stretch;
+  min-height: 26px; padding: 4px 14px 4px 16px;
+}
+html #hud .prompt::before {
+  content: ''; position: absolute; left: 67%; top: -10px; width: 19px; height: 12px; pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='19' height='12' viewBox='0 0 19 12'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23e6e8ec'/%3E%3Cstop offset='.18' stop-color='%23b9bbc2'/%3E%3Cstop offset='.45' stop-color='%2383858f'/%3E%3Cstop offset='.75' stop-color='%235d5f6b'/%3E%3Cstop offset='1' stop-color='%23363843'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0.5,11.5 L0.5,5.5 L5.5,0.5 L18,0.5 L18.5,1 L18.5,11.5Z' fill='url(%23g)' stroke='%23120d18' stroke-width='1'/%3E%3Cpath d='M1.6,5.9 L6,1.5 L17.5,1.5' fill='none' stroke='%23fff' stroke-opacity='.55' stroke-width='.8'/%3E%3Crect x='7.5' y='2.8' width='8' height='2.2' rx='1.1' fill='%23120d18'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+}
+html #hud .prompt kbd { border-radius: 6px 2px 6px 2px; }
+
+/* The banner's top piece is a vent plate, not the cowling with its green lights (the user, 2026-11-29: "change the top
+   element"): a low steel tab, steep at its left and ramped at its right like the rest of the lopsided banner, with three
+   dark grille slots and one screw. Same place (the left third); the same plate when urgent; smaller on phones. */
+html #hud { --msg-top-vent: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='18' viewBox='0 0 64 18'%3E %3Cdefs%3E%3ClinearGradient id='s' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23dfe3e7'/%3E%3Cstop offset='.45' stop-color='%238e929b'/%3E%3Cstop offset='1' stop-color='%233f424b'/%3E%3C/linearGradient%3E%3C/defs%3E %3Cpath d='M2.5 17.5 L9 2.5 L46 2.5 L62 17.5 Z' fill='url%28%23s%29' stroke='%23120d18' stroke-width='1.6' stroke-linejoin='round'/%3E %3Cpath d='M9.8 4 L45.4 4' stroke='%23ffffff' stroke-opacity='.55' stroke-width='1'/%3E %3Cg fill='%231a1420'%3E%3Crect x='14' y='6.5' width='4' height='8.5' rx='1.6'/%3E%3Crect x='21' y='6.5' width='4' height='8.5' rx='1.6'/%3E%3Crect x='28' y='6.5' width='4' height='8.5' rx='1.6'/%3E%3C/g%3E %3Cg stroke='%23f2f4f6' stroke-opacity='.45' stroke-width='.8'%3E%3Cpath d='M14.4 15.6 H17.6'/%3E%3Cpath d='M21.4 15.6 H24.6'/%3E%3Cpath d='M28.4 15.6 H31.6'/%3E%3C/g%3E %3Ccircle cx='41' cy='10.5' r='2.7' fill='%23b3b6bd' stroke='%23120d18' stroke-width='1'/%3E%3Cpath d='M39.4 11.6 L42.6 9.4' stroke='%233f424b' stroke-width='.9'/%3E %3C/svg%3E"); }
+html #hud .story::before, html #hud .story.urgent::before {
+  left: 28px; top: -10px; width: 64px; height: 18px; transform: none;
+  background: var(--msg-top-vent) 0 0 / 100% 100% no-repeat;
+}
+@media (max-width: 640px) { html #hud .story::before, html #hud .story.urgent::before { top: -8px; width: 52px; height: 15px; } }
+html #hud.touch .story::before, html #hud.touch .story.urgent::before {
+  content: ''; width: 40px; height: 11px; top: -6px; background: var(--msg-top-vent) 0 0 / 100% 100% no-repeat;
+}
+
+/* The carry chip's border is just a metallic line (the user, 2026-11-29): no brackets, caps, screws or strap. A purple
+   face, softly rounded, ringed by a thin silver line with a darker ink edge outside it so it reads on the snow. */
+html #hud .prompt {
+  border-image: none; border: 0; border-radius: 7px;
+  background: linear-gradient(180deg, #4a2160, #2a1038);
+  box-shadow: 0 0 0 1px #120d18, 0 0 0 2.5px #c9ced6, 0 0 0 3.5px #5a5d67;
+  padding: 4px 12px;
+}
+html #hud .prompt::before, html #hud .prompt::after { content: none; }
+html #hud .prompt kbd { border-radius: 5px; }
+
+/* No top or bottom piece on the story banner (the user, 2026-11-29: "remove this top and bottom element"): the vent
+   plate on its top rim and the hazard plate in its bottom rim go, on desktop and phones, urgent or not. The frame,
+   its housings and the lens stay. */
+html #hud .story::before, html #hud .story.urgent::before, html #hud .story::after, html #hud .story.urgent::after,
+html #hud.touch .story::before, html #hud.touch .story.urgent::before, html #hud.touch .story::after, html #hud.touch .story.urgent::after {
+  content: none;
+}
+
+/* The step's progress bar keeps clear of the frame (the user, 2026-11-29: it ran into the face's bottom and right edges):
+   pulled in at both ends and lifted off the bottom, so a band of purple shows all round it. */
+html #hud .story .st-bar, html #hud .story.urgent .st-bar { margin: 6px 12px 0 4px; }
+html #hud .story:not(.hidden), html #hud .story.urgent:not(.hidden) { padding-bottom: 14px; }
+html #hud.touch .story .st-bar, html #hud.touch .story.urgent .st-bar { margin: 4px 9px 0 3px; }
+html #hud.touch .story:not(.hidden), html #hud.touch .story.urgent:not(.hidden) { padding-bottom: 10px; }
+
+/* No left housing on the story banner (the user, 2026-11-29: "remove this element from the notification bar", the heavy
+   left end with the green lens): the frame's left end is now a slim rim like the top and bottom, with the deep top-left
+   chamfer kept, and the window runs out to it; the right cap stays. The lens (.st-body::before) goes too. Frame source
+   112x48, slices 18 26 18 20, drawn 1:1 on desktop (outset 6px right only), 0.6 on phones; the purple face starts under
+   the window's left edge, its corner inside the chamfer. Padding changes on the left only (the .st-bar block above owns
+   the bottom). */
+html #hud { --msg-frame-slim: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='112' height='48' viewBox='0 0 112 48'%3E %3Cdefs%3E %3ClinearGradient id='tg' gradientUnits='userSpaceOnUse' x1='0' y1='1' x2='0' y2='8.6'%3E%3Cstop offset='0' stop-color='%23eef0f3'/%3E%3Cstop offset='.3' stop-color='%23b4b7bf'/%3E%3Cstop offset='.7' stop-color='%237c7f8a'/%3E%3Cstop offset='1' stop-color='%23555863'/%3E%3C/linearGradient%3E %3ClinearGradient id='bg' gradientUnits='userSpaceOnUse' x1='0' y1='39.4' x2='0' y2='47'%3E%3Cstop offset='0' stop-color='%239a9ea7'/%3E%3Cstop offset='.45' stop-color='%236c6f7a'/%3E%3Cstop offset='1' stop-color='%233a3d46'/%3E%3C/linearGradient%3E %3CradialGradient id='sg' cx='.4' cy='.35' r='.7'%3E%3Cstop offset='0' stop-color='%23f2f3f5'/%3E%3Cstop offset='.6' stop-color='%239da1a9'/%3E%3Cstop offset='1' stop-color='%234a4d56'/%3E%3C/radialGradient%3E  %3ClinearGradient id='cg' gradientUnits='userSpaceOnUse' x1='92' y1='0' x2='110' y2='0'%3E%3Cstop offset='0' stop-color='%23c4c7ce'/%3E%3Cstop offset='.45' stop-color='%238d909a'/%3E%3Cstop offset='1' stop-color='%23555863'/%3E%3C/linearGradient%3E %3ClinearGradient id='lg' gradientUnits='userSpaceOnUse' x1='0' y1='0' x2='8.6' y2='0'%3E%3Cstop offset='0' stop-color='%23dfe2e6'/%3E%3Cstop offset='.4' stop-color='%239a9ea7'/%3E%3Cstop offset='1' stop-color='%235d606b'/%3E%3C/linearGradient%3E %3CclipPath id='c'%3E%3Cpath d='M16.6 1.4 L107.4 1.4 L110.6 4.6 L110.6 30.4 L94.4 46.6 L4.6 46.6 L1.4 43.4 L1.4 16.6 Z'/%3E%3C/clipPath%3E %3Cmask id='m'%3E%3Crect width='112' height='48' fill='%23fff'/%3E%3Cpath d='M18 8.6 L89 8.6 L90 9.6 L90 36.4 L87 39.4 L9.6 39.4 L8.6 38.4 L8.6 18 Z' fill='%23000'/%3E%3C/mask%3E %3C/defs%3E %3Cg mask='url(%23m)'%3E %3Cpath d='M16 0 L108 0 L112 4 L112 31 L95 48 L4 48 L0 44 L0 16 Z' fill='%23120d18'/%3E %3Cg clip-path='url(%23c)'%3E %3Crect width='112' height='48' fill='%23686b76'/%3E %3Crect width='8.6' height='48' fill='url(%23lg)'/%3E %3Crect width='112' height='8.6' fill='url(%23tg)'/%3E %3Crect y='39.4' width='112' height='8.6' fill='url(%23bg)'/%3E %3Cpath d='M0 2.6 H112' stroke='%23fff' stroke-opacity='.55' stroke-width='.8'/%3E %3Cpath d='M2.6 43 V17.1 L17.1 2.6' fill='none' stroke='%23fff' stroke-opacity='.5' stroke-width='.8'/%3E %3C/g%3E %3Cpath d='M18 8.6 L89 8.6 L90 9.6 L90 36.4 L87 39.4 L9.6 39.4 L8.6 38.4 L8.6 18 Z' fill='none' stroke='%23120d18' stroke-width='2.4'/%3E      %3Cpath d='M92.6 2.6 L106.9 2.6 L109.4 5.1 L109.4 29.9 L93.9 45.4 L92.6 45.4 Z' fill='url(%23cg)' stroke='%23120d18' stroke-width='1.1'/%3E %3Cpath d='M93.8 44 V3.8 L106.4 3.8' fill='none' stroke='%23fff' stroke-opacity='.45' stroke-width='.8'/%3E  %3Cpath d='M96 31.6 H103.4 M96 35.4 H99.6' stroke='%23120d18' stroke-width='1.6' stroke-linecap='round' stroke-opacity='.8'/%3E %3Cpath d='M96 32.6 H103.4 M96 36.4 H99.6' stroke='%23fff' stroke-width='.6' stroke-linecap='round' stroke-opacity='.25'/%3E %3C/g%3E %3Cpath d='M89 10 L18.6 10 L10 18.6 L10 38' fill='none' stroke='%230d0812' stroke-opacity='.85' stroke-width='1.6'/%3E %3Cpath d='M88.6 10.6 L88.6 36' stroke='%230d0812' stroke-opacity='.85' stroke-width='1.6'/%3E %3Cpath d='M9.6 38.3 L87 38.3' stroke='%23fff' stroke-opacity='.13' stroke-width='1'/%3E %3C/svg%3E"); }
+html #hud .story, html #hud .story.urgent {
+  border-image: var(--msg-frame-slim) 18 26 18 20 / 18px 26px 18px 20px / 0 6px 0 0 stretch;
+  background:
+    radial-gradient(ellipse 55% 80% at 22% 0%, var(--msg-asym-glow), transparent 70%) 8px 8px / calc(100% - 20px) calc(100% - 16px) no-repeat,
+    var(--msg-face) 8px 8px / calc(100% - 20px) calc(100% - 16px) no-repeat;
+  padding-left: 18px;
+}
+html #hud .story .st-body::before, html #hud.touch .story .st-body::before { content: none; }
+html #hud.touch .story, html #hud.touch .story.urgent {
+  border-image: var(--msg-frame-slim) 18 26 18 20 / 11px 16px 11px 12px / 0 4px 0 0 stretch;
+  background:
+    radial-gradient(ellipse 55% 80% at 22% 0%, var(--msg-asym-glow), transparent 70%) 5px 5px / calc(100% - 13px) calc(100% - 10px) no-repeat,
+    var(--msg-face) 5px 5px / calc(100% - 13px) calc(100% - 10px) no-repeat;
+}
+html #hud.touch .story:not(.pinned), html #hud.touch .story.pinned { padding-left: 12px; }

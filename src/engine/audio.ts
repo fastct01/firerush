@@ -1,9 +1,11 @@
 /**
  * Sound effects with WebAudio: recorded clips (ElevenLabs) for footsteps, falling trees and the
- * "done" chimes; everything else is synthesised (filtered noise bursts + pitch-dropping
+ * bell and goal chimes; the axe chop, the axe striking an animal, an animal falling in the snow
+ * and the story's "done" tick are modelled sample by sample (synth.ts); everything else is synthesised (filtered noise bursts + pitch-dropping
  * oscillators). Browsers only allow audio after a user gesture, so the context is resumed on
  * the first input.
  */
+import { bodyFallTake, builtTake, chopTake, fizzleTake, hearthHitTake, hitTake, tickTake } from './synth';
 
 /** Loudness of the snow footsteps (0.5 = half of what they were). */
 const FOOTSTEP_VOLUME = 0.5;
@@ -25,7 +27,7 @@ export class Sfx {
       if (!AC) return null;
       this.ctx = new AC();
       this.master = this.ctx.createGain();
-      this.master.gain.value = 0.55;
+      this.master.gain.value = 0.4; // everything, about 3 dB quieter than the 0.55 it was until 2026-11-27
       this.master.connect(this.ctx.destination);
       const len = this.ctx.sampleRate;
       this.noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
@@ -33,6 +35,7 @@ export class Sfx {
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
       void this.loadSteps(this.ctx);
       void this.loadClips(this.ctx);
+      this.warm(this.ctx);
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume();
     return this.ctx;
@@ -64,15 +67,29 @@ export class Sfx {
 
   /**
    * Recorded one-shots (ElevenLabs sound effects, made by tools/gen_sfx.py): the trunk cracking as
-   * a tree goes over and it crashing into the snow, and the three "done" chimes. Each entry: file,
+   * a tree goes over and it crashing into the snow, and the bell and goal chimes. Each entry: file,
    * gain (evens out loudness), start offset (s).
    */
   private static readonly CLIPS = {
     treeFall: [['treefall1.mp3', 1.7, 0], ['treefall2.mp3', 1.0, 0], ['treefall3.mp3', 1.7, 0]],
-    treeLand: [['treeland2.mp3', 1.5, 0.03], ['treeland3.mp3', 1.2, 0]],
-    taskDone: [['taskdone3.mp3', 0.5, 0]],
+    // The crash was the loudest thing in the game (and clipped): about 6 dB down since 2026-11-27, to sit with the rest.
+    treeLand: [['treeland2.mp3', 0.8, 0.03], ['treeland3.mp3', 0.6, 0]],
     goalDone: [['goaldone3.mp3', 1.4, 0]],
     built: [['built1.mp3', 0.75, 0]],
+    // The axe biting into a tree: the user's own recording (tools/sfx-source/chop-original.mp3, its
+    // half second of lead-in silence trimmed so the hit lands with the swing), level-matched to the
+    // modelled chop it replaces.
+    chop: [['chop1.mp3', 1.56, 0]], // twice as loud since 2026-11-28 (0.6, then 0.78)
+    // A step of the story ticked off: icicles (taskDone). Until tools/gen_sfx.py has made them
+    // (stepdone), the modelled marimba tick plays.
+    stepDone: [['stepdone1.mp3', 0.6, 0], ['stepdone2.mp3', 0.6, 0], ['stepdone3.mp3', 0.6, 0], ['stepdone4.mp3', 0.6, 0]],
+    // An animal's body hitting the snow, in three weights (animalFall picks one by size). Until
+    // tools/gen_sfx.py has made them (bodylight, bodymid, bodyheavy), the synthesised flump plays.
+    // The heavy ones (a bear and anything bigger) are cut from the ElevenLabs tree-crash takes for
+    // now: the whump without the branches, pitched down (tools/derive_bodyfall.py).
+    bodyLight: [['bodylight1.mp3', 0.55, 0], ['bodylight2.mp3', 0.55, 0], ['bodylight3.mp3', 0.55, 0], ['bodylight4.mp3', 0.55, 0]],
+    bodyMid: [['bodymid1.mp3', 0.8, 0], ['bodymid2.mp3', 0.8, 0], ['bodymid3.mp3', 0.8, 0], ['bodymid4.mp3', 0.8, 0]],
+    bodyHeavy: [['bodyheavy1.mp3', 1.1, 0], ['bodyheavy2.mp3', 1.1, 0], ['bodyheavy3.mp3', 1.1, 0], ['bodyheavy4.mp3', 1.1, 0]],
   } as const;
   private clips: Partial<Record<keyof typeof Sfx.CLIPS, { buf: AudioBuffer; gain: number; offset: number }[]>> = {};
 
@@ -93,18 +110,18 @@ export class Sfx {
 
   /**
    * Play a random take of a recorded clip, a little higher or lower each time unless `tuned`
-   * (the chimes keep their pitch). False if it has not loaded yet.
+   * (the chimes keep their pitch), at `rate` and `gain` on top. False if it has not loaded yet.
    */
-  private clip(name: keyof typeof Sfx.CLIPS, tuned = false): boolean {
+  private clip(name: keyof typeof Sfx.CLIPS, tuned = false, rate = 1, gain = 1): boolean {
     const ctx = this.ready(); if (!ctx) return true;
     const takes = this.clips[name];
     if (!takes?.length) return false;
     const c = takes[Math.floor(Math.random() * takes.length)];
     const src = ctx.createBufferSource();
     src.buffer = c.buf;
-    src.playbackRate.value = tuned ? 1 : 0.94 + Math.random() * 0.12;
+    src.playbackRate.value = rate * (tuned ? 1 : 0.94 + Math.random() * 0.12);
     const g = ctx.createGain();
-    g.gain.value = c.gain;
+    g.gain.value = c.gain * gain;
     src.connect(g).connect(this.master!);
     src.start(ctx.currentTime, c.offset);
     return true;
@@ -175,15 +192,118 @@ export class Sfx {
     o.stop(t + dur + 0.02);
   }
 
-  /** Axe biting into wood: a sharp crack, a woody knock and a low thump. */
-  chop(): void {
+  /** Takes of the modelled sounds (synth.ts), each rendered once and replayed. */
+  private chops: AudioBuffer[] = [];
+  private ticks: AudioBuffer[] = [];
+  private builts: AudioBuffer[] = [];
+  /**
+   * Your axe hitting an animal (hitTake), by what it is: its cry, its size, and how loud it plays.
+   * main.ts picks one from the hit's cue.
+   */
+  static readonly HIT = {
+    yelpSmall: { cry: 'yelp', size: 0.13, gain: 1.0 }, yelp: { cry: 'yelp', size: 0.3, gain: 1.0 },
+    grunt: { cry: 'grunt', size: 0.75, gain: 1.0 }, bleat: { cry: 'bleat', size: 0.3, gain: 1.0 },
+    moose: { cry: 'bleat', size: 0.8, gain: 1.0 }, squeal: { cry: 'squeal', size: 0, gain: 1.2 },
+    caw: { cry: 'caw', size: 0, gain: 1.2 }, gas: { cry: 'gas', size: 0, gain: 1.0 },
+  } as const;
+  private hits: Record<HitKind, AudioBuffer[]> = { yelpSmall: [], yelp: [], grunt: [], bleat: [], moose: [], squeal: [], caw: [], gas: [] };
+  /** Animal falls by weight: a hare, a wolf or deer, a bear or moose (bodyFallTake's weight). */
+  private static readonly FALL_WEIGHT = { light: 0.15, mid: 0.5, heavy: 0.9 } as const;
+  private falls: Record<keyof typeof Sfx.FALL_WEIGHT, AudioBuffer[]> = { light: [], mid: [], heavy: [] };
+  /** The furnace being broken (hearthHitTake) and a small fire put out (fizzleTake). */
+  private hearths: AudioBuffer[] = [];
+  private fizzles: AudioBuffer[] = [];
+  private lastHearth = 0;
+  private lastTake = new Map<AudioBuffer[], number>();
+
+  /** Render the modelled takes one at a time, a frame or two apart, so the first click never stalls. */
+  private warm(ctx: AudioContext): void {
+    const jobs: (() => void)[] = [];
+    for (let i = 0; i < 6; i++) {
+      jobs.push(() => this.chops.push(this.render(ctx, chopTake)));
+      if (i % 2 === 0) jobs.push(() => this.ticks.push(this.render(ctx, tickTake)));
+      if (i % 2 === 1) jobs.push(() => this.builts.push(this.render(ctx, builtTake)));
+      if (i < 2) for (const k of Object.keys(Sfx.HIT) as HitKind[]) jobs.push(() => this.hits[k].push(this.render(ctx, this.hitOf(k))));
+      if (i < 3) for (const k of ['light', 'mid', 'heavy'] as const) jobs.push(() => this.falls[k].push(this.render(ctx, this.fallOf(k))));
+      if (i < 3) jobs.push(() => this.hearths.push(this.render(ctx, hearthHitTake)));
+      if (i < 2) jobs.push(() => this.fizzles.push(this.render(ctx, fizzleTake)));
+    }
+    const next = () => { jobs.shift()?.(); if (jobs.length) setTimeout(next, 30); };
+    setTimeout(next, 0);
+  }
+
+  private render(ctx: AudioContext, take: (sr: number) => Float32Array): AudioBuffer {
+    const data = take(ctx.sampleRate);
+    const buf = ctx.createBuffer(1, data.length, ctx.sampleRate);
+    buf.getChannelData(0).set(data);
+    return buf;
+  }
+
+  private fallOf(k: keyof typeof Sfx.FALL_WEIGHT): (sr: number) => Float32Array {
+    return (sr) => bodyFallTake(sr, Math.random, Sfx.FALL_WEIGHT[k]);
+  }
+
+  /**
+   * The furnace being broken by a mutant at it (synth.ts hearthHitTake, remodelled 2026-11-29 to sound real):
+   * a padded body slamming into stone, the iron door clattering in its hinges, and the fire inside pushed
+   * into a whoomph, crackle pops and sparks. A pack chewing at it all at once would be one long clatter,
+   * so no more than one starts every 120 ms. Before 2026-11-28 this was the hammer knock.
+   */
+  hearthHit(): void {
     const ctx = this.ready(); if (!ctx) return;
-    const t = ctx.currentTime;
-    const p = 0.92 + Math.random() * 0.16;
-    this.burst(t, 0.035, 'highpass', 2500, 0.7, 0.5);
-    this.burst(t, 0.13, 'bandpass', 900 * p, 2.2, 0.9);
-    this.tone(t, 0.16, 'sine', 210 * p, 70, 0.75);
-    this.tone(t, 0.06, 'triangle', 520 * p, 300, 0.25);
+    if (ctx.currentTime - this.lastHearth < 0.12) return;
+    this.lastHearth = ctx.currentTime;
+    this.take(ctx, this.hearths, hearthHitTake, 1.0, 0.94 + Math.random() * 0.12); // 1.3 before: the new take is ~30% louder (RMS)
+  }
+
+  /** A small fire put out (the fume rolling over a campfire, a heater or a lamp): steam hissing off it (synth.ts fizzleTake). */
+  fizzle(): void {
+    const ctx = this.ready(); if (!ctx) return;
+    this.take(ctx, this.fizzles, fizzleTake, 0.6, 0.95 + Math.random() * 0.1);
+  }
+
+  /** Play a take from `pool` (rendering one now if none is ready), never the same one twice running. */
+  private take(ctx: AudioContext, pool: AudioBuffer[], make: (sr: number) => Float32Array, gain: number, rate: number): void {
+    if (!pool.length) pool.push(this.render(ctx, make));
+    let i = Math.floor(Math.random() * pool.length);
+    if (pool.length > 1 && i === this.lastTake.get(pool)) i = (i + 1) % pool.length;
+    this.lastTake.set(pool, i);
+    const src = ctx.createBufferSource();
+    src.buffer = pool[i];
+    src.playbackRate.value = rate;
+    const g = ctx.createGain();
+    g.gain.value = gain;
+    src.connect(g).connect(this.master!);
+    src.start();
+  }
+
+  /**
+   * Axe biting into wood: a crisp crack, the frozen trunk's dense, quickly damped modes (no tuned
+   * "woodblock" knock), its thump, the handle's buzz, fibres crackling and two slaps back off the
+   * trees (modelled in synth.ts; redone 2026-11-27, the user wanted it more natural). Since the
+   * same day the user's own recording plays instead (CLIPS.chop), a little higher or lower each
+   * time; the modelled take stands in until it has loaded.
+   */
+  chop(): void {
+    if (this.clip('chop')) return;
+    const ctx = this.ready(); if (!ctx) return;
+    this.take(ctx, this.chops, chopTake, 2.2, 0.94 + Math.random() * 0.12); // twice as loud since 2026-11-28 (0.85, then 1.1)
+  }
+
+  private hitOf(k: HitKind): (sr: number) => Float32Array {
+    return (sr) => hitTake(sr, Math.random, Sfx.HIT[k].cry, Sfx.HIT[k].size);
+  }
+
+  /**
+   * Your axe hitting an animal (a blow or the killing one): a punchy, meaty thwack and the animal
+   * crying out, a yelp, a grunt, a bleat, a squeal or a squawk by what it is (synth.ts hitTake).
+   * `body` is its radius in tiles times its scale: anything bigger than a bear plays slower and
+   * lower. Since 2026-11-28; before, every animal got the same quiet, wet thwack (strikeTake).
+   */
+  strike(what: HitKind = 'yelp', body = 0.5): void {
+    const ctx = this.ready(); if (!ctx) return;
+    const big = Math.max(1, body / 0.8);
+    this.take(ctx, this.hits[what], this.hitOf(what), Sfx.HIT[what].gain, (0.95 + Math.random() * 0.1) / Math.sqrt(big));
   }
 
   /** The axe cutting the air (a swing at nothing): a breath of noise that rises and falls with the blade. */
@@ -207,7 +327,7 @@ export class Sfx {
     src.start(t, Math.random() * 0.5, 0.32);
   }
 
-  /** Something heavy lands in the snow (a wolf's bite, a collapse): a low whump. */
+  /** Something heavy comes down (a building collapsing, a worm surfacing): a low whump. */
   thud(): void {
     const ctx = this.ready(); if (!ctx) return;
     const t = ctx.currentTime;
@@ -228,48 +348,112 @@ export class Sfx {
   /** Something is finished (a building, a sale, a furnace level): a brass hand bell rings out. */
   done(): void { this.clip('built', true); }
 
-  /** A step of the story is ticked off: a quick rising marimba-and-glockenspiel run that lands and rings. */
-  taskDone(): void { this.clip('taskDone', true); }
+  /**
+   * A building is finished: the last hammer blows, the frame settling, a short wooden lift (synth.ts
+   * builtTake). Since 2026-11-28, when the user asked for a sound of its own in place of the hand bell,
+   * which now rings only for a sale or new gear.
+   */
+  built(): void {
+    const ctx = this.ready(); if (!ctx) return;
+    this.take(ctx, this.builts, builtTake, 0.8, 0.97 + Math.random() * 0.06);
+  }
+
+  /**
+   * A step of the story is ticked off: two rising taps on icicles and a shimmer of ice (recorded
+   * takes, tools/gen_sfx.py stepdone). Until those are generated, the quick rising marimba-and-
+   * glockenspiel run (E, G, up to C) modelled in synth.ts plays instead.
+   */
+  taskDone(): void {
+    if (this.clip('stepDone', true)) return;
+    const ctx = this.ready(); if (!ctx) return;
+    this.take(ctx, this.ticks, tickTake, 0.55, 1);
+  }
 
   /** A goal from the day's plan is met: a short warm flourish of horns and glockenspiel. */
   goalDone(): void { this.clip('goalDone', true); }
 
-  /** The howling before an attack: two voices rising, holding and falling away, a little apart. */
-  howl(): void {
+  /**
+   * The spill stirring before an attack (and the Den Mother calling up more): not a siren but the
+   * sound of contamination. A Geiger counter's clicks crowd together and thin out again, sludge
+   * bubbles up, and a low toxic drone breathes in and out under a hiss of gas. About 2.4 s.
+   */
+  spill(): void {
     const ctx = this.ready(); if (!ctx) return;
     const t = ctx.currentTime;
-    for (const [at, f, g] of [[0, 1, 0.28], [0.35, 1.19, 0.2]] as const) {
+    const p = 0.94 + Math.random() * 0.12;
+    const end = t + 2.45;
+    // The drone: three detuned saws beating, under a resonant lowpass that opens, wobbles and closes.
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.Q.value = 5;
+    lp.frequency.setValueAtTime(140, t);
+    lp.frequency.exponentialRampToValueAtTime(480, t + 1.0);
+    lp.frequency.exponentialRampToValueAtTime(150, t + 2.3);
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 5.5;
+    const wobble = ctx.createGain();
+    wobble.gain.value = 70;
+    lfo.connect(wobble).connect(lp.frequency);
+    const drone = ctx.createGain();
+    drone.gain.setValueAtTime(0.0001, t);
+    drone.gain.exponentialRampToValueAtTime(0.15, t + 0.7);
+    drone.gain.setValueAtTime(0.15, t + 1.5);
+    drone.gain.exponentialRampToValueAtTime(0.0001, t + 2.4);
+    lp.connect(drone).connect(this.master!);
+    for (const f of [55, 58.3, 82.6]) {
       const o = ctx.createOscillator();
       o.type = 'sawtooth';
-      const p = 0.95 + Math.random() * 0.1;
-      o.frequency.setValueAtTime(220 * f * p, t + at);
-      o.frequency.exponentialRampToValueAtTime(440 * f * p, t + at + 0.5);
-      o.frequency.setValueAtTime(440 * f * p, t + at + 1.1);
-      o.frequency.exponentialRampToValueAtTime(300 * f * p, t + at + 1.8);
-      const lp = ctx.createBiquadFilter();
-      lp.type = 'lowpass';
-      lp.frequency.value = 900;
-      const gain = ctx.createGain();
-      gain.gain.setValueAtTime(0.0001, t + at);
-      gain.gain.exponentialRampToValueAtTime(g, t + at + 0.35);
-      gain.gain.setValueAtTime(g, t + at + 1.1);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + at + 1.9);
-      o.connect(lp).connect(gain).connect(this.master!);
-      o.start(t + at);
-      o.stop(t + at + 2);
+      o.frequency.value = f * p;
+      o.connect(lp);
+      o.start(t);
+      o.stop(end);
+    }
+    lfo.start(t);
+    lfo.stop(end);
+    // Gas hissing out of the ground.
+    const gas = ctx.createBufferSource();
+    gas.buffer = this.noise;
+    gas.loop = true;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 3400;
+    bp.Q.value = 0.8;
+    const hiss = ctx.createGain();
+    hiss.gain.setValueAtTime(0.0001, t);
+    hiss.gain.exponentialRampToValueAtTime(0.09, t + 0.9);
+    hiss.gain.exponentialRampToValueAtTime(0.0001, t + 2.3);
+    gas.connect(bp).connect(hiss).connect(this.master!);
+    gas.start(t);
+    gas.stop(end);
+    // A Geiger counter: random clicks, sparse, then crowding, then sparse again.
+    for (let c = t + 0.04; c < t + 2.1;) {
+      const k = (c - t) / 2.1;
+      this.burst(c, 0.004, 'highpass', 3000, 0.7, 0.3 + Math.random() * 0.25);
+      c += -Math.log(1 - Math.random()) / (5 + 55 * Math.sin(Math.PI * k) ** 2);
+    }
+    // Sludge bubbling up: short blips that rise as they pop.
+    for (let i = 0; i < 9; i++) {
+      const f = (180 + Math.random() * 160) * p;
+      this.tone(t + 0.3 + Math.random() * 1.6, 0.05 + Math.random() * 0.04, 'sine', f, f * 2.6, 0.26);
     }
   }
 
-  /** An animal drops in the snow: a soft double flump and a puff of powder, far lighter than a tree. */
-  animalFall(): void {
+  /**
+   * An animal's body hits the snow. `body` is its radius in tiles: a hare, fox or raven is a light
+   * pat, a wolf, boar or deer a muffled thump, a bear, musk ox or moose a heavy slump, and anything
+   * bigger (a mammoth, a boss) the heavy take slowed down and louder. Recorded takes when
+   * tools/gen_sfx.py has made them; until then the modelled fall (synth.ts bodyFallTake: the body's
+   * thump, the snow's whumpf and crunch, the legs landing after), which since 2026-11-27 replaces a
+   * sine-and-noise flump that sat almost all below 150 Hz, out of reach of laptop and phone speakers.
+   */
+  animalFall(body = 0.55): void {
+    const big = Math.max(1, body / 0.8);
+    const take = body < 0.45 ? 'bodyLight' : body < 0.65 ? 'bodyMid' : 'bodyHeavy';
+    if (this.clip(take, false, 1 / Math.sqrt(big), Math.min(1.6, Math.sqrt(big)))) return;
     const ctx = this.ready(); if (!ctx) return;
-    const t = ctx.currentTime;
-    const p = 0.9 + Math.random() * 0.2;
-    this.tone(t, 0.16, 'sine', 150 * p, 62, 0.42);
-    this.burst(t, 0.2, 'lowpass', 340 * p, 0.8, 0.55);
-    this.burst(t + 0.03, 0.32, 'bandpass', 3200, 0.5, 0.1); // powder
-    this.tone(t + 0.13, 0.1, 'sine', 110 * p, 55, 0.2); // settles
-    this.burst(t + 0.13, 0.12, 'lowpass', 260, 0.8, 0.22);
+    const k = body < 0.45 ? 'light' : body < 0.65 ? 'mid' : 'heavy';
+    const gain = { light: 0.5, mid: 0.7, heavy: 0.9 }[k] * Math.min(1.6, Math.sqrt(big));
+    this.take(ctx, this.falls[k], this.fallOf(k), gain, (0.95 + Math.random() * 0.1) / Math.sqrt(big));
   }
 
   /** Spear into a deer: a dull, wet thunk. */
@@ -288,3 +472,6 @@ export class Sfx {
     this.tone(t, 0.12, 'sine', 420, 760, 0.3);
   }
 }
+
+/** What your axe hit, for Sfx.strike: a key of Sfx.HIT. */
+export type HitKind = keyof typeof Sfx.HIT;

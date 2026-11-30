@@ -57,11 +57,13 @@ function loadImage(url: string): Promise<HTMLImageElement> {
 
 export const ASSET_BASE = `${import.meta.env.BASE_URL}assets/`;
 
-export async function loadAtlas(gl: WebGL2RenderingContext): Promise<Atlas> {
+/** `onProgress` hears of each page as it arrives (the loading screen's bar, main.ts). */
+export async function loadAtlas(gl: WebGL2RenderingContext, onProgress?: (done: number, total: number) => void): Promise<Atlas> {
   const res = await fetch(`${ASSET_BASE}atlas.json`);
   if (!res.ok) throw new Error('Could not load the sprite atlas (run tools/pack_assets.py)');
   const json = (await res.json()) as AtlasJson;
-  const pages = await Promise.all(Array.from({ length: json.pages }, (_, i) => loadImage(`${ASSET_BASE}atlas${i}.png`)));
+  let done = 0;
+  const pages = await Promise.all(Array.from({ length: json.pages }, (_, i) => loadImage(`${ASSET_BASE}atlas${i}.png`).then((im) => { onProgress?.(++done, json.pages); return im; })));
 
   const size = json.page;
   const texture = gl.createTexture()!;

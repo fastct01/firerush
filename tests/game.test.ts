@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Rng } from '../src/engine/rng';
 import { ANIMALS, CAMPAIGN, HERO, HUNT, STOCKPILE_BOOST, Terrain, WEAPONS, axeDamage, killsForLevel, lullAfter, type WeaponId } from '../src/game/config';
-import { bounty } from '../src/game/balance';
 import { MOBS, mobAt } from '../src/game/mobs';
 import { planWave } from '../src/game/waves';
 import { maxHp } from '../src/game/world';
@@ -118,13 +117,23 @@ describe('game', () => {
       expect(Object.values(g.resources)).toEqual([0, 0, 0, 0, 0]);
     });
 
-    it('meat is scarce in the campaign (never below one piece) but the settlement scenario keeps the full amounts', () => {
+    it('meat is scarce in the campaign (one piece, on a coin flip) but the settlement scenario keeps the full amounts', () => {
       const solo = new Game(1234);
-      for (const full of [ANIMALS.hare.food, MOBS.wolf.meat, MOBS.bear.meat, HERO.deerFood]) {
-        expect(solo.meatFrom(full)).toBeGreaterThanOrEqual(1);
-        expect(solo.meatFrom(full)).toBeLessThanOrEqual(Math.ceil(full / 2)); // a big cut, not a trim
+      expect(CAMPAIGN.meatChance).toBe(0.5);
+      let pieces = 0;
+      const kills = 400;
+      for (let i = 0; i < kills; i++) {
+        const full = [ANIMALS.hare.food, MOBS.wolf.meat, MOBS.bear.meat, HERO.deerFood][i % 4];
+        const meat = solo.meatFrom(full);
+        expect([0, 1]).toContain(meat); // never more than one piece, whatever the animal
+        pieces += meat;
       }
-      expect(solo.meatFrom(HERO.deerFood)).toBe(Math.round(HERO.deerFood * CAMPAIGN.meatYield));
+      expect(pieces / kills).toBeGreaterThan(0.4);
+      expect(pieces / kills).toBeLessThan(0.6);
+      solo.meatOdds = 1;
+      expect(solo.meatFrom(MOBS.bear.meat)).toBe(1);
+      solo.meatOdds = 0;
+      expect(solo.meatFrom(MOBS.bear.meat)).toBe(0);
       const bench = new Game(1234, { scenario: 'settlement' });
       expect(bench.meatFrom(HERO.deerFood)).toBe(HERO.deerFood);
       expect(bench.meatFrom(MOBS.bear.meat)).toBe(MOBS.bear.meat);
@@ -345,7 +354,8 @@ describe('game', () => {
       const g = new Game(1234);
       g.raid.at = Infinity; // no attack during the test
       g.resources.wood = 30; // the campaign starts with nothing, and the furnace needs fuel to light
-      const deerMeat = g.meatFrom(HERO.deerFood);
+      g.meatOdds = 1; // this deer drops its piece
+      const deerMeat = 1;
       const hero = g.hero!;
       const larder = [...g.world.buildings.values()].find((b) => b.type === 'larder')!;
       const deer = g.deer[0];
@@ -473,7 +483,7 @@ describe('game', () => {
       expect(s.animals.length).toBe(0);
     });
 
-    it('a bear at the camp can be killed with the axe, for meat, a bounty and a kill towards the next level', () => {
+    it('a bear at the camp can be killed with the axe, for meat and a kill towards the next level, but no bounty: only the big ones pay', () => {
       const g = new Game(1234);
       for (let i = 0; i < 100; i++) g.step();
       expect(g.animals.some((a) => a.kind === 'hare')).toBe(true);
@@ -487,6 +497,7 @@ describe('game', () => {
       expect(bear.mob!.sprite).toBe('mutant_bear'); // drawn from the mutant pack
       // Put the bear next to the hero and hold E until it is dead.
       bear.x = h.x + 0.6; bear.y = h.y;
+      g.meatOdds = 1; // this bear drops its piece
       const cash0 = g.resources.cash;
       g.issue({ t: 'input', mx: 0, my: 0, act: true });
       let blows = 0;
@@ -494,7 +505,7 @@ describe('game', () => {
       for (let i = 0; i < 20 * 8 && g.animals.includes(bear); i++) { g.step(); if (bear.hp < hp) { blows++; hp = bear.hp; } }
       expect(g.animals.includes(bear)).toBe(false);
       expect(blows).toBe(Math.ceil(MOBS.bear.hp / axeDamage(1)));
-      expect(g.resources.cash).toBe(cash0 + Math.round(bounty(MOBS.bear.hp, 1))); // the bounty, paid at once
+      expect(g.resources.cash).toBe(cash0); // a bear is not big enough to pay a bounty
       expect(h.meatStack).toBeGreaterThan(0); // the meat is on your back until you cook it at the furnace
       expect(g.kills).toBe(1);
     });
@@ -643,7 +654,7 @@ describe('game', () => {
       expect(g.raid.active).toBe(false);
       expect(g.raid.survived).toBe(1);
       expect(g.kills).toBe(plan.bodies); // tower kills count too
-      expect(g.resources.cash).toBeCloseTo(Math.round(plan.purse), -1); // and pay their bounties
+      expect(g.resources.cash).toBe(0); // wolves and bears pay nothing
       expect(g.attackIn).toBeCloseTo(lullAfter(1), 0); // a long quiet after the first wave, 45 s from the eighth on
       expect(lullAfter(1)).toBeGreaterThan(HUNT.gap);
       expect(lullAfter(HUNT.rampUntil)).toBe(HUNT.gap);
@@ -760,15 +771,16 @@ describe('game', () => {
         expect(g.fx.some((f) => f.kind === 'bolt')).toBe(false);
 
         buy(g, 'crossbow');
+        g.meatOdds = 1; // this wolf drops its piece
         const cash = g.resources.cash;
         const meat = h.meatStack;
         for (let i = 0; i < 20 * 6 && g.kills === 0; i++) g.step();
         expect(g.kills).toBe(1);
         // Two bolts for a wolf: the first is in the air as soon as the crossbow is bought.
         expect(g.fx.filter((f) => f.kind === 'bolt').length).toBe(Math.ceil(MOBS.wolf.hp / WEAPONS.crossbow.bolt));
-        expect(g.resources.cash).toBe(cash + Math.round(bounty(MOBS.wolf.hp, 1)));
-        expect(h.meatStack).toBe(meat + g.meatFrom(MOBS.wolf.meat));
-        expect(g.fx.some((f) => f.kind === 'hunt' && /\$/.test(f.gain ?? ''))).toBe(true); // the bounty pops up where it fell
+        expect(g.resources.cash).toBe(cash); // a wolf pays no bounty
+        expect(h.meatStack).toBe(meat + 1);
+        expect(g.fx.some((f) => f.kind === 'hunt' && /food/.test(f.gain ?? ''))).toBe(true); // the meat pops up where it fell
 
         // Out of reach it does nothing, and it never wastes a bolt on a hare.
         const bolts = g.fx.filter((f) => f.kind === 'bolt').length;

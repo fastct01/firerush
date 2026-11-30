@@ -14,6 +14,7 @@ import { ANIMALS, BUILDINGS, CAMPAIGN, FURNACE_LEVELS, HERO, SURVIVOR } from '..
 import type { Game } from '../game/game';
 import { upcomingFronts } from '../game/weather';
 import { maxHp } from '../game/world';
+import { ACT_TOUCH, CONTROLS } from './controls';
 
 export interface Reminder {
   id: string;
@@ -60,8 +61,8 @@ export function remindersFor(g: Game): Reminder[] {
         'A raven is at you, out of reach of the axe. Get under a watchtower, or indoors.',
         'The ravens fly over walls, and only towers and crossbows reach them. Stay near a tower.',
       ] : [
-        `A ${beast} is attacking you. Tap it, or press E, to hit back with your axe.`,
-        `You are being bitten. Tapping the mutant (or pressing E) swings your axe at it.`,
+        CONTROLS.touch ? `A ${beast} is attacking you. Stand by it and ${ACT_TOUCH} to hit back.` : `A ${beast} is attacking you. Tap it, or press E, to hit back with your axe.`,
+        CONTROLS.touch ? `You are being bitten: ${ACT_TOUCH} to swing your axe.` : `You are being bitten. Tapping the mutant (or pressing E) swings your axe at it.`,
       ] });
     }
     if (h.sick) {
@@ -76,12 +77,12 @@ export function remindersFor(g: Game): Reminder[] {
       ] });
     }
     if (h.hunger > 0) {
-      add({ id: 'starving', icon: 'icon_meat', urgent: h.health < 50, every: 25, lines: g.campaign && g.resources.food >= 1 ? [
+      add({ id: 'starving', icon: 'icon_hunger', urgent: h.health < 50, every: 25, lines: g.campaign && g.resources.food >= 1 ? [
         'You missed a meal, but there is cooked meat in store now. You can eat a piece on the Inventory tab of the Character panel (P).',
         'You are hungry and losing health. Eating a piece of cooked meat from your Inventory will stop it.',
       ] : h.meatStack > 0 ? [
-        'You missed a meal, and you are carrying raw meat. Drop it at the Meat Larder: the lit furnace cooks it, and you eat the first piece straight off the fire.',
-        'The meat on your back is raw. It only becomes food once the lit furnace has cooked it, so drop it at the Meat Larder.',
+        'You missed a meal, and you are carrying raw meat. Drop it at the Meat Stack: the lit furnace cooks it, and you eat the first piece straight off the fire.',
+        'The meat on your back is raw. It only becomes food once the lit furnace has cooked it, so drop it at the Meat Stack.',
       ] : [
         'You missed a meal and are losing health. Hunting a deer or staffing a greenhouse will bring in food.',
         `The camp is out of food. A deer gives ${g.meatFrom(HERO.deerFood)} food, and a greenhouse grows it steadily.`,
@@ -145,22 +146,22 @@ export function remindersFor(g: Game): Reminder[] {
     }
     if (h.meatStack > 0) {
       add({ id: 'haul-meat', icon: 'icon_meat_stack', every: 45, after: 20, lines: [
-        'You are carrying raw meat. Drop it at the Meat Larder; the furnace cooks it from there while it burns.',
-        'The meat on your back is not food yet. Take it to the Meat Larder, and keep the furnace lit to cook it.',
+        'You are carrying raw meat. Drop it at the Meat Stack; the furnace cooks it from there while it burns.',
+        'The meat on your back is not food yet. Take it to the Meat Stack, and keep the furnace lit to cook it.',
       ] });
     }
     if (g.campaign && g.grill > 0) {
       // Cooked meat waits on the furnace until it is collected; a full furnace stops the cooking.
       const full = g.grill >= g.grillCap;
-      add({ id: 'collect-meat', icon: 'icon_meat', every: full ? 30 : 60, after: full ? 4 : 15, lines: [
+      add({ id: 'collect-meat', icon: 'icon_meat_stack_cooked', every: full ? 30 : 60, after: full ? 4 : 15, lines: [
         `${g.grill} ${plural(g.grill, 'piece of cooked meat is', 'pieces of cooked meat are')} waiting on the furnace. Tap the furnace to collect ${g.grill === 1 ? 'it' : 'them'} into the food store.`,
         full ? 'The furnace is full of cooked meat, so nothing more cooks until you collect it. Tap the furnace.'
           : 'Cooked meat only counts as food once you have collected it. Tapping the furnace takes it into the store.',
       ] });
     } else if (g.campaign && g.raw > 0 && !g.furnaceLit) {
       add({ id: 'raw-waiting', icon: 'icon_meat_stack', every: 60, after: 10, lines: [
-        `There is raw meat in the larder (${g.raw}) and the furnace is not lit. Light it and the meat cooks by itself.`,
-        'Raw meat is no use to anyone. Lighting the furnace will cook what is in the larder.',
+        `There is raw meat at the Meat Stack (${g.raw}) and the furnace is not lit. Light it and the meat cooks by itself.`,
+        'Raw meat is no use to anyone. Lighting the furnace will cook what is at the Meat Stack.',
       ] });
     }
   }
@@ -176,7 +177,7 @@ export function remindersFor(g: Game): Reminder[] {
       if (g.kills >= 2 && towers === 0) {
         add({ id: 'wave-tower', icon: 'icon_paw', every: 70, after: 6, lines: [
           `The waves keep growing, and the camp has no watchtower yet. A tower shoots mutants by itself; it costs ${tower.wood} wood and $${tower.cash}.`,
-          `${wave.name} will be next. A watchtower would take some of them for you; bounties and the trader pay for it.`,
+          'More mutated animals are coming. A watchtower would take some of them for you; selling wood to the trader pays for it.',
         ] });
       } else if (g.level >= 3 && towers > 0 && walls < 6) {
         add({ id: 'wave-walls', icon: 'icon_paw', every: 80, after: 6, lines: [
@@ -219,7 +220,7 @@ export function remindersFor(g: Game): Reminder[] {
     const emptyHouse = built.find((b) => b.type === 'greenhouse' && b.workers.length === 0);
     if (emptyHouse) {
       add({ id: 'greenhouse-empty', icon: 'icon_people', every: 70, after: 15, lines: [
-        'The greenhouse has nobody working in it. You can assign survivors on the Crew tab of the Character panel (P).',
+        'The greenhouse has nobody working in it. You can assign survivors on the Base tab of the Character panel (P).',
         'A greenhouse only grows food while someone works there. One or two survivors is enough.',
       ] });
     }
@@ -276,14 +277,14 @@ export function remindersFor(g: Game): Reminder[] {
   if (idle > 0 && open > 0) {
     const n = Math.min(idle, open);
     add({ id: 'idle', icon: 'icon_people', every: 75, after: 15, lines: [
-      `${n} ${plural(n, 'survivor is', 'survivors are')} free and there is work available. You can assign jobs on the Crew tab of the Character panel (P).`,
+      `${n} ${plural(n, 'survivor is', 'survivors are')} free and there is work available. You can assign jobs on the Base tab of the Character panel (P).`,
       'Some survivors have nothing to do. Giving them a job will bring in more wood or food.',
     ] });
   }
   if (h && !h.task && g.sites.length > 0) {
     const site = g.sites[0];
     add({ id: 'site', icon: 'icon_hammer', every: 70, after: 40, lines: [
-      `The ${BUILDINGS[site.type].name} is still waiting to be built. Stand next to it and press E, or tap it.`,
+      `The ${BUILDINGS[site.type].name} is still waiting to be built. ${CONTROLS.touch ? `Stand next to it and ${ACT_TOUCH}.` : 'Stand next to it and press E, or tap it.'}`,
       'You have an unfinished building site. Idle survivors will help once you start on it.',
     ] });
   }
