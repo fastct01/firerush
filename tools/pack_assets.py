@@ -24,6 +24,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # also when run 
 import pack_extras  # noqa: E402
 import pack_furnace  # noqa: E402
 import pack_hero  # noqa: E402
+import green_fire  # noqa: E402
 import pack_mutants  # noqa: E402
 
 PAGE = 2048
@@ -705,6 +706,8 @@ def main():
     sprites.append(('furnace_log',) + pack_furnace.log_sprite(src))
     # Ruins of an older camp and small stones, made from the pack's own sprites.
     sprites.extend(pack_extras.scenery(raw, ink, trim))
+    # The furnace's fire light painted green (2026-11-30, tools/green_fire.py; its flames are recoloured as drawn).
+    sprites[:] = [(n, green_fire.furnace_bowl(im) if n == 'building_furnace_lit_nofire' else im, o) for n, im, o in sprites]
     # The hero in his armour (2026-11-30): his own sheets re-drawn by pack_hero (hero_armour.py), in place of the pack's PNGs.
     hero, hero_sheets = pack_hero.hero_sprites(src, ink, trim)
     hero_names = {s[0] for s in hero}
@@ -728,7 +731,8 @@ def main():
     sprites.append(('building_greenhouse', gh, (gox + pad - off[0], goy + pad - off[1])))
     extra['building_greenhouse'] = {'footprint': [2, 2]}
     # UI icons the pack does not have, drawn in its style.
-    pack_extras.flame_icon().save(os.path.join(dst, 'ui', 'icon_heat.png'))  # a more natural fire than the pack's teardrop (2026-11-29)
+    pack_extras.flame_icon().save(os.path.join(dst, 'ui', 'icon_heat.png'))  # a more natural fire than the pack's teardrop (2026-11-29; wider and softer-shaded 2026-11-30)
+    pack_extras.green_flame_icon().save(os.path.join(dst, 'ui', 'icon_heat_green.png'))  # the same fire in toxic green: the fire's row on the top-left card (2026-11-30)
     pack_extras.bed_icon().save(os.path.join(dst, 'ui', 'icon_bed.png'))  # a cosy bed with a red quilted duvet (2026-11-29; cabin_bed_icon before)
     pack_extras.stamina_disc_icon().save(os.path.join(dst, 'ui', 'icon_stamina.png'))
     pack_extras.cutlery_icon().save(os.path.join(dst, 'ui', 'icon_hunger.png'))
@@ -736,6 +740,8 @@ def main():
     people_icon().save(os.path.join(dst, 'ui', 'icon_people.png'))
     meat_stack_icon(src).save(os.path.join(dst, 'ui', 'icon_meat_stack.png'))
     meat_stack_icon(src, cooked=True).save(os.path.join(dst, 'ui', 'icon_meat_stack_cooked.png'))
+    # The wood icon with a bit more texture in its log ends (2026-12-01): painted onto the pack's own icon, after the copy loop.
+    pack_extras.textured_wood_icon(os.path.join(src, '1x', 'ui', 'icons', 'icon_wood.png')).save(os.path.join(dst, 'ui', 'icon_wood.png'))
     tools_icon(os.path.join(src, '1x', manifest['icon_hammer']['file'])).save(os.path.join(dst, 'ui', 'icon_tools.png'))
     build_hammer_icon().save(os.path.join(dst, 'ui', 'icon_build_hammer.png'))
     bell_icon().save(os.path.join(dst, 'ui', 'icon_bell.png'))
@@ -746,8 +752,8 @@ def main():
     pack_extras.furnace_cog_icon().save(os.path.join(dst, 'ui', 'icon_dock_lab.png'))
     # The Character panel: its dock icon and the weapons sold there.
     pack_extras.hero_icon().save(os.path.join(dst, 'ui', 'icon_dock_hero.png'))
-    # icon_dock_bag.png is the user's own backpack art since 2026-11-28 (cut out of their mock-up), so it is not
-    # redrawn here; pack_extras.backpack_icon() is the drawn one it replaced.
+    # icon_dock_bag.png is the user's own backpack art since 2026-11-28 (cut out of their mock-up; since 2026-11-30 the
+    # blue pack with a bedroll and a radio), so it is not redrawn here; pack_extras.backpack_icon() is the drawn one it replaced.
     pack_extras.steel_axe_icon().save(os.path.join(dst, 'ui', 'icon_steel_axe.png'))
     pack_extras.battle_axe_icon().save(os.path.join(dst, 'ui', 'icon_battle_axe.png'))
     pack_extras.crossbow_icon().save(os.path.join(dst, 'ui', 'icon_crossbow.png'))
@@ -757,6 +763,21 @@ def main():
     # The HUD's axe is the hero's own axe sprite, in the colours of each axe tier.
     for suffix, tint in pack_extras.HERO_AXE_ICONS:
         pack_extras.hero_axe_icon(axe()[0], tint).save(os.path.join(dst, 'ui', f'icon_hero_axe{suffix}.png'))
+
+    # Scratched steel crates in place of the pack's wooden ones, and the barrel as a waste drum (the user, 2026-11-30;
+    # tools/metal_crates.py).
+    import metal_crates
+    sprites = [(n, metal_crates.metalise(n, im), o) if n in metal_crates.NAMES else (n, im, o) for n, im, o in sprites]
+    sprites = [s for s in sprites if s[0] != 'prop_barrel'] + [('prop_barrel',) + metal_crates.waste_drum()]
+
+    # The redesigned buildings (the user's drawings, 2026-12-01): the frames tools/pack_buildings.py rendered from
+    # tools/buildings/svg, kept in tools/buildings/frames so a re-pack needs no browser. Their lights, chimneys,
+    # doors and footprints go in extra.
+    import pack_buildings
+    if os.path.exists(os.path.join(pack_buildings.FRAMES, 'frames.json')):
+        bsp, bextra = pack_buildings.sprites()
+        sprites += bsp
+        extra.update(bextra)
 
     sprites.sort(key=lambda s: (-s[1].height, -s[1].width))
     pages = []

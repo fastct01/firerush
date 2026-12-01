@@ -327,13 +327,16 @@ export class Sfx {
     src.start(t, Math.random() * 0.5, 0.32);
   }
 
-  /** Something heavy comes down (a building collapsing, a worm surfacing): a low whump. */
+  /**
+   * Something heavy comes down (a building collapsing, a crate or drum smashed, a worm surfacing): a low whump.
+   * No hiss on top any more (the user, 2026-11-30: "remove the pish sound when destroying an object"): its 0.7 s band
+   * of noise round 2.4 kHz was the "pish".
+   */
   thud(): void {
     const ctx = this.ready(); if (!ctx) return;
     const t = ctx.currentTime;
     this.tone(t, 0.45, 'sine', 95, 32, 1.0);
     this.burst(t, 0.5, 'lowpass', 500, 0.7, 0.9);
-    this.burst(t + 0.02, 0.7, 'bandpass', 2400, 0.6, 0.18); // snow hiss
   }
 
   /** Hammer on timber. */

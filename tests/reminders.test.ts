@@ -43,7 +43,7 @@ describe('reminders', () => {
     expect(first.id).toBe('furnace-out');
     expect(first.urgent).toBe(true);
     g.hero!.woodStack = 5;
-    expect(remindersFor(g)[0].lines.join(' ')).toMatch(/pallet/i);
+    expect(remindersFor(g)[0].lines.join(' ')).toMatch(/Wood Storage/i);
   });
 
   it('a missed meal says what would help: eat from the Inventory if there is cooked meat, cook what you carry, or hunt', () => {

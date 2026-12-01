@@ -113,7 +113,8 @@ html #hud:not(.touch) .cl-body { margin-top: -2px; }
 html #hud:not(.touch) .cl-row.cl-fire { height: auto; min-height: 26px; padding: 3px 12px 3px 3px; gap: 10px; }
 html #hud:not(.touch) .cl-row.cl-fire > .uic { width: 30px; height: 22px; padding: 2px 6px; border-radius: 999px; object-fit: contain; }
 html #hud:not(.touch) .cl-row.cl-fire .firebar { flex: 1 1 auto; height: 8px; border-radius: 4px; background: rgba(19, 5, 26, 0.7); box-shadow: inset 0 0 0 1px rgba(232, 180, 110, 0.3); }
-html #hud .cl-row.cl-fire .firebar u { border-radius: 4px; background: linear-gradient(180deg, #fff0a0, #f5c518); box-shadow: 0 0 6px rgba(255, 214, 60, 0.55); }
+/* The fire's bar burns green, like its flame and the furnace (the user, 2026-11-30: "make the fire and the bar green"); red when low. */
+html #hud .cl-row.cl-fire .firebar u { border-radius: 4px; background: linear-gradient(180deg, #e6ffb0, #a6f52a 55%, #6cc81a); box-shadow: 0 0 6px rgba(166, 245, 42, 0.55); }
 html #hud .cl-row.cl-fire .firebar.low u { background: linear-gradient(180deg, #ff9a8a, #e5484d); box-shadow: none; }
 html #hud:not(.touch) .cl-row.cl-fire .sub { flex: none; width: 54px; margin-left: 0; text-align: right; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: var(--ink-dim); }
 /* Both rows end in a label of the same width, so the level bar and the fire bar are the same length. */
@@ -219,4 +220,24 @@ html #hud:not(.touch) .cl-lvl .lv-emb { margin: 0; }
 @media (max-width: 640px) {
   html #hud:not(.touch) .cl-lvl, html #hud:not(.touch) .cl-row.cl-fire { height: 22px; min-height: 22px; padding: 0 10px 0 3px; }
   html #hud:not(.touch) .cl-lvl { margin: 0; }
+}
+
+/* Phones: the fire and the level swap places (the user, 2026-11-30: "on mobile switch the fire and the level places").
+   hud.ts writes the level chip into the cluster beside the gauges (#heroCard, where the fire is on a computer) and the
+   fire's row into its own slot, .t-fire, which takes the level's old place on the band: the stock's line when upright
+   (with its hairline), the stretch between the stock and pause when sideways. */
+html #hud.touch .hud-top .t-fire { grid-area: lvl; display: flex; align-items: center; min-width: 0; }
+html #hud.touch .hud-top .cl-body .chip.lvl { flex: 1 1 auto; min-width: 0; margin: 0; padding: 0; border: 0; align-self: center; }
+@media (max-width: 699px) {
+  html #hud.touch .hud-top .t-fire {
+    align-self: stretch; margin: 0 10px 0 0; padding: 3px 0 5px 12px;
+    border-top: 1px solid color-mix(in srgb, var(--inc-steel-hi) 22%, transparent);
+  }
+}
+@media (min-width: 700px) {
+  html #hud.touch .hud-top .t-fire { margin: 0 4px 0 18px; }
+  html #hud.touch .t-fire .cl-row.cl-fire .firebar { flex: 1 1 60px; width: auto; }
+  /* sideways the cluster only takes its narrowest width, so the level's bar gets the set width the fire's had there */
+  html #hud.touch .hud-top .cl-body .chip.lvl { flex: none; }
+  html #hud.touch .hud-top .cl-body .chip.lvl .lvbar { flex: none; width: 60px; }
 }

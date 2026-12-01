@@ -19,13 +19,11 @@ function quiet(seed = 1234): Game {
 }
 
 describe('the starter story', () => {
-  it('is told in order, one step at a time, in four chapters', () => {
-    expect(CHAPTERS.length).toBe(4);
+  it('is told in order, one step at a time, in two chapters, ending with chapter 2', () => {
+    expect(CHAPTERS.length).toBe(2);
     expect(STORY.map((s) => s.id)).toEqual([
       'walk', 'chop', 'bear', 'haul', 'light', 'tent',
       'level', 'night', 'trade', 'tower', 'walls',
-      'traveller', 'greenhouse', 'jobs',
-      'heat', 'upgrade', 'journal',
     ]);
     // Chapters only ever go forwards.
     for (let i = 1; i < STORY.length; i++) expect(STORY[i].chapter).toBeGreaterThanOrEqual(STORY[i - 1].chapter);
@@ -137,45 +135,15 @@ describe('the starter story', () => {
     expect(now()).toBe('tower');
     w.place('watchtower', f.x - 4, f.y + 5);
     expect(now()).toBe('walls');
-    for (let i = 0; i < 4; i++) w.place('wall', f.x - 6 + i, f.y + 9);
-    expect(now()).toBe('traveller');
-    g.recruited = true;
-    expect(now()).toBe('greenhouse');
-    w.place('greenhouse', f.x + 4, f.y - 2);
-    expect(now()).toBe('jobs');
-    story.note('people'); // the People panel was opened while this step was showing
-    expect(now()).toBe('heat');
-    expect(story.view(g)!.text).toMatch(/colder/);
-    g.issue({ t: 'furnace', level: 2 });
-    g.step();
-    expect(now()).toBe('upgrade');
-    g.upgraded = true;
-    expect(now()).toBe('journal');
     expect(story.running).toBe(true);
-    story.note('journal');
+    for (let i = 0; i < 4; i++) w.place('wall', f.x - 6 + i, f.y + 9);
     story.view(g);
-    expect(story.running).toBe(false);
+    expect(story.running).toBe(false); // the tutorial ends with chapter 2
     g.time = 2 + 10 / 24; // the next day has goals of its own
     const after = story.view(g)!;
     expect(after.kind).toBe('goal');
     expect(after.kicker).toMatch(/^Day 3 of 7/);
     expect(after.text).toMatch(/Next attack|Hold on/);
-  });
-
-  it('a panel opened before its step came up does not count', () => {
-    const g = quiet();
-    const story = new Story();
-    story.view(g);
-    story.note('people'); // too early: the card is still on "walk"
-    walk(g, story);
-    g.produced.wood = g.treeWood; g.kills = 1; g.hauled = 6; g.everLit = true; g.level = 2; g.sold = 5; g.recruited = true;
-    const f = g.world.furnace()!;
-    g.world.place('tent', f.x - 3, f.y - 3);
-    g.world.place('watchtower', f.x - 4, f.y + 5);
-    for (let i = 0; i < 4; i++) g.world.place('wall', f.x - 6 + i, f.y + 9);
-    g.world.place('greenhouse', f.x + 4, f.y - 2);
-    g.time = 1.3;
-    expect(story.view(g)!.id).toBe('jobs');
   });
 
   it('keeps reminders quiet about what the card is already saying', () => {

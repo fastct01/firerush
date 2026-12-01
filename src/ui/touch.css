@@ -115,6 +115,9 @@
 #hud.touch .cards { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 5px; }
 #hud.touch .card { padding: 5px 3px 6px; border-radius: 11px; }
 #hud.touch .card img { width: 58px; height: 46px; }
+/* The padlock on a card you can't afford yet is an <img> too: kept small in the card's top-right corner, not the picture's
+   size over the building (the user, 2026-12-01: "make them small and in the corner"). */
+#hud.touch .card img.lock { position: absolute; top: 4px; right: 4px; width: 16px; height: 16px; margin: 0; object-fit: contain; z-index: 1; }
 #hud.touch .card .nm { font-size: 12px; }
 #hud.touch .card .cost { font-size: 12px; padding: 1px 7px; gap: 4px; margin-top: 2px; }
 #hud.touch .card .cost .uic { width: 12px; height: 12px; }

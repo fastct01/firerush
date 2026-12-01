@@ -67,10 +67,22 @@ float cut(float x, float t) { float fw = fwidth(x) * 0.75 + 1e-4; return smooths
 
 // Thawed ground: green grass, softly blotched, with a fine grain and the odd darker tuft; a pale,
 // frosty sage (like the frozen grass) where it meets the snow. (Pre-grade colours: grade() boosts them.)
-// The open ground: dark grey soil (pre-grade; grade() adds contrast, so these land a little darker).
+// Bare soil under the snow: dark charcoal grey, flat like the rest of the ground (the user, 2026-11-30: the map is
+// covered with snow as before; "you can see the ground only when the snow is properly melted"). Pre-grade colours.
 const vec3 SOIL = vec3(0.3, 0.29, 0.282);
 const vec3 SOIL_DARK = vec3(0.245, 0.236, 0.228);
 const vec3 SOIL_PALE = vec3(0.365, 0.354, 0.342);
+vec3 soilColor(vec2 w) {
+  // Two flat tones in big soft patches, and the odd crisp pebble, pale or dark (no grain: it read as camouflage).
+  vec3 c = mix(SOIL, SOIL_DARK, cut(fbm(w * 0.075 + 3.0), 0.56) * 0.9);
+  c = mix(c, SOIL_PALE, cut(fbm(w * 0.11 + 11.0), 0.68) * 0.7);
+  vec2 pc = w * 2.4;
+  vec2 pid = floor(pc);
+  float pd = length(fract(pc) - 0.5 - (vec2(hash(pid + 5.3), hash(pid + 8.9)) - 0.5) * 0.5);
+  float peb = (1.0 - cut(pd, 0.09)) * step(0.95, hash(pid + 23.0));
+  return mix(c, mix(SOIL_PALE * 1.3, SOIL_DARK * 0.62, step(0.5, hash(pid + 41.0))), peb * 0.85);
+}
+
 const vec3 GRASS = vec3(0.485, 0.644, 0.412);
 const vec3 GRASS_DARK = vec3(0.42, 0.569, 0.361);
 const vec3 GRASS_PALE = vec3(0.614, 0.682, 0.574);
@@ -118,42 +130,13 @@ void main() {
   // Flat, vector-style ground: every surface is a flat fill in its texture's average colour
   // (the coarsest mip of the pack's texture), with crisp anti-aliased edges between shapes.
   float n = fbm(w * 0.35);
-  // The open ground is dark grey soil, not snow (the user, 2026-11-30: "make the ground black grey soil"). The
-  // snow colour is still used for the drifts on frozen lakes and the white shorelines.
   vec3 snow = mix(flatTex(T_SNOW) * 1.05, vec3(1.0), 0.45);
-  vec3 soil = SOIL;
-  vec3 col = soil;
-  // Big soft patches in two flat tones: darker loam and paler, dusty grey.
-  col = mix(col, SOIL_DARK, cut(fbm(w * 0.075 + 3.0), 0.56) * 0.9);
-  col = mix(col, SOIL_PALE, cut(fbm(w * 0.11 + 11.0), 0.68) * 0.7);
-  // Flat, like the rest of the ground and the sprites: no grain, just the odd crisp pebble, pale or dark.
-  vec2 pc = w * 2.4;
-  vec2 pid = floor(pc);
-  float pd = length(fract(pc) - 0.5 - (vec2(hash(pid + 5.3), hash(pid + 8.9)) - 0.5) * 0.5);
-  float peb = (1.0 - cut(pd, 0.09)) * step(0.95, hash(pid + 23.0));
-  col = mix(col, mix(SOIL_PALE * 1.3, SOIL_DARK * 0.62, step(0.5, hash(pid + 41.0))), peb * 0.85);
-  // Sparse patches of dead, frozen grass.
-  col = mix(col, flatTex(T_GRASS) * vec3(0.55, 0.58, 0.5), cut(fbm(w * 0.05 + 17.0), 0.79) * (1.0 - ter.a) * 0.8);
-  // Snow over the soil (the user, 2026-11-30: "yes but cover it with snow"): broad crisp-edged drifts in the old two
-  // snow tones over about half the ground, a speckled dusting on the bare soil between them, a soft shadow where a
-  // drift's edge meets the soil. Heat melts it off before anything else (the soil shows, then the thaw below).
-  float thaw = smoothstep(-2.0, 4.0, T);
-  float field = fbm(w * 0.06 + 51.0) + (fbm(w * 0.4 + 7.0) - 0.5) * 0.12;
-  float drift = cut(field, 0.47) * (1.0 - thaw);
-  vec3 snowc = mix(snow, snow * vec3(0.87, 0.93, 1.0), cut(fbm(w * 0.075 + 3.0), 0.56) * 0.9);
-  snowc = mix(snowc, vec3(1.0), cut(fbm(w * 0.11 + 11.0), 0.68) * 0.7);
-  // Dusting: a scatter of small crisp flecks of snow on the bare soil (rounded, flat white, like the snow piles),
-  // thicker towards the drifts.
-  vec2 fc = w * 0.9;
-  vec2 fid = floor(fc);
-  vec2 fq = fract(fc) - 0.5 - (vec2(hash(fid + 2.7), hash(fid + 6.1)) - 0.5) * 0.4;
-  float fr = 0.1 + 0.09 * hash(fid + 13.3);
-  vec2 f2 = (vec2(hash(fid + 4.4), hash(fid + 8.8)) - 0.5) * fr * 1.6;   // a second lump beside the first
-  float fd = min(length(fq * vec2(1.0, 1.4)) - fr, length((fq - f2) * vec2(1.0, 1.4)) - fr * 0.7);
-  float fleck = (1.0 - cut(fd, 0.0)) * step(0.78 - 0.45 * smoothstep(0.3, 0.47, field), hash(fid + 31.0));
-  col = mix(col, snowc, fleck * (1.0 - thaw));
-  col *= 1.0 - (cut(field, 0.44) - cut(field, 0.47)) * 0.3 * (1.0 - thaw);           // shadow at a drift's foot
-  col = mix(col, snowc, drift);
+  vec3 col = snow;
+  // Big soft drifts in two flat tones.
+  col = mix(col, snow * vec3(0.87, 0.93, 1.0), cut(fbm(w * 0.075 + 3.0), 0.56) * 0.9);
+  col = mix(col, vec3(1.0), cut(fbm(w * 0.11 + 11.0), 0.68) * 0.7);
+  // Wind-swept islands where frozen grass shows through.
+  col = mix(col, flatTex(T_GRASS) * 1.1, cut(fbm(w * 0.05 + 17.0), 0.79) * (1.0 - ter.a));
 
   // Footprints and trails pressed into the snow: a flat bluish dent with a lit and a shadowed rim.
   float tr = inTrail ? texture(uTrail, ruv).r : 0.0;
@@ -163,38 +146,47 @@ void main() {
     float gy = texture(uTrail, ruv + vec2(0.0, e.y)).r - texture(uTrail, ruv - vec2(0.0, e.y)).r;
     // Screen "up" is world (-1, -1): the wall facing it catches the light, the other is in shadow.
     float slope = -(gx + gy) * 2.2;
-    // Feet go through the snow to the soil: a path packed a shade darker, boot prints darker still, a lit rim and a
-    // dark shadowed one.
-    vec3 trod = SOIL_DARK * 0.78;
-    col = mix(col, mix(soil, trod, 0.5), cut(tr, 0.07) * 0.8); // packed path
+    vec3 trod = flatTex(T_TRODDEN) * vec3(0.8, 0.88, 1.0);
+    col = mix(col, mix(snow, trod, 0.45), cut(tr, 0.07) * 0.8); // packed path
     col = mix(col, trod, cut(tr, 0.32));                      // boot prints
-    col = mix(col, mix(SOIL_PALE * 1.15, vec3(1.0), drift), cut(slope, 0.35) * 0.6); // white in snow, dusty on soil
-    col = mix(col, trod * 0.7, cut(-slope, 0.35) * 0.7);
+    col = mix(col, vec3(1.0), cut(slope, 0.35) * 0.6);
+    col = mix(col, trod * 0.78, cut(-slope, 0.35) * 0.7);
   }
 
-  // Built-up ground under buildings: snowy cobbles.
-  col = mix(col, flatTex(T_COBBLE) * 1.05, cut(ter.a, 0.5) * 0.7);
+  // Built-up ground. Where a building is placed on unmelted snow, the snow round it is cleared and packed: a ragged
+  // apron of trodden, bluish snow reaching about a third of a tile past the footprint (so it shows round the sprite's
+  // base, not just under it), edged by a soft shadow where the untouched snow banks up; snowy cobbles under the
+  // building itself. ter.a is 1 per occupied tile, bilinear between tile centres, so 0.5 is the footprint's edge and
+  // lower thresholds reach further out. The thaw below still takes over once the snow there has melted.
+  float wobA = (fbm(w * 1.7 + 13.0) - 0.5) * 0.14;
+  float apron = cut(ter.a + wobA, 0.17);
+  vec3 packedSnow = mix(snow, flatTex(T_TRODDEN) * vec3(0.8, 0.88, 1.0), 0.75);
+  col = mix(col, packedSnow * 0.82, (cut(ter.a + wobA, 0.09) - apron) * 0.55); // shadowed bank at its outer edge
+  col = mix(col, packedSnow, apron * 0.9);
+  col = mix(col, flatTex(T_COBBLE) * 1.05, cut(ter.a, 0.5) * 0.75);
 
   // Heat: a soft, smooth thaw that follows the simulated field rather than a hard-edged blob.
   // Above freezing the snow turns damp and glossy with an amber warmth, then gives way to bare
   // earth (its edge breaking up a little, like melting patches), scorched only right next to
   // strong heat; a faint pale ring marks 0 °C.
   float melt = smoothstep(-1.0, 7.0, T);
-  vec3 wet = SOIL_DARK * vec3(0.9, 0.88, 0.86); // damp soil, a shade darker
-  col = mix(col, wet, melt * 0.6);
+  vec3 wet = mix(snow, vec3(0.80, 0.86, 0.94), 0.5);
+  col = mix(col, wet, melt * 0.8);
   col = mix(col, col * vec3(1.16, 1.0, 0.84) + vec3(0.08, 0.04, 0.0), smoothstep(0.0, 40.0, T) * 0.45);
   float Tn = T + (fbm(w * 1.4 + 31.0) - 0.5) * 5.0;
-  col = mix(col, earthColor(w, T), smoothstep(10.0, 24.0, Tn) * 0.96);
+  // Where the snow has properly melted the dark soil shows, with a crisp, broken edge; nearer the heat it greens.
+  col = mix(col, soilColor(w), cut(Tn, 7.0));
+  // No green grass under the snow any more (the user, 2026-11-30: the ground under melted snow is grey and black): the
+  // bare soil just darkens a little, scorched, close to strong heat. (earthColor is kept for the frosty-grass helpers.)
+  col = mix(col, soilColor(w) * vec3(0.72, 0.71, 0.7), smoothstep(22.0, 48.0, Tn) * 0.7);
   col = mix(col, flatTex(T_EMBER) * 1.2, smoothstep(52.0, 90.0, T) * 0.5);
   float fwT = fwidth(T) + 1e-4;
-  col = mix(col, vec3(1.0, 0.97, 0.9), (1.0 - smoothstep(0.0, fwT * 1.8, abs(T))) * 0.18);
+  col = mix(col, vec3(1.0, 0.97, 0.9), (1.0 - smoothstep(0.0, fwT * 1.8, abs(T))) * 0.5);
 
   // Coal seams, rocky mountain ground, ice (edges wobble a little so they are not tile-shaped).
   float wob = (noise(w * 0.8 + 3.0) - 0.5) * 0.35;
   vec3 gravel = flatTex(T_GRAVEL);
-  // Coal: near black with a cold blue sheen, darker than the soil round it, so a seam still stands out.
-  vec3 coal = mix(vec3(0.085, 0.09, 0.115), vec3(0.045, 0.048, 0.065), cut(noise(w * 2.2), 0.62));
-  coal = mix(coal, vec3(0.3, 0.33, 0.42), cut(noise(w * 6.0 + 5.0), 0.86) * 0.7); // the odd glint
+  vec3 coal = mix(gravel * vec3(0.5, 0.52, 0.6), gravel * vec3(0.32, 0.34, 0.42), cut(noise(w * 2.2), 0.62));
   col = mix(col, coal, cut(ter.b + wob, 0.5));
   vec3 rock = mix(gravel * vec3(0.95, 1.0, 1.1), vec3(0.95, 0.97, 1.0), cut(fbm(w * 0.5 + 5.0), 0.6));
   col = mix(col, rock, cut(ter.g + wob, 0.5));

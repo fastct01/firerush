@@ -45,7 +45,7 @@ export interface StoryStep {
   quietDone?: boolean;
 }
 
-export const CHAPTERS = ['Alone in the cold', 'Hold the camp', 'Company', 'The long winter'];
+export const CHAPTERS = ['Alone in the cold', 'Hold the camp'];
 
 const clock = (hour: number): string => `${String(hour).padStart(2, '0')}:00`;
 const mmss = (sec: number): string => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
@@ -89,15 +89,15 @@ export const STORY: StoryStep[] = [
   },
   {
     id: 'haul', chapter: 0, icon: 'icon_wood',
-    title: () => 'Stack the logs on the pallet',
-    text: () => 'Wood only counts once it is in store. Walk onto the wood pallet beside the furnace and the logs you carry are dropped there.',
+    title: () => 'Carry logs to the Wood Storage',
+    text: () => 'Wood only counts once it is in store. Walk onto the Wood Storage beside the furnace and the logs you carry are dropped there.',
     done: (g) => g.hauled > 0,
     covers: ['haul-wood', 'arms-full'],
   },
   {
     id: 'light', chapter: 0, icon: 'icon_heat',
     title: () => 'Light the furnace',
-    text: () => 'Tap the furnace and choose Light it. It burns wood from the pallet every hour, so keep the pile topped up.',
+    text: () => 'Tap the furnace and choose Light it. It burns wood from the Wood Storage every hour, so keep it topped up.',
     done: (g) => g.everLit,
     covers: ['furnace-unlit'],
   },
@@ -122,8 +122,8 @@ export const STORY: StoryStep[] = [
     id: 'night', chapter: 1, icon: 'icon_cold',
     title: () => 'Stay warm until morning',
     text: (g) => g.hour >= 20 || g.hour < 6
-      ? 'It is night. Keep close to the furnace until 06:00; the wood on the pallet keeps it burning.'
-      : 'Nights are deadly cold away from the fire. Stock the pallet while it is light, and be back at the furnace by dark.',
+      ? 'It is night. Keep close to the furnace until 06:00; the wood in the Wood Storage keeps it burning.'
+      : 'Nights are deadly cold away from the fire. Fill the Wood Storage while it is light, and be back at the furnace by dark.',
     done: (g) => g.time >= 1 + 6 / 24,
     covers: ['dusk'],
   },
@@ -155,49 +155,8 @@ export const STORY: StoryStep[] = [
     done: (g) => built(g, 'wall') >= WALLS,
     covers: ['wave-walls', 'site'],
   },
-  // ---- Chapter 3: Company ----------------------------------------------------------------------
-  {
-    id: 'traveller', chapter: 2, icon: 'icon_bed',
-    title: () => 'Make room for a traveller',
-    text: () => 'You do not have to stay alone. A traveller comes by every morning at 08:00 and stays if there is a free bed. A Tent sleeps four.',
-    done: (g) => g.recruited,
-    covers: ['homeless'],
-  },
-  {
-    id: 'greenhouse', chapter: 2, icon: 'icon_meat_stack',
-    title: () => 'Build a Greenhouse',
-    text: (g) => site(g, 'greenhouse')
-      ? 'The Greenhouse is going up. It will only grow while it is warm inside, so keep the furnace lit.'
-      : `More mouths need more than bear meat. A Greenhouse (${cost('greenhouse')}) grows food, but only where it is warm: put it close to the furnace.`,
-    done: (g) => built(g, 'greenhouse') > 0,
-    covers: ['no-farm', 'site'],
-  },
-  {
-    id: 'jobs', chapter: 2, icon: 'icon_people',
-    title: () => 'Give your people jobs',
-    text: () => 'Open Character (P) and its Base tab. That is where you put each survivor to work: in the greenhouse, at a lumber camp, or on guard in a tower.',
-    done: (_g, seen) => seen.did('people'),
-    covers: ['idle', 'greenhouse-empty'],
-  },
-  // ---- Chapter 4: The long winter --------------------------------------------------------------
-  {
-    id: 'heat', chapter: 3, icon: 'icon_thermometer',
-    title: () => 'Turn the furnace up',
-    text: (g) => `Every day is colder than the last (${Math.round(g.weather.ambient)}° outside now). Tap the furnace and raise the heat when the camp starts to freeze. It burns more wood, so keep the pallet full.`,
-    done: (g) => g.furnaceLevel >= 2,
-  },
-  {
-    id: 'upgrade', chapter: 3, icon: 'icon_upgrade',
-    title: () => 'Upgrade a building',
-    text: () => 'Tap a building and press its Level button. Each level adds half again to its health and to what it does; towers shoot faster and further.',
-    done: (g) => g.upgraded,
-  },
-  {
-    id: 'journal', chapter: 3, icon: 'icon_star',
-    title: () => 'Open your Journal',
-    text: () => `You know the basics now. The Journal (in the gear menu, or T) keeps this story, the plan for all ${CAMPAIGN.days} days and every message. Hold out until dawn after night ${CAMPAIGN.days}.`,
-    done: (_g, seen) => seen.did('journal'),
-  },
+  // The tutorial ends with chapter 2 (the user, 2026-11-30: "make sure that tutorial ends on chapter 2"); after it the
+  // card shows each day's goals. The old chapters 3 (Company) and 4 (The long winter) are gone.
 ];
 
 /** What the story card shows. */

@@ -51,14 +51,14 @@ html #hud #inspect .sp-bar { height: 6px; margin: 2px 0 4px; background: rgba(19
 html #hud #inspect .sp-bar i { display: block; height: 100%; background: linear-gradient(180deg, #f3b45e, #b8742c); }
 
 /* ---------- status line ---------- */
+/* Just the words (the user, 2026-11-30: "make sure it just says out of wood"): no diamond, no bar down the side, no
+   tinted band and no red or amber: plain cream text in line with the rows above, whatever the kind of line. */
 html #hud #inspect .sp-status {
-  --c: #f2c062; display: flex; align-items: center; gap: 9px; margin: 10px 0 0; padding: 5px 10px 5px 10px;
-  font-size: 14px; font-weight: 800; line-height: 20px; color: var(--c); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
-  background: linear-gradient(90deg, color-mix(in srgb, var(--c) 20%, transparent), transparent 85%); box-shadow: inset 3px 0 0 var(--c);
+  display: flex; align-items: center; margin: 10px 0 0; padding: 4px 4px 4px 16px; /* 16px: in line with the row labels above */
+  font-size: 14px; font-weight: 800; line-height: 20px; color: var(--ink); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+  background: none; box-shadow: none;
 }
-html #hud #inspect .sp-status.bad { --c: #f07a7a; }
-html #hud #inspect .sp-status.info { --c: #ffd49a; }
-html #hud #inspect .sp-status i { flex: none; width: 7px; height: 7px; background: var(--c); transform: rotate(45deg); box-shadow: 0 0 6px var(--c); }
+html #hud #inspect .sp-status i { display: none; }
 html #hud #inspect .sp-status[title] { cursor: help; }
 
 /* ---------- keys ---------- */
@@ -137,3 +137,14 @@ html #hud #inspect button.sp-key:disabled { filter: none; opacity: 0.85; }
 html #hud #inspect button.sp-key:disabled > .uic, html #hud #inspect button.sp-key:disabled .sp-w { filter: grayscale(0.7); opacity: 0.55; }
 html #hud #inspect button.sp-key:disabled .sp-cost > span:not(.short) { opacity: 0.6; }
 html #hud #inspect .sp-cost > span.short { color: #ff7b7b; }
+
+/* Off the screen edge (the user, 2026-11-30: "move this panel a bit further from the edge"): the panel's hexagon close
+   key hangs 13 px out of its top-right corner, which put it right at the edge. A right margin keeps the key about a
+   dozen px clear. In the narrow one-column layout (640 px and less) the panel is full width, so it sizes to the cell
+   minus the margin instead. */
+html #hud:not(.touch) .hud-mid #inspect.inspect { margin-right: 16px; }
+@media (max-width: 640px) { html #hud:not(.touch) .hud-mid #inspect.inspect { width: auto; } }
+/* The same on phones, where the key was cut off by the edge: upright the panel fills the width less a margin; held
+   sideways it floats further in from the right. */
+@media (orientation: portrait), (min-height: 521px) { html #hud.touch .hud-mid #inspect.inspect { width: auto; margin-right: 14px; } }
+@media (orientation: landscape) and (max-height: 520px) { html #hud.touch .hud-mid #inspect.inspect { right: calc(14px + var(--safe-r)); } }

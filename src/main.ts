@@ -36,6 +36,7 @@ import { SpriteBatch } from './engine/spriteBatch';
 import type { Command } from './game/commands';
 import { BUILDINGS, SURVIVOR, TICK_DT, type BuildingType } from './game/config';
 import { Game, type GameFx } from './game/game';
+import { anchorAt, autoFlip, autoGate, footprint, orientMode } from './game/orient';
 import { BOSSES, MOBS } from './game/mobs';
 import { BenchScript, DEFAULT_BENCH, cameraAt, parseBenchParams, stageSiege, summarizeSamples, type BenchConfig, type BenchResult, type SiegeLayout } from './perf/benchmark';
 import { AdaptiveQuality, QUALITY_LEVELS } from './perf/quality';
@@ -76,13 +77,17 @@ function hitOf(fx: GameFx): [HitKind, number] {
 }
 
 /**
- * Sounds of killing an animal: the killing blow with its death cry, and the body hitting the snow.
- * Off for now, at the user's request (2026-11-28); set true to bring both back. Hits that do not
- * kill still sound.
+ * Sounds of killing animals: the killing blow with its death cry and the body hitting the snow (off since 2026-11-28),
+ * and since 2026-11-30 every other blow on an animal too: your axe hits with their cries, the watchtowers' arrows and
+ * your crossbow bolts (the user: "remove all animal killing sounds"). Set true to bring them all back. The axe swung
+ * at the air still swishes.
  */
 const KILL_SOUNDS = false;
 
 const MAX_TICKS_PER_FRAME = 8;
+
+/** The placing ghost: the building, where, whether it can go there, and whether it is turned (orient.ts flip). */
+type PlaceGhost = Ghost & { flip: boolean };
 
 /** The application: owns the game, the renderers and the main loop. */
 export class App {
@@ -106,9 +111,21 @@ export class App {
   overlay = false;
   speed = 1;
   buildType: BuildingType | null = null;
-  ghost: Ghost | null = null;
+  ghost: PlaceGhost | null = null;
   /** On touch devices the ghost is positioned by tapping and confirmed with a button. */
   touchGhost = false;
+  /**
+   * Turning while placing (orient.ts): null while the orientation is automatic (a square building with a door faces
+   * the hearth, a gate continues the palisade); once R (or the rotate button) is pressed it is manual until build
+   * mode ends: the flip itself for the square ones, any value for the gate pair (buildType holds gate or gatev).
+   */
+  private turnLock: boolean | null = null;
+  /** The automatic orientation's last choice, kept inside its no-flicker band (orient.ts AUTO_BAND). */
+  private autoPrev: boolean | null = null;
+  /** How each 3x2 type that turns (cookhouse, lumber camp) is turned, for the session: as drawn until R. */
+  private turnedByType = new Map<BuildingType, boolean>();
+  /** The point of the ground (tiles) the ghost was last put at: R turns it there, on touch and mouse alike. */
+  private ghostTile: [number, number] | null = null;
   selected = 0;
   endShown = false;
   lastHeatMs = 0;
@@ -238,6 +255,10 @@ export class App {
     this.buildType = t;
     this.ghost = null;
     this.touchGhost = false;
+    // A new build mode turns by itself again until R (orient.ts).
+    this.turnLock = null;
+    this.autoPrev = null;
+    this.ghostTile = null;
     this.canvas.classList.toggle('building', !!t);
     if (t) {
       this.selected = 0;
@@ -249,7 +270,8 @@ export class App {
     const g = this.ghost;
     if (!g || !this.buildType) return;
     if (g.ok) {
-      this.issue({ t: 'place', b: g.type, x: g.x, y: g.y });
+      // Turned: recorded as flip: true; as drawn, left out (old replays and the benchmark's commands mean as drawn).
+      this.issue({ t: 'place', b: g.type, x: g.x, y: g.y, ...(g.flip ? { flip: true } : {}) });
       if (!['wall', 'lamp', 'heater', 'gate', 'gatev'].includes(g.type)) this.setBuildType(null);
     }
   }
@@ -348,14 +370,41 @@ export class App {
 
   // ---- input -------------------------------------------------------------------------------------
 
-  private placementAt(px: number, py: number): Ghost | null {
-    if (!this.buildType) return null;
-    const def = BUILDINGS[this.buildType];
+  private placementAt(px: number, py: number): PlaceGhost | null {
     const [tx, ty] = this.camera.screenToTile(px, py);
-    const x = Math.round(tx - def.w / 2);
-    const y = Math.round(ty - def.h / 2);
-    const ok = this.game.world.canPlace(this.buildType, x, y).ok && this.game.canAfford(this.buildType);
-    return { type: this.buildType, x, y, ok };
+    return this.placementAtTile(tx, ty);
+  }
+
+  /**
+   * The ghost round a point of the ground (tiles), its footprint centred on it and turned by orient.ts's rules
+   * (orientMode): a gate continues the palisade (its choice becomes buildType, so the sheet and R follow it); a
+   * square building with a door faces the hearth, never a blocked side; a 3x2 one stands as last turned. R locks
+   * the first two (turnLock).
+   */
+  private placementAtTile(tx: number, ty: number): PlaceGhost | null {
+    let type = this.buildType;
+    if (!type) return null;
+    this.ghostTile = [tx, ty];
+    const w = this.game.world;
+    let flip = false;
+    switch (orientMode(type)) {
+      case 'gate':
+        if (this.turnLock === null) type = this.buildType = autoGate(w, tx, ty, type === 'gatev' ? 'gatev' : 'gate');
+        break;
+      case 'auto':
+        if (this.turnLock !== null) flip = this.turnLock;
+        else {
+          const [ax, ay] = anchorAt(type, false, tx, ty);
+          flip = this.autoPrev = autoFlip(w, type, ax, ay, this.autoPrev);
+        }
+        break;
+      case 'manual':
+        flip = this.turnedByType.get(type) ?? false;
+        break;
+    }
+    const [x, y] = anchorAt(type, flip, tx, ty);
+    const ok = w.canPlace(type, x, y, flip).ok && this.game.canAfford(type);
+    return { type, x, y, ok, flip };
   }
 
   private onHover(px: number, py: number): void {
@@ -371,8 +420,9 @@ export class App {
       const b = this.game.world.buildingAt(Math.floor(tx), Math.floor(ty));
       if (!b) continue;
       const def = BUILDINGS[b.type];
-      const tall = b.type === 'furnace' || b.type === 'watchtower' ? 5 : b.type === 'wall' || b.type.startsWith('gate') ? 1.3
-        : b.type === 'lamp' ? 2 : b.type === 'heater' ? 1.2
+      // How high a building stands (tiles) for picking: the redesigned walls and gates are 1.6-1.7 tall, the burner 0.6.
+      const tall = b.type === 'furnace' || b.type === 'watchtower' ? 5 : b.type === 'wall' || b.type.startsWith('gate') ? 1.8
+        : b.type === 'campfire' ? 0.9 : b.type === 'lamp' ? 2 : b.type === 'heater' ? 1.2
           // Stockpiles are flat, but the logs and meat piled on them stand up: tapping the pile picks the stockpile.
           : b.type === 'woodpile' || b.type === 'larder' ? 1.8 : def.flat ? 0.4 : b.type === 'meatrack' ? 1.8 : 2.6;
       if (z > tall) continue;
@@ -402,8 +452,8 @@ export class App {
       const z = this.camera.zoom;
       if (Math.abs(px - sx) < 16 * z && py < sy + 6 * z && py > sy - 44 * z) { this.hud.openTrade(); return; }
     }
-    // 1. Tap a villager to take control of them.
-    const sv = this.pickSurvivor(px, py);
+    // 1. Tap a villager to take control of them (not in the campaign: the user turned switching off for now, 2026-11-30).
+    const sv = this.game.campaign ? 0 : this.pickSurvivor(px, py);
     if (sv && sv !== this.game.controlledId) {
       this.game.issue({ t: 'control', id: sv });
       this.follow = true;
@@ -446,13 +496,23 @@ export class App {
     return best;
   }
 
-  /** Turn the building being placed (gates). */
+  /**
+   * Turn the building being placed (R, or the rotate button; orient.ts): the gate pair swaps gate and gatev, a square
+   * building with a door turns its door to the other front face, both then staying as turned until build mode ends;
+   * a 3x2 one turns 3x2 <-> 2x3 and stays so for the session.
+   */
   rotateBuild(): void {
-    const r = this.buildType ? BUILDINGS[this.buildType].rotated : undefined;
-    if (!r) return;
-    this.buildType = r;
+    const t = this.buildType;
+    if (!t) return;
+    switch (orientMode(t)) {
+      case 'gate': this.buildType = BUILDINGS[t].rotated!; this.turnLock = true; break;
+      case 'auto': this.turnLock = !(this.ghost?.flip ?? this.autoPrev ?? false); break;
+      case 'manual': this.turnedByType.set(t, !(this.turnedByType.get(t) ?? false)); break;
+      default: return;
+    }
+    // Recomputed from the point it was put at, not kept at its anchor (a 3x2 turned about its anchor creeps a tile).
     if (this.input.hoverX >= 0 && !this.touchGhost) this.onHover(this.input.hoverX, this.input.hoverY);
-    else if (this.ghost) this.ghost = { ...this.ghost, type: r, ok: this.game.world.canPlace(r, this.ghost.x, this.ghost.y).ok && this.game.canAfford(r) };
+    else if (this.ghostTile) this.ghost = this.placementAtTile(this.ghostTile[0], this.ghostTile[1]);
   }
 
   /** Cycle control to the next living villager (Tab). */
@@ -488,7 +548,8 @@ export class App {
       case 'BracketRight': this.issue({ t: 'furnace', level: g.furnaceLevel + 1 }); break;
       case 'Enter': this.confirmPlacement(); break;
       case 'KeyR': this.rotateBuild(); break;
-      case 'Tab': this.switchVillager(this.input.keys.has('ShiftLeft') || this.input.keys.has('ShiftRight') ? -1 : 1); break;
+      // Tab plays as the next survivor; not in the campaign for now (the user, 2026-11-30: no switching between players).
+      case 'Tab': if (!g.campaign) this.switchVillager(this.input.keys.has('ShiftLeft') || this.input.keys.has('ShiftRight') ? -1 : 1); break;
       case 'KeyC': this.follow = true; break;
       case 'KeyM': this.sfx.muted = !this.sfx.muted; g.log(this.sfx.muted ? 'Sound off (M).' : 'Sound on (M).', 'info'); break;
     }
@@ -625,11 +686,11 @@ export class App {
       else if (fx.kind === 'built') this.sfx.built(); // a building finished: hammer, settle, a wooden lift
       // The killing blow sounds like any other hit. No ding, and a level gained on a kill rings no
       // bell either (the user, 2026-11-27): until then a kill played a sine "pop" and a level-up the hand bell.
-      else if (fx.kind === 'strike') this.sfx.strike(...hitOf(fx)); // the axe into an animal: the blow, and its cry
+      else if (fx.kind === 'strike') { if (KILL_SOUNDS) this.sfx.strike(...hitOf(fx)); } // the axe into an animal: the blow, and its cry (silent: KILL_SOUNDS)
       else if (fx.kind === 'hunt') { if (KILL_SOUNDS) this.sfx.strike(...hitOf(fx)); } // the killing blow: silent for now (KILL_SOUNDS)
       else if (fx.kind === 'bite') { /* an animal going for someone: silent, at the user's request (2026-11-28) */ }
       else if (fx.kind === 'deposit') this.sfx.knock();
-      else if (fx.kind === 'arrow') this.sfx.stab();
+      else if (fx.kind === 'arrow') { if (KILL_SOUNDS) this.sfx.stab(); } // a watchtower's arrow into an animal (silent: KILL_SOUNDS)
       else if (fx.kind === 'damage') {
         // What is being broken: the furnace (stone, and the fire inside), a small fire the fume puts
         // out, or anything else (timber, a raided store) with the old knock.
@@ -642,10 +703,12 @@ export class App {
       else if (fx.kind === 'sale') this.sfx.done();
       else if (fx.kind === 'yield' && !fx.quiet) this.sfx.pop();
       else if (fx.kind === 'repair') this.sfx.knock();
-      else if (fx.kind === 'bolt') this.sfx.stab(); // your crossbow, like a tower's arrow
+      else if (fx.kind === 'bolt') { if (KILL_SOUNDS) this.sfx.stab(); } // your crossbow, like a tower's arrow (silent: KILL_SOUNDS)
       else if (fx.kind === 'gear') this.sfx.done(); // a weapon bought
       else if (fx.kind === 'eat') this.sfx.pop(); // a piece of cooked meat, eaten by hand
       else if (fx.kind === 'swing') this.sfx.swish(); // the axe swung at the air
+      else if (fx.kind === 'smash') { if (fx.variant === 0) this.sfx.chop(); else this.sfx.knock(); } // a blow on a sign (wood) or a crate / waste drum (steel)
+      else if (fx.kind === 'shatter') this.sfx.thud(); // ... and the one that breaks it
       else if (fx.kind === 'howl') this.sfx.spill(); // the spill stirring before a wave comes (and the Den Mother calling more): contamination, not a siren
       else if (fx.kind === 'drum') this.sfx.knock(); // a brute's drum landing
       else if (fx.kind === 'crack') this.sfx.chop(); // the ice cracking before a worm
@@ -689,8 +752,8 @@ export class App {
       let rect: [number, number, number, number] = [0, 0, 0, 0];
       let rectColor: [number, number, number, number] = [0, 0, 0, 0];
       if (this.ghost) {
-        const d = BUILDINGS[this.ghost.type];
-        rect = [this.ghost.x, this.ghost.y, this.ghost.x + d.w, this.ghost.y + d.h];
+        const [gw, gh] = footprint(this.ghost.type, this.ghost.flip);
+        rect = [this.ghost.x, this.ghost.y, this.ghost.x + gw, this.ghost.y + gh];
         rectColor = this.ghost.ok ? [0.35, 1, 0.45, 0.45] : [1, 0.3, 0.3, 0.45];
       } else if (this.selected) {
         const b = g.world.buildings.get(this.selected);

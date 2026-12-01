@@ -30,11 +30,11 @@ export const CAMPAIGN = {
   /** You start with nothing at all: every log, every bite and every dollar has to be earned. */
   start: { food: 0, wood: 0, coal: 0, iron: 0, cash: 0, furnaceLevel: 0 },
   /**
-   * Meat is scarce: a kill by hand (hare, wolf, bear, deer or any mutant) gives one piece of meat
-   * at these odds, and nothing otherwise, whatever the size of the animal. The settlement scenario
-   * keeps the full amounts.
+   * A kill by hand (hare, wolf, bear, deer or any mutant) gives one piece of meat at these odds, and
+   * nothing otherwise, whatever the size of the animal. Always one since 2026-11-30 (the user: "make
+   * sure it's always +1 meat"); it was a coin flip (0.5). The settlement scenario keeps the full amounts.
    */
-  meatChance: 0.5,
+  meatChance: 1,
   /** Logs a tree gives before it falls: more than the settlement scenario's (HERO.treeWood), since wood is the campaign's fuel, building stock and trade good at once. */
   treeWood: 10,
   /** Every day is this much colder than the one before (degrees). */
@@ -202,6 +202,9 @@ export type BuildingType =
   | 'furnace' | 'campfire' | 'tent' | 'yurt' | 'cabin' | 'sawmill' | 'greenhouse' | 'mine' | 'cookhouse' | 'meatrack' | 'storage'
   | 'heater' | 'wall' | 'gate' | 'gatev' | 'lamp' | 'watchtower' | 'woodpile' | 'larder' | 'tradepost';
 
+/** A front face of a footprint: 'x' the +x face (lower right on screen), 'y' the +y face (lower left). */
+export type DoorSide = 'x' | 'y';
+
 export interface BuildingDef {
   type: BuildingType;
   name: string;
@@ -225,6 +228,17 @@ export interface BuildingDef {
   boosts?: BuildingType[];
   /** Rotated variant (R key while placing). */
   rotated?: BuildingType;
+  /**
+   * Can be turned while placing (R, or the rotate button): placed "flipped", mirrored across the x = y diagonal
+   * through its back corner, its footprint h x w and its door on the other front face (orient.ts). The gate pair
+   * turns by `rotated` instead.
+   */
+  turns?: boolean;
+  /**
+   * Its door as drawn (orient.ts): on the +x face ('x', lower right on screen) or the +y face ('y', lower left),
+   * `at` 0..1 along that face from its back end. `enter`: people go in and out through it (the campaign, World.doors).
+   */
+  door?: { side: DoorSide; at: number; enter: boolean };
   /** Interior conductivity / loss multiplier (insulation). */
   k: number;
   e: number;
@@ -259,59 +273,73 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     w: 3, h: 3, cost: { wood: 40, coal: 25 }, k: 1.6, e: 0.3, buildable: true, unique: true, buildHours: 6, hp: 800,
   },
   campfire: {
-    type: 'campfire', name: 'Campfire', desc: 'A ring of stones and burning logs. Burns wood to keep you alive.',
+    type: 'campfire', name: 'Campfire', desc: 'A steel burner pad with a fire on its coals. Burns wood to keep you alive.',
     w: 1, h: 1, cost: { wood: 5 }, k: 1.6, e: 0.8, source: 160, woodPerHour: 0.5, buildable: true, buildHours: 0.5, hp: 30,
   },
   tent: {
-    type: 'tent', name: 'Tent', desc: 'Cheap shelter for 4. Thin canvas: poor insulation.',
+    type: 'tent', name: 'Tent', desc: 'Cheap shelter for 4: a steel barrel hut with thin walls, so poor insulation. Its door turns to face the fire; R turns it.',
     w: 2, h: 2, cost: { wood: 15 }, housing: 4, k: 0.8, e: 0.3, source: 3, buildable: true, buildHours: 1.5, hp: 80, upgradable: true,
+    // The barrel tent's door is in its round +y end, with the pallet step in front of it.
+    turns: true, door: { side: 'y', at: 0.5, enter: true },
   },
   yurt: {
-    type: 'yurt', name: 'Yurt', desc: 'Felt-lined round house for 6 with a stove in the middle. Bought with cash from traders.',
+    type: 'yurt', name: 'Yurt', desc: 'A round steel pod on legs for 6, with a stove inside. Bought with cash from traders. R turns its hatch.',
     w: 2, h: 2, cost: { wood: 20, cash: 15 }, housing: 6, k: 0.45, e: 0.12, source: 3, buildable: true, buildHours: 2.5, hp: 120, upgradable: true,
+    // The pod's hatch and the foot of its ladder are on the +y side.
+    turns: true, door: { side: 'y', at: 0.55, enter: true },
   },
   cabin: {
-    type: 'cabin', name: 'Log Cabin', desc: 'Warm home for 5. Thick walls hold heat.',
+    type: 'cabin', name: 'Log Cabin', desc: 'Warm home for 5. Thick walls hold heat. Its door turns to face the fire; R turns it.',
     w: 2, h: 2, cost: { wood: 45 }, housing: 5, k: 0.5, e: 0.08, source: 3, buildable: true, buildHours: 4, hp: 160, upgradable: true,
+    // The hut's door is in the middle of its arched +x end wall.
+    turns: true, door: { side: 'x', at: 0.5, enter: true },
   },
   sawmill: {
-    type: 'sawmill', name: 'Lumber Camp', desc: 'Lumberjacks cut wood by themselves, all day. Needs forest nearby.',
+    type: 'sawmill', name: 'Lumber Camp', desc: 'Lumberjacks cut wood by themselves, all day. Needs forest nearby. R turns it to feed the saw from the forest side.',
     w: 3, h: 2, cost: { wood: 20 }, workers: 4, produces: { res: 'wood', rate: 2.2 }, k: 0.8, e: 0.4, buildable: true, buildHours: 3, needsTrees: 5, hp: 120, upgradable: true,
+    // An open platform: no door, the logs go in at the -x end (the -y end turned).
+    turns: true,
   },
   greenhouse: {
-    type: 'greenhouse', name: 'Greenhouse', desc: 'Survivors grow potatoes under glass. It only grows when it is warm inside, so build it close to the furnace.',
+    type: 'greenhouse', name: 'Greenhouse', desc: 'Survivors grow potatoes under a glass dome. It only grows when it is warm inside, so build it close to the furnace. R turns its door.',
     w: 2, h: 2, cost: { wood: 25 }, workers: 2, produces: { res: 'food', rate: 0.9 }, k: 0.6, e: 0.25, buildable: true, buildHours: 2.5, hp: 80, upgradable: true, needsWarmth: true,
+    // The door is in the entry box on the dome's +x side.
+    turns: true, door: { side: 'x', at: 0.5, enter: true },
   },
   mine: {
     type: 'mine', name: 'Coal Mine', desc: 'Miners dig coal, and now and then iron ore. Must be built on a coal seam.',
     w: 2, h: 2, cost: { wood: 30 }, workers: 5, produces: { res: 'coal', rate: 2.6 }, byproduct: { res: 'iron', rate: 0.3 }, k: 0.8, e: 0.35, buildable: true, buildHours: 3, onCoal: true, hp: 150,
   },
   cookhouse: {
-    type: 'cookhouse', name: 'Cookhouse', desc: 'Hunters and cooks make hot meals (food).',
+    type: 'cookhouse', name: 'Cookhouse', desc: 'Hunters and cooks make hot meals (food) in a kitchen trailer. R turns it, and its serving hatch.',
     w: 3, h: 2, cost: { wood: 25 }, workers: 3, produces: { res: 'food', rate: 1.3 }, k: 0.8, e: 0.3, buildable: true, buildHours: 3, hp: 120,
+    // The crew door is in the trailer's short +x end; its serving hatch faces +y (both turn with it).
+    turns: true, door: { side: 'x', at: 0.5, enter: true },
   },
   meatrack: {
     type: 'meatrack', name: 'Meat Rack', desc: 'Hunters cure meat in the cold air (food). Cheap, but out in the open.',
     w: 2, h: 1, cost: { wood: 12 }, workers: 2, produces: { res: 'food', rate: 0.9 }, k: HEAT.kAir, e: 1, buildable: true, buildHours: 1.5, hp: 60,
   },
   storage: {
-    type: 'storage', name: 'Storage', desc: 'A barn for your stock: the camp can hold 150 more wood and 60 more food.',
+    type: 'storage', name: 'Storage', desc: 'A storage bunker for your stock: the camp can hold 150 more wood and 60 more food. R turns its vault door.',
     w: 3, h: 3, cost: { wood: 40 }, k: 0.6, e: 0.2, buildable: true, buildHours: 4, hp: 150, upgradable: true,
+    // The vault door and its ramp are on the +y face; nobody goes in (it only faces the camp).
+    turns: true, door: { side: 'y', at: 0.34, enter: false },
   },
   heater: {
     type: 'heater', name: 'Fire Barrel', desc: 'Burns coal to warm its surroundings, and burns any mutant that comes within 2.5 tiles. Warm ground melts the sludge crust. Needs iron for the barrel. Tap to switch on/off.',
     w: 1, h: 1, cost: { wood: 10, coal: 10, iron: 2 }, k: 1.6, e: 0.6, source: 140, coalPerHour: 0.4, buildable: true, buildHours: 1.5, hp: 60,
   },
   wall: {
-    type: 'wall', name: 'Palisade', desc: 'Log wall: stops the mutants until they chew through it, blocks wind and traps heat. Survivors cannot pass either: leave a gate. Stone from level 6, which holds a mammoth.',
+    type: 'wall', name: 'Palisade', desc: 'Steel wall on a concrete footing: stops the mutants until they chew through it, blocks wind and traps heat. Survivors cannot pass either: leave a gate. Reinforced from level 6, which holds a mammoth.',
     w: 1, h: 1, cost: { wood: 3 }, k: HEAT.kWall, e: 0.5, buildable: true, buildHours: 0.3, hp: 60, upgradable: true,
   },
   gate: {
-    type: 'gate', name: 'Gate', desc: 'A palisade gate: your people walk through, the mutants have to break it down (a two-tail fox slips through). R to rotate.',
+    type: 'gate', name: 'Gate', desc: 'A palisade gate: your people walk through, the mutants have to break it down (a two-tail fox slips through). It lines up with the wall you are closing; R turns it.',
     w: 2, h: 1, cost: { wood: 6, cash: 4 }, k: HEAT.kWall * 3, e: 0.5, buildable: true, buildHours: 0.6, passable: true, rotated: 'gatev', hp: 50, upgradable: true,
   },
   gatev: {
-    type: 'gatev', name: 'Gate', desc: 'A palisade gate: your people walk through, the mutants have to break it down (a two-tail fox slips through). R to rotate.',
+    type: 'gatev', name: 'Gate', desc: 'A palisade gate: your people walk through, the mutants have to break it down (a two-tail fox slips through). It lines up with the wall you are closing; R turns it.',
     w: 1, h: 2, cost: { wood: 6, cash: 4 }, k: HEAT.kWall * 3, e: 0.5, buildable: true, buildHours: 0.6, passable: true, rotated: 'gate', hp: 50, upgradable: true,
   },
   lamp: {
@@ -323,11 +351,11 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     w: 2, h: 2, cost: { wood: 20, cash: DEFENCES.watchtower.build.cash }, workers: 1, k: HEAT.kAir, e: 1, buildable: true, buildHours: 3, hp: 120, upgradable: true,
   },
   woodpile: {
-    type: 'woodpile', name: 'Wood Stockpile', desc: 'Where the logs are stacked. Lumber camps nearby work 25% faster.',
+    type: 'woodpile', name: 'Wood Storage', desc: 'Where the logs are kept. Lumber camps nearby work 25% faster.',
     w: 2, h: 2, cost: { wood: 4 }, k: HEAT.kAir, e: 1, buildable: true, buildHours: 0.5, passable: true, flat: true, boosts: ['sawmill'],
   },
   larder: {
-    type: 'larder', name: 'Meat Stack', desc: 'Where the cooked meat is kept. Upgrade it to store more food and to cook more meat on the furnace at once.',
+    type: 'larder', name: 'Meat Storage', desc: 'Where the cooked meat is kept. Upgrade it to store more food and to cook more meat on the furnace at once.',
     w: 2, h: 2, cost: { wood: 4 }, k: HEAT.kAir, e: 1, buildable: true, buildHours: 0.5, passable: true, flat: true, boosts: ['cookhouse', 'meatrack'],
     upgradable: true, upgradeBase: 30,
   },
@@ -413,6 +441,14 @@ export const HERO = {
   /** How close (tiles) to a stockpile's footprint you must come to drop the stack there. */
   dropReach: 0.6,
   mineSeconds: 1.3, // per coal
+  /**
+   * Toxic green (the user, 2026-11-30: "when I'm in green cloud or step on green ... takes very little hp but still
+   * some"): standing in a killed animal's green puddle (from `puddleAfter` to `puddleSeconds` after the kill, as the
+   * renderer shows it), a brute's drum pool or a Fume's cloud costs `perSecond` health and stops healing; it never
+   * takes you below `floor`. Radii in tiles. Campaign only.
+   */
+  // 0.25 health a second (was 0.6): "just a tiny bit of damage" in the green cloud (the user, 2026-11-30).
+  toxic: { perSecond: 0.25, floor: 1, puddleAfter: 0.17, puddleSeconds: 4.6, puddleR: 0.6, poolR: 0.9, cloudR: 0.85 },
   /** Every n-th lump of coal comes with a piece of iron ore. */
   ironEvery: 5,
   /** One quick spear thrust kills a deer. */

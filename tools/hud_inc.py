@@ -290,7 +290,7 @@ def light(W=22, H=40, horizontal=False):
     return s
 
 
-BIO_D = 14.8  # the symbol's lobe distance in biohazard()'s units: as wide and tall as the kit's old symbol (49 x 44)
+BIO_D = 12.4  # the symbol's lobe distance in biohazard()'s units: sized to sit inside the badge's hexagon face with a margin
 
 
 def biohazard(s, cx, cy, sc, color=GREEN, glow=True):
@@ -308,7 +308,7 @@ def biohazard(s, cx, cy, sc, color=GREEN, glow=True):
 
 # How far below a badge's middle the symbol's origin goes: its visible box centred where the old symbol's was (1.3
 # units below the middle; the box centre is 0.15 D above the origin).
-SYM_C = 1.3 - BIO_D * (BIO_BOX[1] + BIO_BOX[3]) / 2
+SYM_C = 0.4 - BIO_D * (BIO_BOX[1] + BIO_BOX[3]) / 2
 
 
 def bio(W=60, H=44, t=4.2):

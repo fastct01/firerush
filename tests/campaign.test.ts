@@ -153,6 +153,8 @@ describe('playing the whole campaign', () => {
     // after 32 kills (a chaotic shift, not time lost on the ruins: it is stuck no more often than before,
     // and mostly east of the furnace, far from any ruin). Seeds 7 (day 5, 64 kills, 5 waves) and 9
     // (day 5, 52 kills, 5 waves) are its two best now.
+    // Since every kill gives its piece of meat again (2026-11-30, CAMPAIGN.meatChance 1, the user: "always +1 meat")
+    // the bot eats twice what it did on the coin flip; seeds 7 and 9 still pass these bounds.
     for (const seed of [7, 9]) {
       const g = play(seed, DEFENDED, true);
       expect(g.day, `seed ${seed}: ${g.lostReason}`).toBeGreaterThanOrEqual(5);

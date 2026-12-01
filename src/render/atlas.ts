@@ -18,9 +18,17 @@ export interface AtlasExtra {
   fire_at?: [number, number];
   smoke_at?: [number, number];
   footprint?: [number, number];
-  /** The furnace's firebox opening [x0, y0, x1, y1], relative to the sprite origin, in game pixels. */
-  door?: [number, number, number, number];
+  /**
+   * The furnace's firebox opening [x0, y0, x1, y1], relative to the sprite origin, in game pixels; or, on the
+   * redesigned buildings (bld_*), which face their door is on as drawn ({side, at}, tools/pack_buildings.py).
+   */
+  door?: [number, number, number, number] | { side: 'x' | 'y'; at: number };
+  /** The redesigned buildings' lamps and windows: where they glow (game pixels from the sprite origin), how big, and when. */
+  lights?: AtlasLight[];
 }
+
+/** A light on a building: a soft glow drawn at night (atlas extra `lights`). */
+export interface AtlasLight { at: [number, number]; r: number; color: string; a: number; when: 'occupied' | 'night' | 'working' }
 
 export interface Atlas {
   texture: WebGLTexture;
@@ -93,7 +101,8 @@ export async function loadAtlas(gl: WebGL2RenderingContext, onProgress?: (done: 
       ...e,
       fire_at: e.fire_at ? [e.fire_at[0] * k, e.fire_at[1] * k] : undefined,
       smoke_at: e.smoke_at ? [e.smoke_at[0] * k, e.smoke_at[1] * k] : undefined,
-      door: e.door ? [e.door[0] * k, e.door[1] * k, e.door[2] * k, e.door[3] * k] : undefined,
+      door: Array.isArray(e.door) ? [e.door[0] * k, e.door[1] * k, e.door[2] * k, e.door[3] * k] : e.door,
+      lights: e.lights?.map((l) => ({ ...l, at: [l.at[0] * k, l.at[1] * k] as [number, number], r: l.r * k })),
     };
   }
   const missing = frames.px;

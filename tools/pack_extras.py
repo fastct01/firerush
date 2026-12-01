@@ -429,8 +429,25 @@ def stamina_disc_icon():
 
 
 def armour_icon():
-    """Armour (the Character panel's armour line, 2026-11-28): a steel heater shield with an amber boss and a
-    bright rim, in the house style (ink outline, flat fill, one highlight, one shade)."""
+    """Armour (the Character panel's armour line): a plain steel shield with a flat top and a round bottom, nothing on
+    it (the user, 2026-11-30: "remove the dot ... some other frame contour, similar looking but different", then "just
+    make it a shield without any elements on it": the chevron band went too; the boss shield before is
+    boss_shield_icon). House style: ink outline, flat fill, one highlight, one shade."""
+    p = Pen()
+    O = 5.5
+    steel, steel_lit, steel_sh, steel_mid = (168, 184, 208, 255), (232, 240, 250, 255), (110, 126, 156, 255), (148, 164, 192, 255)
+    outer = [(20, 16), (108, 16), (108, 66), (100, 92), (84, 110), (64, 118), (44, 110), (28, 92), (20, 66)]
+    inner = [(31, 27), (97, 27), (97, 65), (90, 86), (78, 99), (64, 105), (50, 99), (38, 86), (31, 65)]
+    p.poly(outer, INK, O)
+    p.poly(outer, steel_sh)
+    p.poly(inner, steel)
+    p.poly([(64, 27), (97, 27), (97, 65), (90, 86), (78, 99), (64, 105)], steel_mid)   # the right half in shade
+    p.poly([(37, 33), (47, 33), (46, 64), (41, 76), (37, 62)], steel_lit)             # a highlight down the left
+    return p.done()
+
+
+def boss_shield_icon():
+    """The armour icon until 2026-11-30 (unused): a steel heater shield with an amber boss and a bright rim."""
     p = Pen()
     O = 5.5
     steel, steel_lit, steel_sh = (168, 184, 208, 255), (232, 240, 250, 255), (110, 126, 156, 255)
@@ -675,7 +692,7 @@ def bed_icon():
     mat_side = quad((1, 0, base_h), (1, 1, base_h), (1, 1, mat_h), (1, 0, mat_h))
     mat_top = quad((0, 0, mat_h), (1, 0, mat_h), (1, 1, mat_h), (0, 1, mat_h))
     vd = 0.64  # where the duvet ends towards the head
-    hem = 9    # how low it hangs
+    hem = 3    # how low it hangs: to the floor, so no wooden base peeks out under it (no legs either; was 9)
 
     def wavy(a, b, n=24, amp=3.4, waves=2.5):
         """A hem from point a to point b, sagging in soft folds."""
@@ -692,7 +709,7 @@ def bed_icon():
         return quad((u0, v0, h1), (u1, v0, h1), (u1, v1, h1), (u0, v1, h1)), quad((u0, v0, h0 + 2), (u1, v0, h0 + 2), (u1, v0, h1), (u0, v0, h1))
 
     pl, pr = pillow(0.07, 0.47), pillow(0.53, 0.93)
-    legs = [(P(0.05, 0), P(0.13, 0)), (P(0.87, 0), P(0.95, 0)), (P(0.93, 1), P(0.99, 1))]
+    legs = []  # no legs under the bed (the user, 2026-11-30: "remove the bottom pins from the bed"); was [(P(0.05, 0), P(0.13, 0)), (P(0.87, 0), P(0.95, 0)), (P(0.93, 1), P(0.99, 1))]
 
     # -- 1. the outer ink round everything --
     for a, b in legs:
@@ -725,16 +742,9 @@ def bed_icon():
     part(d_side, red_dk, round_=2.5)
     part(d_front, red, round_=2.5)
     part(d_top, red_lt, round_=2.5)
-    for v in (0.2, 0.42):  # seams across the top, running on down the side
-        p.line([P(-0.02, v, duv_h), P(1.02, v, duv_h)], red, 2.4)
-        p.line([P(1.04, v, duv_h - 1), P(1.04, v, hem + 4)], red_seam, 2)
-    for u in (0.34, 0.68):  # seams along the top
-        p.line([P(u, -0.02, duv_h), P(u, vd - 0.13, duv_h)], red, 2.4)
-    for k in range(5):  # the front hangs in soft folds, a shadow down to each dip of the hem
-        t = (k + 0.5) / 5
-        if k in (1, 3):
-            a, b = P(-0.04 + 1.08 * t, -0.04, duv_h - 6), P(-0.04 + 1.08 * t, -0.04, hem + 2)
-            p.line([a, (b[0], b[1] + 2.5)], (196, 44, 44, 255), 4.5)
+    # No quilting seams and no fold shadows (the user, 2026-11-30: "make the red sheet on the bed continuous"): the duvet
+    # is one unbroken red cover, lit on top, red on the front, shaded on the side. (They were: two seams across the top
+    # running on down the side, two along it, and a dark stripe down the front at two dips of the hem.)
     p.line([P(-0.02, -0.04, duv_h - 1.2), P(1.02, -0.04, duv_h - 1.2)], (252, 140, 118, 255), 2.2)  # the lit front edge
     # the white sheet turned down over the top
     part(sheet_side, white_sh)
@@ -757,7 +767,7 @@ def _path(start, segs):
     return pts
 
 
-def flame_icon():
+def tongue_flame_icon():
     """
     The fire (icon_heat: the furnace's bar, its Light button, the heaters' switch, the fire reminders),
     drawn 2026-11-29 when the user wanted it more realistic than the pack's teardrop: a flame of licking
@@ -823,6 +833,122 @@ def flame_icon():
         p.disc(x, y, r + 2.2, INK)
         p.disc(x, y, r, (255, 196, 80, 255))
     return p.done()
+
+
+def flame_icon():
+    """
+    The fire (icon_heat: the furnace's bar, its Light button, the heaters' switch, the fire reminders) since
+    2026-11-30, when the user wanted it more realistic and a bit wider: a broad flame of five curling tongues out of
+    a round bowl, its colours melting into each other (deep red at the tips and edges, orange, gold, yellow, white at
+    the root) instead of flat bands, brighter licks up the tongues and darker ones between them, a soft glow, a torn
+    flicker and three sparks. The ink edge stays, as on every icon. The flame before it is tongue_flame_icon().
+    """
+    p = Pen()
+    W, H = p.im.size
+    O = 4.2
+    # A broad flame: five tongues of different heights curling up out of a round bowl, the tallest just left of
+    # the middle, and a flicker torn off above the right.
+    outer = _path((58, 4), [
+        ((72, 22), (69, 47)),      # down the right of the tall middle tongue to a notch
+        ((76, 30), (85, 17)),      # up to the right-middle tongue's tip
+        ((95, 36), (91, 55)),      # down into the next notch
+        ((101, 45), (112, 37)),    # up to the right tongue's tip, curling out
+        ((119, 58), (113, 80)),    # down the right side
+        ((110, 104), (88, 116)),   # round the bowl
+        ((64, 126), (40, 116)),
+        ((17, 104), (15, 80)),     # up the left side
+        ((13, 62), (19, 48)),      # to the small far-left tongue's tip
+        ((27, 58), (31, 62)),      # into its notch
+        ((24, 42), (37, 25)),      # up to the left tongue's tip
+        ((47, 40), (46, 52)),      # into the notch beside the tall one
+        ((40, 24), (58, 4)),       # and up the tall middle tongue
+    ])
+    flick = _path((96, 3), [((103, 10), (99, 18)), ((93, 23), (90, 16)), ((89, 9), (96, 3))])
+
+    def scaled(pts, kx, ky, ax=64.0, ay=118.0, dx=0.0):
+        return [(ax + (x - ax) * kx + dx, ay + (y - ay) * ky) for x, y in pts]
+
+    def mask_of(pts):
+        m = Image.new('L', (W, H), 0)
+        ImageDraw.Draw(m).polygon(p._p(pts), fill=255)
+        return m
+
+    def soft(pts, colour, blur, clip):
+        """A layer of flame colour, its edge melted `blur` units, kept inside `clip`."""
+        m = mask_of(pts).filter(ImageFilter.GaussianBlur(blur * p.k))
+        m = ImageChops.multiply(m, clip)
+        p.im.paste(Image.new('RGBA', (W, H), colour), (0, 0), m)
+
+    silhouette = ImageChops.lighter(mask_of(outer), mask_of(flick))
+
+    # The glow round it.
+    glow = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    ImageDraw.Draw(glow).polygon(p._p(scaled(outer, 1.07, 1.05)), fill=(255, 110, 30, 130))
+    p.im.alpha_composite(glow.filter(ImageFilter.GaussianBlur(7 * p.k)))
+    # Ink, then the body: deep red at the tips and edges warming to orange low down.
+    p.poly(outer, INK, O)
+    p.poly(flick, INK, O * 0.8)
+    ramp = Image.linear_gradient('L').resize((W, H))
+    body = Image.composite(Image.new('RGBA', (W, H), (255, 104, 26, 255)), Image.new('RGBA', (W, H), (178, 30, 20, 255)), ramp)
+    p.im.paste(body, (0, 0), silhouette)
+    # Hotter layers inside, each melted into the one round it: orange, gold, yellow, and white at the root.
+    soft(scaled(outer, 0.8, 0.84, dx=-1), (255, 126, 30, 255), 1.8, silhouette)
+    soft(scaled(outer, 0.6, 0.64, dx=-1.5), (255, 170, 44, 255), 1.8, silhouette)
+    soft(scaled(outer, 0.4, 0.42, dx=-2), (255, 216, 96, 255), 1.6, silhouette)
+    core = Image.new('L', (W, H), 0)
+    ImageDraw.Draw(core).ellipse([46 * p.k, 96 * p.k, 80 * p.k, 116 * p.k], fill=255)
+    core = ImageChops.multiply(core.filter(ImageFilter.GaussianBlur(3 * p.k)), silhouette)
+    p.im.paste(Image.new('RGBA', (W, H), (255, 246, 206, 255)), (0, 0), core)
+
+    # Licks of brighter flame up the tongues, and darker red ones between them, all soft.
+    def lick(p0, c, p1, w):
+        pts = _bez(p0, c, p1, 16) + [p1]
+        left, right = [], []
+        for i, (x, y) in enumerate(pts):
+            a, b = pts[max(i - 1, 0)], pts[min(i + 1, len(pts) - 1)]
+            nx, ny = b[0] - a[0], b[1] - a[1]
+            ln = (nx * nx + ny * ny) ** 0.5 or 1
+            h = w * (1 - i / (len(pts) - 1)) / 2
+            left.append((x - ny / ln * h, y + nx / ln * h))
+            right.append((x + ny / ln * h, y - nx / ln * h))
+        return left + right[::-1]
+    for (p0, c, p1, w, col, bl) in [
+        ((56, 80), (50, 46), (57, 14), 7.0, (255, 196, 80, 230), 1.3),
+        ((76, 82), (80, 52), (85, 26), 6.0, (255, 186, 70, 220), 1.3),
+        ((40, 84), (32, 58), (37, 34), 5.0, (255, 170, 60, 210), 1.2),
+        ((96, 84), (104, 64), (109, 46), 4.5, (255, 160, 56, 200), 1.2),
+        ((66, 70), (63, 52), (66, 38), 3.0, (200, 50, 22, 170), 1.0),
+        ((48, 72), (44, 60), (45, 52), 2.6, (196, 46, 20, 150), 1.0),
+    ]:
+        m = Image.new('L', (W, H), 0)
+        ImageDraw.Draw(m).polygon(p._p(lick(p0, c, p1, w)), fill=col[3])
+        m = ImageChops.multiply(m.filter(ImageFilter.GaussianBlur(bl * p.k)), silhouette)
+        p.im.paste(Image.new('RGBA', (W, H), col[:3] + (255,)), (0, 0), m)
+
+    # Sparks rising off it.
+    for x, y, r in ((108, 16, 2.4), (22, 34, 2.0), (80, 3, 1.6)):
+        g = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+        ImageDraw.Draw(g).ellipse([(x - r * 2.4) * p.k, (y - r * 2.4) * p.k, (x + r * 2.4) * p.k, (y + r * 2.4) * p.k], fill=(255, 150, 40, 140))
+        p.im.alpha_composite(g.filter(ImageFilter.GaussianBlur(1.6 * p.k)))
+        p.disc(x, y, r + 1.8, INK)
+        p.disc(x, y, r, (255, 214, 110, 255))
+    return p.done()
+
+
+def green_flame_icon():
+    """flame_icon() burning toxic green, for the fire's row on the top-left card (the user, 2026-11-30: "make the fire
+    and the bar green"; the furnace's flames are green too). Its warm hues (red through yellow) move to lime, keeping
+    their brightness and saturation; the white-hot core and the dark outline stay as they are."""
+    im = flame_icon().convert('RGBA')
+    a = im.getchannel('A')
+    h, s, v = im.convert('RGB').convert('HSV').split()
+    # Pillow's hue runs 0..255: red 0, orange ~21, yellow ~43, lime ~64..75. Warm hues (and reds that wrap round past
+    # 240) map to 56..74, the deeper reds to the darker yellow-green end, the yellows to the bright lime.
+    lut = [56 + min(h_, 50) * 18 / 50 if h_ <= 50 else 56 if h_ >= 235 else h_ for h_ in range(256)]
+    h = h.point([round(x) for x in lut])
+    out = Image.merge('HSV', (h, s, v)).convert('RGB').convert('RGBA')
+    out.putalpha(a)
+    return out
 
 
 def cabin_bed_icon():
@@ -1191,6 +1317,77 @@ def hero_axe_icon(sprite, tint=(1, 1, 1)):
 
 # The hero's axe icon for each axe tier: file name suffix and tint (the same tints as AXE_LOOK in src/render/scene.ts).
 HERO_AXE_ICONS = (('', (1, 1, 1)), ('_steel', (0.7, 0.86, 1)), ('_battle', (1, 0.8, 0.36)))
+
+
+# ---- the wood icon, textured ------------------------------------------------------------------------
+
+# The three log ends of the pack's icon_wood (128 px): centre and the radius of the pale face inside the bark.
+WOOD_LOG_ENDS = ((63.5, 43.5), (38.0, 83.5), (87.5, 83.5))
+WOOD_FACE_R = 19.6
+
+
+def textured_wood_icon(src):
+    """The stock's wood icon (2026-12-01, the user: "make the logs just have a bit more texture inside them"): the pack's
+    three log ends, each with a little more wood in it: a warmer heartwood, a few more uneven growth
+    rings, a radial crack from the pith and a short check in from the bark. Painted on its own supersampled layer
+    and laid only on the pale faces, so the pack's outline, bark and dot stay exactly as they were."""
+    base = Image.open(src).convert('RGBA')
+    w, h = base.size
+    S = 4
+    lay = Image.new('RGBA', (w * S, h * S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(lay)
+    rng = random.Random(7)
+    ring = (196, 146, 84)
+    crack = (140, 92, 50)
+    for i, (cx, cy) in enumerate(WOOD_LOG_ENDS):
+        # heartwood: a warmer, slightly darker middle fading out
+        heart = Image.new('L', lay.size, 0)
+        ImageDraw.Draw(heart).ellipse([(cx - 8) * S, (cy - 8) * S, (cx + 8) * S, (cy + 8) * S], fill=110)
+        heart = heart.filter(ImageFilter.GaussianBlur(3.5 * S))
+        hl = Image.new('RGBA', lay.size, (206, 150, 86, 255))
+        hl.putalpha(heart)
+        lay.alpha_composite(hl)
+        # growth rings: thin, a little wobbly, unevenly spaced
+        ph = rng.uniform(0, math.tau)
+        for r, a in ((4.6, 150), (7.6, 135), (10.2, 120), (16.2, 140), (18.3, 110)):
+            pts = []
+            for k in range(73):
+                t = math.tau * k / 72
+                rr = r * (1 + 0.045 * math.sin(3 * t + ph) + 0.025 * math.sin(7 * t + ph * 1.7))
+                pts.append(((cx + rr * math.cos(t)) * S, (cy + rr * math.sin(t)) * S))
+            d.line(pts, fill=ring + (a,), width=int(0.75 * S), joint='curve')
+        # a crack from the pith outwards, and a short check in from the bark
+        for (r0, r1, ang, wd) in ((2.6, 13.5, (-1.1, 3.4, 0.4)[i], 1.0), (19.6, 14.5, (2.2, -0.5, 4.3)[i], 0.85)):
+            pts = []
+            n = 6
+            for k in range(n + 1):
+                f = k / n
+                rr = r0 + (r1 - r0) * f
+                aa = ang + rng.uniform(-0.09, 0.09) * (0 < k < n)
+                pts.append(((cx + rr * math.cos(aa)) * S, (cy + rr * math.sin(aa)) * S))
+            d.line(pts, fill=crack + (215,), width=int(wd * S), joint='curve')
+    lay = lay.convert('RGBa').resize((w, h), Image.LANCZOS).convert('RGBA')  # premultiplied, or the clear edges grey it
+    # only on the faces: inside each bark ring
+    m = Image.new('L', (w * S, h * S), 0)
+    md = ImageDraw.Draw(m)
+    for cx, cy in WOOD_LOG_ENDS:
+        md.ellipse([(cx - WOOD_FACE_R) * S, (cy - WOOD_FACE_R) * S, (cx + WOOD_FACE_R) * S, (cy + WOOD_FACE_R) * S], fill=255)
+    m = m.resize((w, h), Image.LANCZOS)
+    lay.putalpha(ImageChops.multiply(lay.getchannel('A'), m))
+    out = base.copy()
+    out.alpha_composite(lay)
+    # the pith dot back on top, so the crack starts under it
+    dots = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+    bp = base.load()
+    dp = dots.load()
+    for cx, cy in WOOD_LOG_ENDS:
+        for y in range(int(cy) - 3, int(cy) + 4):
+            for x in range(int(cx) - 3, int(cx) + 4):
+                r, g, b, a = bp[x, y]
+                if r < 190 and r > 150:  # the dot's brown
+                    dp[x, y] = (r, g, b, a)
+    out.alpha_composite(dots)
+    return out
 
 
 # ---- scenery derived from the pack's sprites ----------------------------------------------------

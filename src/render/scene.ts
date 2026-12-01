@@ -5,9 +5,10 @@ import { ANIMALS, BUILDINGS, CAMPAIGN, FURNACE_LEVELS, HERO, TICK_DT, Terrain, t
 import type { Animal, Game, GameFx, Survivor } from '../game/game';
 import { MOBS, TRAIT } from '../game/mobs';
 import { DIRECTOR } from '../game/waves';
-import { CHUNK, FURNACE_X, FURNACE_Y, maxHp, tileKey, type Building, type Chunk, type World } from '../game/world';
-import { BODIES, bodyBox, ruinBox } from '../game/bodies';
-import type { Atlas } from './atlas';
+import { CAMP_DECOR, CHUNK, FURNACE_X, FURNACE_Y, maxHp, propId, tileKey, type Building, type Chunk, type World } from '../game/world';
+import { bodyBox, bodyOf, ruinBox } from '../game/bodies';
+import { doorTiles, footprint, local, mirrorDir, mirrorPx } from '../game/orient';
+import type { Atlas, AtlasLight } from './atlas';
 
 interface Item {
   depth: number;
@@ -35,6 +36,12 @@ interface Item {
 interface Smoke { x: number; y: number; z: number; age: number; life: number; size: number; a: number }
 
 type PartKind = 'chip' | 'bark' | 'snow' | 'spark' | 'coal' | 'dust' | 'ember' | 'drop';
+/** spriteBatch's toxic-fire mode, fully lit: the furnace's flames are green (the user, 2026-11-30). */
+const GREEN_FIRE = 5;
+/** The colour that marks the furnace's embers as green ones (drawn lime, cooling to deep green). */
+const GREEN_EMBER: [number, number, number] = [0.6, 1, 0.4];
+const rgbaGreenGlow = (a: number): number => rgba(0.45, 1, 0.2, a);
+const rgbaWarmGlow = (a: number): number => rgba(1, 0.55, 0.18, a);
 interface Particle {
   kind: PartKind;
   x: number; y: number; z: number;
@@ -119,6 +126,8 @@ export interface Ghost {
   x: number;
   y: number;
   ok: boolean;
+  /** Mirrored across the x=y diagonal (game/orient.ts): footprint h x w, door on the other face. */
+  flip?: boolean;
 }
 
 /** Pine variants in world order (see world.ts TREE_VARIANTS). */
@@ -135,6 +144,16 @@ const BUILDING_SPRITE: Partial<Record<BuildingType, string>> = {
   greenhouse: 'building_greenhouse',
 };
 
+/**
+ * The redesigned buildings (the user's firerush_buildings_redesign, 2026-12-01; tools/pack_buildings.py): steel and snow,
+ * re-lit mirrors `<name>_m` for the ones that turn (game/orient.ts), lights and chimney mouths in atlas extra. Used when
+ * the atlas has them, else the pack's old sprite.
+ */
+const BLD_SPRITE: Partial<Record<BuildingType, string>> = {
+  tent: 'bld_tent', yurt: 'bld_yurt', cabin: 'bld_cabin', cookhouse: 'bld_cookhouse', sawmill: 'bld_sawmill', storage: 'bld_storage',
+  watchtower: 'bld_watchtower', greenhouse: 'bld_greenhouse',
+};
+
 /** Chimney mouths not given in the pack (game pixels from the sprite origin). */
 const CABIN_SMOKE: [number, number] = [-1, -46];
 
@@ -149,20 +168,7 @@ const CARRY: Record<ResourceKey, string[]> = {
   cash: ['item_cash_bundle', 'item_cash_bundle'],
 };
 
-/** Decorations around the first camp (render only; hidden once something is built on the spot). */
-const CAMP_DECOR: [string, number, number][] = [
-  ['prop_signpost', FURNACE_X - 0.6, FURNACE_Y + 6.4],
-  ['prop_chopping_block', FURNACE_X + 6.8, FURNACE_Y + 3.0], // beside the wood pallet, where the logs are dealt with
-  ['prop_crate', FURNACE_X - 2.4, FURNACE_Y + 3.6],
-  ['prop_crate_stack', FURNACE_X - 3.3, FURNACE_Y + 4.7],
-  ['prop_barrel', FURNACE_X - 1.6, FURNACE_Y + 5.4],
-  ['prop_plank_stack', FURNACE_X + 5.4, FURNACE_Y + 3.4],
-  // What is left of whoever camped here before.
-  ['ruin_shack', FURNACE_X - 6.4, FURNACE_Y - 2.6],
-  ['ruin_fence', FURNACE_X - 4.4, FURNACE_Y - 4.6],
-  ['ruin_cart', FURNACE_X + 9.4, FURNACE_Y + 7.6],
-  ['ruin_crates', FURNACE_X + 8.6, FURNACE_Y - 1.4],
-];
+/** Decorations around the first camp: world.ts CAMP_DECOR (hidden once something is built on the spot, or smashed). */
 /** Ruins scattered through the wilderness (world.ts RUIN_RADIUS lists their collision sizes in this order). */
 const RUINS = ['ruin_shack', 'ruin_crates', 'ruin_cart', 'ruin_crates', 'ruin_fence', 'ruin_fence'];
 
@@ -321,10 +327,17 @@ export class SceneRenderer {
     if (!items.length) return;
     let lo = -Infinity;
     let hi = Infinity;
+    // Only what can overlap him on screen counts: across the screen (x - y) his sprite and what he carries
+    // reach about a tile either side. Without this a wreck off to one side that sorts at the same depth as
+    // the one he stands behind (the camp fence and the lab ruin, both 9 tiles from the furnace) put him in
+    // front of the lab's back walls (the user, 2026-11-30: "fix the colliders on this building").
+    const across = x - y;
+    const apart = (x0: number, y0: number, x1: number, y1: number) => across + 1 < x0 - y1 || across - 1 > x1 - y0;
     for (const b of game.world.buildings.values()) {
-      const body = BODIES[b.type];
+      const body = bodyOf(b);
       if (!body || x < b.x - 2 || y < b.y - 2 || x > b.x + b.w + 2 || y > b.y + b.h + 2) continue;
-      const [x0, y0, x1, y1] = bodyBox(b.type, b.x, b.y)!;
+      const [x0, y0, x1, y1] = bodyBox(b.type, b.x, b.y, !!b.flip)!;
+      if (apart(x0, y0, x1, y1)) continue;
       const depth = b.x + b.y + (b.w + b.h) / 2; // as pushBuilding sorts it
       if (x >= x1 || y >= y1) { lo = Math.max(lo, depth + 0.02); continue; } // past a front wall
       const behind = x <= x0 || y <= y0;
@@ -336,6 +349,7 @@ export class SceneRenderer {
       const box = ruinBox(kind, ax, ay);
       if (!box) continue;
       const [x0, y0, x1, y1] = box;
+      if (apart(x0, y0, x1, y1)) continue;
       if (x >= x1 || y >= y1) { lo = Math.max(lo, ax + ay + 0.02); continue; } // past a front wall
       if (x <= x0 || y <= y0) hi = Math.min(hi, ax + ay - 0.02);
     }
@@ -589,7 +603,7 @@ export class SceneRenderer {
         const stones = hash2(x, y, 11);
         const wreck = hash2(x, y, 12);
         if (r > 4 && stones > 0.972) add(stones > 0.987 ? 'rock_pebbles_a' : 'rock_pebbles_b', x + 0.5 + jx, y + 0.5 + jy, x + y + 0.6, key, false, false, h > 0.5);
-        if (r > 11 && wreck > 0.9972) { add(RUINS[Math.floor(hash2(x, y, 13) * RUINS.length)], x + 0.5, y + 0.5, x + y + 1, key, false, false, h > 0.5); continue; }
+        if (r > 11 && wreck > 0.9972) { if (w.broken.size && w.broken.has(propId(x + 0.5, y + 0.5))) continue; add(RUINS[Math.floor(hash2(x, y, 13) * RUINS.length)], x + 0.5, y + 0.5, x + y + 1, key, false, false, h > 0.5); continue; }
         if (near(x, y, Terrain.Ice) && h > 0.9) add('ice_crystal', x + 0.5 + jx, y + 0.5 + jy, x + y + 0.8, key, false, false, h > 0.95);
         else if (r > 8 && h > 0.982) add('bush_snowy', x + 0.5 + jx, y + 0.5 + jy, x + y + 1, key, false, false, h > 0.991);
         else if (r > 6 && h > 0.97) add('snow_pile', x + 0.5 + jx, y + 0.5 + jy, x + y + 0.7, key);
@@ -599,7 +613,7 @@ export class SceneRenderer {
       const tx = Math.floor(dx);
       const ty = Math.floor(dy);
       if (tx < x0 || ty < y0 || tx >= x0 + CHUNK || ty >= y0 + CHUNK) continue;
-      if (c.occ[(ty - y0) * CHUNK + (tx - x0)] || w.treeAt(tx, ty)) continue;
+      if (c.occ[(ty - y0) * CHUNK + (tx - x0)] || w.treeAt(tx, ty) || w.broken.has(propId(dx, dy))) continue;
       add(name, dx, dy, dx + dy, w.tileKey(tx, ty));
     }
     this.staticCache.set(c, { version: c.version, list });
@@ -688,6 +702,50 @@ export class SceneRenderer {
         }
         this.shake = Math.max(this.shake, 3.4);
         this.hitstopUntil = time + 0.09;
+        this.impactAt = time;
+        break;
+      }
+      case 'smash':
+      case 'shatter': {
+        // A blow on a sign, crate or waste drum (World.BREAKABLE), and the blow that breaks it: chips of its stuff
+        // flung back at the hero's side (wood splinters; steel flakes and sparks; the drum's rusty paint and green
+        // sludge), more of them when it goes, with a puff of dust and the drum's sludge spilt on the snow.
+        const big = fx.kind === 'shatter';
+        const mat = fx.variant ?? 0;
+        const z = fx.sprite === 'prop_signpost' ? 1.2 : 0.6;
+        const cx = fx.x + dx * 0.25;
+        const cy = fx.y + dy * 0.25;
+        const n = big ? 26 : 10;
+        for (let i = 0; i < n; i++) {
+          const sp = (big ? 1.6 : 1.2) + r() * (big ? 3 : 2);
+          const a = big ? r() * Math.PI * 2 : 0;
+          const side = (r() - 0.5) * 1.6;
+          const vx = big ? Math.cos(a) * sp : (dx - dy * side) * sp;
+          const vy = big ? Math.sin(a) * sp : (dy + dx * side) * sp;
+          const color: [number, number, number] = mat === 0 ? (r() < 0.7 ? [0.93, 0.78 + r() * 0.08, 0.55] : [0.42, 0.27, 0.15])
+            : mat === 1 ? (r() < 0.6 ? [0.62 + r() * 0.15, 0.66 + r() * 0.15, 0.74 + r() * 0.12] : [0.3, 0.32, 0.38])
+            : (r() < 0.55 ? [0.95, 0.76, 0.12] : sludgeGreen(r));
+          this.spawn(mat === 0 ? 'chip' : 'coal', cx, cy, z * (0.7 + r() * 0.6), vx, vy, 2 + r() * 2.8, (big ? 3.5 : 2.6) + r() * 3, 0.9 + r() * 0.8, color);
+        }
+        if (mat > 0) for (let i = 0, m = big ? 10 : 5; i < m; i++) {
+          const a = r() * Math.PI * 2;
+          const sp = 2 + r() * 3;
+          this.spawn('spark', cx, cy, z, Math.cos(a) * sp, Math.sin(a) * sp, 2 + r() * 3, 1.5 + r(), 0.2 + r() * 0.2, [1, 0.8 + r() * 0.15, 0.4]);
+        }
+        for (let i = 0; i < (big ? 9 : 3); i++) {
+          const a = r() * Math.PI * 2;
+          this.spawn('dust', fx.x, fx.y, 0.3, Math.cos(a) * (big ? 1.2 : 0.5), Math.sin(a) * (big ? 1.2 : 0.5), 0.3, big ? 0.4 : 0.25, 0.8, mat === 2 ? [0.55, 0.95, 0.35] : [0.82, 0.85, 0.9]);
+        }
+        if (big && mat === 2) {
+          for (let i = 0; i < 14; i++) {
+            const a = r() * Math.PI * 2;
+            const sp = 0.8 + r() * 2;
+            this.spawn('drop', fx.x, fx.y, 0.5, Math.cos(a) * sp, Math.sin(a) * sp, 1.5 + r() * 2.5, 3 + r() * 4, 3, sludgeGreen(r));
+          }
+          this.stain({ x: fx.x, y: fx.y, t0: time, size: 0.9, stretch: 1, color: [0.7 + r() * 0.15, 0.9 + r() * 0.1, 0.55 + r() * 0.2], puddle: true, lobes: puddleLobes(r) });
+        }
+        this.shake = Math.max(this.shake, big ? 4.2 : 2.6);
+        this.hitstopUntil = time + (big ? 0.11 : 0.07);
         this.impactAt = time;
         break;
       }
@@ -977,7 +1035,7 @@ export class SceneRenderer {
     if (working && !spin && s.woodStack + s.meatStack > 0) this.pushBackpack(s, ix, iy, depth, false);
     if (spin) {
       // One tool for everything: trees, coal, deer, and whatever comes out of the forest for you.
-      const cycle = s.task === 'Chopping' || s.task === 'Swinging' ? game.chopSeconds : s.task === 'Mining coal' ? HERO.mineSeconds
+      const cycle = s.task === 'Chopping' || s.task === 'Swinging' || s.task === 'Smashing' ? game.chopSeconds : s.task === 'Mining coal' ? HERO.mineSeconds
         : s.task === 'Fighting' ? game.fightSeconds : s.task === 'Hunting' && game.heroTarget?.kind === 'hare' ? ANIMALS.hare.huntSeconds : HERO.huntSeconds;
       const p = Math.min(0.999, (s.workT + alpha * TICK_DT) / cycle);
       // The circle ends on the target: aim at it exactly, not just along one of the eight facings.
@@ -1293,13 +1351,15 @@ export class SceneRenderer {
     const n = this.fireN(time, seed);
     const m = this.fireN(time * 0.6, seed + 3);
     const lean = Math.max(-0.12, Math.min(0.12, (this.wind[0] - this.wind[1]) * 0.05)) + 0.05 * m;
-    this.pushRot(depth, this.flameFrame(sheet, time, seed), x, y, lean, scale * (1 - 0.06 * n), scale * (1 + 0.14 * n), WHITE, false, 1);
+    // The furnace burns green (the user, 2026-11-30): emissive 5 is spriteBatch's toxic-fire mode, recoloured and lit.
+    this.pushRot(depth, this.flameFrame(sheet, time, seed), x, y, lean, scale * (1 - 0.06 * n), scale * (1 + 0.14 * n), WHITE, false, GREEN_FIRE);
     const c = this.fireN(time * 1.4, seed + 7);
-    this.pushRot(depth + 0.0001, this.flameFrame(sheet, time * 1.15, seed + 6), x, y, lean * 0.6, scale * 0.58 * (1 - 0.05 * c), scale * 0.66 * (1 + 0.16 * c), rgba(1, 0.95, 0.75, 0.75), false, 1);
+    this.pushRot(depth + 0.0001, this.flameFrame(sheet, time * 1.15, seed + 6), x, y, lean * 0.6, scale * 0.58 * (1 - 0.05 * c), scale * 0.66 * (1 + 0.16 * c), rgba(0.92, 1, 0.85, 0.75), false, GREEN_FIRE);
   }
 
   private pushFirebox(game: Game, b: Building, ix: number, iy: number, depth: number, level: number, time: number): void {
-    const [x0, y0, x1, y1] = this.atlas.extra.building_furnace_lit_nofire?.door ?? [-14, 37.5, 14, 57.3];
+    const fd = this.atlas.extra.building_furnace_lit_nofire?.door;
+    const [x0, y0, x1, y1] = Array.isArray(fd) ? fd : [-14, 37.5, 14, 57.3];
     const cx = ix + (x0 + x1) / 2;
     const top = iy + y0;
     const sill = iy + y1;
@@ -1320,7 +1380,7 @@ export class SceneRenderer {
 
     // Soot-black back wall, lit warm from below.
     this.pushLine(next(), cx - hw, (top + sill) / 2, cx + hw, (top + sill) / 2, sill - top + 2, rgba(0.12, 0.05, 0.04));
-    this.push(next(), this.f('glow'), cx, sill - 3, 0.2 + level * 0.03, rgba(1, 0.4, 0.08, 0.8 * flick(0)), 1);
+    this.push(next(), this.f('glow'), cx, sill - 3, 0.2 + level * 0.03, rgba(0.4, 1, 0.1, 0.8 * flick(0)), 1);
 
     const slots = FIREBOX_SLOTS[Math.min(level, FIREBOX_SLOTS.length) - 1];
     const n = slots.length;
@@ -1343,20 +1403,20 @@ export class SceneRenderer {
     }
 
     // Flames behind the logs: each catches, roars and dies down as its log burns.
-    if (level >= 3) this.push(next(), this.flameFrame('fx_flame_large_sheet', time, 5), cx, sill - 2, (0.05 + level * 0.012) * (1 + 0.12 * this.fireN(time, 5)), WHITE, 1);
+    if (level >= 3) this.push(next(), this.flameFrame('fx_flame_large_sheet', time, 5), cx, sill - 2, (0.05 + level * 0.012) * (1 + 0.12 * this.fireN(time, 5)), WHITE, GREEN_FIRE);
     logs.forEach((g, i) => {
       if (g.falling) return;
       const fl = Math.sin(Math.PI * Math.min(0.97, g.p * 0.9 + 0.12));
       const s = (coal ? 0.09 : 0.12) + level * 0.02;
-      this.push(next(), this.flameFrame('fx_flame_small_sheet', time, i * 5), g.x + (g.flip ? 1 : -1), g.y - 1.5, s * (0.45 + 0.55 * fl) * (1 + 0.15 * this.fireN(time, i * 2.3)), WHITE, 1, g.flip);
+      this.push(next(), this.flameFrame('fx_flame_small_sheet', time, i * 5), g.x + (g.flip ? 1 : -1), g.y - 1.5, s * (0.45 + 0.55 * fl) * (1 + 0.15 * this.fireN(time, i * 2.3)), WHITE, GREEN_FIRE, g.flip);
     });
     // The ember bed along the sill: a glowing band with sparkling coals.
     const glow = this.f('glow');
-    this.pushLine(next(), cx - hw, sill - 0.6, cx + hw, sill - 0.6, 1.6, rgba(0.75, 0.2, 0.04));
-    this.pushRot(next(), glow, cx, sill - 1.4, 0, (hw * 2 + 6) / glow.w, 7 / glow.h, rgba(1, 0.45, 0.08, 0.95 * flick(3)), false, 1);
+    this.pushLine(next(), cx - hw, sill - 0.6, cx + hw, sill - 0.6, 1.6, rgba(0.22, 0.68, 0.05));
+    this.pushRot(next(), glow, cx, sill - 1.4, 0, (hw * 2 + 6) / glow.w, 7 / glow.h, rgba(0.48, 1, 0.1, 0.95 * flick(3)), false, 1);
     for (let k = 0; k < 6; k++) {
       const ex = cx - hw + 3 + ((k * 4.7 + 1.3) % (hw * 2 - 6));
-      this.push(next(), glow, ex, sill - 1.2, 0.035, rgba(1, 0.85, 0.45, Math.max(0, Math.sin(time * (3 + k) + k * 1.9))), 1);
+      this.push(next(), glow, ex, sill - 1.2, 0.035, rgba(0.8, 1, 0.45, Math.max(0, Math.sin(time * (3 + k) + k * 1.9))), 1);
     }
     // The logs: lit warm when fresh, then charring, glowing and crumbling onto the embers.
     const name = coal ? 'item_coal' : 'furnace_log';
@@ -1367,7 +1427,7 @@ export class SceneRenderer {
       const y = g.y + 1.4 * crumble;
       const fade = 1 - 0.6 * crumble;
       this.push(next(), this.f(name), g.x, y, s, rgba(lerp(1, 0.3, char), lerp(0.85, 0.18, char), lerp(0.72, 0.15, char), fade), 0.8, g.flip);
-      this.push(next(), this.f(name), g.x, y, s, rgba(1, 0.36, 0.06, (0.12 + 0.6 * char) * fade * flick(i + 4)), 1, g.flip);
+      this.push(next(), this.f(name), g.x, y, s, rgba(0.38, 1, 0.08, (0.12 + 0.6 * char) * fade * flick(i + 4)), 1, g.flip);
     });
     if (r() < 0.003 * level) this.spawn('spark', wx, wy, 0.12, r() * 0.6, r() * 0.6, 2 + r() * 2, 0.6 + r() * 0.5, 0.3 + r() * 0.3, [1, 0.75, 0.3]);
 
@@ -1384,6 +1444,24 @@ export class SceneRenderer {
       if (cook > 0.15) this.pushRot(next(), this.f('item_meat_cooked'), mx, my, turn, 0.42, 0.42, rgba(1, 1, 1, clamp01((cook - 0.15) / 0.7)), false, 0.7);
       if (r() < 0.06) this.spawn('snow', wx, wy, 0.75, r() * 0.2, r() * 0.2, 0.5 + r() * 0.3, 0.16, 0.9, [0.95, 0.95, 0.95]);
     }
+  }
+
+  /** The frame a one-sprite building is drawn with, and whether it must be mirrored at draw time (turned, with no _m frame). */
+  private spriteFor(b: Building): { name: string; mirror: boolean } {
+    const nu = BLD_SPRITE[b.type];
+    const name = nu && this.atlas.frames[nu] ? nu : BUILDING_SPRITE[b.type]!;
+    if (!b.flip) return { name, mirror: false };
+    return this.atlas.frames[`${name}_m`] ? { name: `${name}_m`, mirror: false } : { name, mirror: true };
+  }
+
+  /** The lights of the frame a building is drawn with (redesigned buildings and gates), and whether that frame is mirrored. */
+  private lightsOf(b: Building): { lights: AtlasLight[]; mirror: boolean } | null {
+    let name: string | undefined;
+    let mirror = false;
+    if (BUILDING_SPRITE[b.type]) ({ name, mirror } = this.spriteFor(b));
+    else if (b.type === 'gate' || b.type === 'gatev') name = `bld_gate_${b.type === 'gate' ? 'x' : 'y'}_closed`;
+    const lights = name ? this.atlas.extra[name]?.lights : undefined;
+    return lights?.length ? { lights, mirror } : null;
   }
 
   private pushBuilding(game: Game, b: Building, time: number, tint: number, decals: boolean, ghost = false): void {
@@ -1406,9 +1484,12 @@ export class SceneRenderer {
     }
     const ix = isoX(x, y);
     const iy = isoY(x, y);
-    const sprite = BUILDING_SPRITE[b.type];
-    if (sprite) {
-      this.push(depth, this.f(sprite), ix, iy, 1, tint);
+    if (BUILDING_SPRITE[b.type]) {
+      // A turned building draws its own mirrored frame (re-lit from the left); without one, the frame mirrored about
+      // its anchor, the footprint's back corner, which a turn keeps in place.
+      const { name, mirror } = this.spriteFor(b);
+      if (mirror) this.pushRot(depth, this.f(name), ix, iy, 0, 1, 1, tint, true);
+      else this.push(depth, this.f(name), ix, iy, 1, tint);
       return;
     }
     switch (b.type) {
@@ -1416,12 +1497,12 @@ export class SceneRenderer {
         const level = built && !ghost && game.furnaceFuelled ? game.furnaceLevel : 0;
         if (ghost) this.push(depth, this.f('building_furnace_lit'), ix, iy, 1, tint);
         else if (!level) this.push(depth, this.f('building_furnace_cold'), ix, iy, 1, tint);
-        else if (level <= 2) this.push(depth, anim('building_furnace_lit_sheet', 12), ix, iy, 1, tint, 0.35);
         else {
-          // Roaring: the bare furnace with a separate, bigger flame on top.
-          this.push(depth, this.f('building_furnace_lit_nofire'), ix, iy, 1, tint, 0.25);
+          // The bare furnace with its flame on top, drawn live and green (the lit sheet had an orange flame baked in):
+          // small at levels 1-2, roaring from 3.
+          this.push(depth, this.f('building_furnace_lit_nofire'), ix, iy, 1, tint, level <= 2 ? 0.35 : 0.25);
           const at = this.atlas.extra.building_furnace_lit_nofire?.fire_at ?? [0, -14];
-          this.pushFlame(depth + 0.01, 'fx_flame_large_sheet', ix + at[0], iy + at[1], 0.85 + (level - 3) * 0.14, b.id, time);
+          this.pushFlame(depth + 0.01, 'fx_flame_large_sheet', ix + at[0], iy + at[1], level <= 2 ? 0.5 + level * 0.1 : 0.85 + (level - 3) * 0.14, b.id, time);
         }
         if (level) this.pushFirebox(game, b, ix, iy, depth, level, time);
         else this.fuelDay = -1;
@@ -1430,6 +1511,16 @@ export class SceneRenderer {
       }
       case 'campfire': {
         const lit = built && !ghost && game.woodAvailable;
+        if (this.atlas.frames.bld_campfire_lit) {
+          // The redesigned burner pad (lamps and embers lit, or dark), and the game's own flame on its coals: orange.
+          this.push(x + y + 1, this.f(lit ? 'bld_campfire_lit' : 'bld_campfire_cold'), ix, iy, 1, tint);
+          if (lit) {
+            const at = this.atlas.extra.bld_campfire_lit?.fire_at ?? [0, 0];
+            const n = this.fireN(time, b.id);
+            this.pushRot(x + y + 1.01, this.flameFrame('fx_flame_large_sheet', time, b.id), ix + at[0], iy + at[1], 0.04 * n, 0.18 * (1 - 0.06 * n), 0.18 * (1 + 0.14 * n), WHITE, false, 1);
+          }
+          break;
+        }
         this.at(lit ? this.flameFrame('fx_campfire_sheet', time, b.id) : this.f('fx_campfire_cold'), x + 0.5, y + 0.5, 0, tint, lit ? 0.6 : 0);
         break;
       }
@@ -1455,11 +1546,13 @@ export class SceneRenderer {
       case 'gate': case 'gatev': {
         const open = !ghost && game.survivors.some((s) => s.alive && !s.inside && Math.hypot(s.x - x - w / 2, s.y - y - h / 2) < 1.6);
         const name = `gate_${b.type === 'gate' ? 'x' : 'y'}_${open ? 'open' : 'closed'}`;
-        if (b.type === 'gate') this.at(name, x, y + 0.5, 1, tint);
+        // The redesigned gate (brick pillars, a beacon, a spiked shutter that slides up out of the way), anchored at the
+        // footprint's back corner like the buildings; else the pack's swinging gate.
+        if (this.atlas.frames[`bld_${name}`]) this.push(depth, this.f(`bld_${name}`), ix, iy, 1, tint);
+        else if (b.type === 'gate') this.at(name, x, y + 0.5, 1, tint);
         else this.at(name, x + 0.5, y, 1, tint);
         break;
       }
-      case 'watchtower': break;
       case 'woodpile': if (built) this.pushLogs(x, y, ghost ? 12 : stockShare(game, b, 'wood'), tint); break;
       // The larder shows the cooked food in store, and in the campaign the raw meat waiting for the furnace as well.
       case 'larder': if (built) this.pushStock(x, y, ghost ? 30 : stockShare(game, b, 'food') + (game.campaign ? game.raw : 0), 'food', tint, game); break;
@@ -1521,6 +1614,7 @@ export class SceneRenderer {
     const E = fenceAt(x + 1, y);
     const N = fenceAt(x, y - 1);
     const S = fenceAt(x, y + 1);
+    if (this.atlas.frames.bld_wall_x) { this.pushWall(x, y, W, E, N, S, tint); return; }
     const fx = this.f('fence_x');
     const fy = this.f('fence_y');
     // fence_x is anchored at its west end and runs one tile towards +x; fence_y at its north end towards +y.
@@ -1539,6 +1633,35 @@ export class SceneRenderer {
     // Posts at bends, junctions and loose ends.
     const n = (W ? 1 : 0) + (E ? 1 : 0) + (N ? 1 : 0) + (S ? 1 : 0);
     if (n === 1 || ((W || E) && (N || S))) this.at('fence_post', x + 0.5, y + 0.5, 0.3, tint);
+  }
+
+  /**
+   * The redesigned palisade (steel panels on a battered concrete slab, a post every tile): the segment along x or y is
+   * cut at the tile's centre into the halves towards its neighbours (as the pack fence was), a post stands on every
+   * tile, and a visible loose end (+x, +y) gets the slab's end face. A lone tile is one whole segment.
+   */
+  private pushWall(x: number, y: number, W: boolean, E: boolean, N: boolean, S: boolean, tint: number): void {
+    const fx = this.f('bld_wall_x');
+    const fy = this.f('bld_wall_y');
+    const cx = (fx.ax + 16) / fx.w;   // the tile centre's column: 16 game px east of the segment's west end
+    const cy = (fy.ax - 16) / fy.w;   // ... and west of the y segment's north end
+    const xs = isoX(x, y + 0.5);
+    const ys = isoY(x, y + 0.5);
+    const xn = isoX(x + 0.5, y);
+    const yn = isoY(x + 0.5, y);
+    const d = x + y + 1;
+    const alongY = (N || S) && !(W || E);
+    if (!W && !E && !N && !S) {
+      this.pushCrop(d, fx, xs, ys, 0, 1, tint);
+      this.at('bld_wall_x_end', x + 1, y + 0.5, 0.31, tint);
+    }
+    if (W) this.pushCrop(d - 0.25, fx, xs, ys, 0, cx, tint);
+    if (E) this.pushCrop(d + 0.25, fx, xs, ys, cx, 1, tint);
+    if (N) this.pushCrop(d - 0.25, fy, xn, yn, cy, 1, tint);
+    if (S) this.pushCrop(d + 0.25, fy, xn, yn, 0, cy, tint);
+    if (W && !E && !N && !S) this.at('bld_wall_x_end', x + 0.5, y + 0.5, 0.31, tint);
+    if (N && !S && !W && !E) this.at('bld_wall_y_end', x + 0.5, y + 0.5, 0.31, tint);
+    this.at(alongY ? 'bld_wall_post_m' : 'bld_wall_post', x + 0.5, y + 0.5, 0.3, tint);
   }
 
   // ---- ground decals ------------------------------------------------------------------------------
@@ -1596,10 +1719,13 @@ export class SceneRenderer {
       if (selB.type === 'watchtower') this.ring('zone_attack_ring', selB.x + 1, selB.y + 1, game.towerStats(selB).range, rgba(1, 1, 1, 0.5));
     }
     if (ghost) {
-      const def = BUILDINGS[ghost.type];
-      heatRing(ghost.type, ghost.x + def.w / 2, ghost.y + def.h / 2, 0.7);
-      this.decalRect(def.w * def.h <= 1 ? 'zone_build_plot_1x1' : def.w * def.h <= 4 ? 'zone_build_plot_2x2' : 'zone_build_plot_3x3', ghost.x, ghost.y, def.w, def.h,
+      const [gw, gh] = footprint(ghost.type, !!ghost.flip);
+      heatRing(ghost.type, ghost.x + gw / 2, ghost.y + gh / 2, 0.7);
+      this.decalRect(gw * gh <= 1 ? 'zone_build_plot_1x1' : gw * gh <= 4 ? 'zone_build_plot_2x2' : 'zone_build_plot_3x3', ghost.x, ghost.y, gw, gh,
         ghost.ok ? rgba(0.75, 1, 0.75, 0.9) : rgba(1, 0.55, 0.55, 0.9));
+      // Where the door opens: its tile, green when you can get to it, red when something blocks it (turn it with R).
+      const door = doorTiles(ghost.type, ghost.x, ghost.y, !!ghost.flip)[0];
+      if (door) this.decalRect('zone_build_plot_1x1', door[0], door[1], 1, 1, w.passable(door[0], door[1]) ? rgba(0.55, 1, 0.45, 0.95) : rgba(1, 0.4, 0.4, 0.95));
     }
     // The villager you control stands on a pulsing ring.
     if (me) this.ring('zone_select_ring', lx(me), ly(me), 0.55, rgba(1, 1, 1, 0.65 + 0.3 * Math.sin(time * 4)), 0.6);
@@ -1696,21 +1822,34 @@ export class SceneRenderer {
       const from = this.items.length;
       this.pushBuilding(game, b, time, tint, false);
       // Its sprites can hide the hero, unless you can see through it (a watchtower's legs).
-      if (!BODIES[b.type]?.open) for (let k = from; k < this.items.length; k++) this.items[k].occ = this.items[k].kind !== 3 && this.items[k].emissive < 1.5;
+      if (!bodyOf(b)?.open) for (let k = from; k < this.items.length; k++) this.items[k].occ = this.items[k].kind !== 3 && (this.items[k].emissive < 1.5 || this.items[k].emissive > 3.5);
       if (!b.built) continue;
       // People at work in the open-air workplaces.
       const inside = b.workers.filter((id) => game.survivors.some((s) => s.id === id && s.inside === b.id)).length;
       if (!inside) continue;
-      const spot = (sheet: string, dir: number, tx: number, ty: number, fps: number, n: number, k: number) =>
-        this.push(tx + ty, A.dirFrame(sheet, dir, Math.floor(time * fps + k * 2.5) % n), isoX(tx, ty), isoY(tx, ty));
+      // Spots are given as drawn (u, v from the back corner); a turned building mirrors them, and the facings.
+      const spot = (sheet: string, dir: number, u: number, v: number, fps: number, n: number, k: number) => {
+        const [tx, ty] = local(b, u, v);
+        this.push(tx + ty, A.dirFrame(sheet, b.flip ? mirrorDir(dir) : dir, Math.floor(time * fps + k * 2.5) % n), isoX(tx, ty), isoY(tx, ty));
+      };
       if (b.type === 'sawmill') {
-        spot('char_lumberjack_work', 6, b.x + 2.55, b.y + 1.45, 9, 6, 0);
-        if (inside > 1) spot('char_lumberjack_carry', 7, b.x + 0.5, b.y + 1.75, 10, 8, 1);
+        // At the redesign's saw (the log under the blade at about (1.78, 0.80)), and carrying from the log stock at -x.
+        if (this.atlas.frames.bld_sawmill) {
+          spot('char_lumberjack_work', 5, 1.75, 1.35, 9, 6, 0);
+          if (inside > 1) spot('char_lumberjack_carry', 7, 0.6, 1.6, 10, 8, 1);
+        } else {
+          spot('char_lumberjack_work', 6, 2.55, 1.45, 9, 6, 0);
+          if (inside > 1) spot('char_lumberjack_carry', 7, 0.5, 1.75, 10, 8, 1);
+        }
       } else if (b.type === 'mine') {
-        spot('char_survivor_work', 5, b.x + 0.45, b.y + 1.4, 8, 6, 0);
-        if (inside > 2) spot('char_villager_carry', 0, b.x + 1.6, b.y + 1.6, 10, 8, 1);
-      } else if (b.type === 'meatrack') spot('char_hunter_idle', 7, b.x + 1.7, b.y + 0.8, 5, 4, 0);
-      else if (b.type === 'storage') spot('char_villager_carry', 0, b.x + 2.6, b.y + 3.25, 10, 8, 0);
+        spot('char_survivor_work', 5, 0.45, 1.4, 8, 6, 0);
+        if (inside > 2) spot('char_villager_carry', 0, 1.6, 1.6, 10, 8, 1);
+      } else if (b.type === 'meatrack') spot('char_hunter_idle', 7, 1.7, 0.8, 5, 4, 0);
+      else if (b.type === 'storage') {
+        // On the redesign's loading ramp, in front of its vault door; else beside the old barn.
+        if (this.atlas.frames.bld_storage) spot('char_villager_carry', 0, 0.9, 2.3, 10, 8, 0);
+        else spot('char_villager_carry', 0, 2.6, 3.25, 10, 8, 0);
+      }
     }
 
     // Survivors outdoors (positions interpolated between simulation ticks).
@@ -1774,8 +1913,8 @@ export class SceneRenderer {
 
     if (ghost) {
       const c = ghost.ok ? rgba(0.75, 1, 0.75, 0.75) : rgba(1, 0.55, 0.55, 0.6);
-      const def = BUILDINGS[ghost.type];
-      const fake: Building = { id: -1, type: ghost.type, x: ghost.x, y: ghost.y, w: def.w, h: def.h, workers: [], residents: [], on: true, temp: 0, built: true, progress: 0, hp: 0, level: 1, out: 0, cooldown: 0 };
+      const [gw, gh] = footprint(ghost.type, !!ghost.flip);
+      const fake: Building = { id: -1, type: ghost.type, x: ghost.x, y: ghost.y, w: gw, h: gh, flip: !!ghost.flip, workers: [], residents: [], on: true, temp: 0, built: true, progress: 0, hp: 0, level: 1, out: 0, cooldown: 0 };
       this.pushBuilding(game, fake, time, c, false, true);
     }
 
@@ -1834,7 +1973,9 @@ export class SceneRenderer {
       } else if (p.kind === 'ember') {
         // Yellow-white while hot, cooling to red, shrinking and flickering out.
         const tw = 0.65 + 0.35 * Math.sin(time * 19 + p.rot * 7);
-        this.solidQuad(px, py, p.size * (1 - t * 0.5), p.size * (1 - t * 0.5), p.rot, rgba(1, 0.85 - 0.55 * t, 0.45 - 0.4 * t, fadeA * tw), 1);
+        const sz = p.size * (1 - t * 0.5);
+        if (p.color === GREEN_EMBER) this.solidQuad(px, py, sz, sz, p.rot, rgba(0.78 - 0.5 * t, 1 - 0.35 * t, 0.42 - 0.32 * t, fadeA * tw), 1); // the furnace's: lime, cooling to deep green
+        else this.solidQuad(px, py, sz, sz, p.rot, rgba(1, 0.85 - 0.55 * t, 0.45 - 0.4 * t, fadeA * tw), 1);
       } else if (p.kind === 'drop') {
         // A drop of sludge in flight: a round bead stretched along its path, a wet glint, its shadow on the snow.
         const vx = (p.vx - p.vy) * 32;
@@ -1863,7 +2004,10 @@ export class SceneRenderer {
       const ix = isoX(b.x, b.y);
       const iy = isoY(b.x, b.y);
       if (!vis(ix, iy)) continue;
-      const at = b.type === 'cabin' ? CABIN_SMOKE : A.extra[BUILDING_SPRITE[b.type]!]?.smoke_at ?? [0, -40];
+      // The chimney mouth of the frame drawn (a turned building's own mirrored frame carries its own; a runtime mirror flips it).
+      const { name, mirror } = this.spriteFor(b);
+      const at0 = A.extra[name]?.smoke_at ?? (b.type === 'cabin' ? CABIN_SMOKE : [0, -40]);
+      const at = mirror ? mirrorPx(at0, true) : at0;
       const sh = A.sheets.fx_smoke_sheet;
       this.batch.draw(A.frame('fx_smoke_sheet', Math.floor(time * (sh?.fps ?? 10) + b.id * 3) % 12), ix + at[0], iy + at[1], 1, rgba(1, 1, 1, 0.85));
     }
@@ -1900,7 +2044,7 @@ export class SceneRenderer {
       const cx = b.x + b.w / 2;
       const cy = b.y + b.h / 2;
       if (!vis(isoX(cx, cy), isoY(cx, cy))) continue;
-      const z = 1.1 + (b.w + b.h) * 0.35;
+      const z = b.type === 'watchtower' && this.atlas.frames.bld_watchtower ? 5 : b.type === 'campfire' ? 1 : 1.1 + (b.w + b.h) * 0.35;
       pin(cx, cy, z, 'icon_hammer');
       bar(isoX(cx, cy), isoY(cx, cy, z) + 4, b.progress / BUILDINGS[b.type].buildHours, 'hp_fill_green');
     }
@@ -1910,7 +2054,7 @@ export class SceneRenderer {
       if (!b.built || !max || b.hp >= max) continue;
       const cx = b.x + b.w / 2;
       const cy = b.y + b.h / 2;
-      if (vis(isoX(cx, cy), isoY(cx, cy))) bar(isoX(cx, cy), isoY(cx, cy, b.type === 'wall' || b.type.startsWith('gate') ? 1.5 : 2.2), b.hp / max, b.hp / max > 0.5 ? 'hp_fill_yellow' : 'hp_fill_red');
+      if (vis(isoX(cx, cy), isoY(cx, cy))) bar(isoX(cx, cy), isoY(cx, cy, b.type === 'wall' || b.type.startsWith('gate') ? (this.atlas.frames.bld_wall_x ? 1.9 : 1.5) : b.type === 'watchtower' && this.atlas.frames.bld_watchtower ? 4.9 : 2.2), b.hp / max, b.hp / max > 0.5 ? 'hp_fill_yellow' : 'hp_fill_red');
     }
     // The trader: a dollar pin over his head, so you can find him.
     if (trader && vis(isoX(trader.x, trader.y), isoY(trader.x, trader.y))) pin(trader.x, trader.y, 1.75, 'icon_cash');
@@ -1924,10 +2068,11 @@ export class SceneRenderer {
       if (!s.alive || s.inside || s.task !== 'Hunting' || s.workProgress <= 0) continue;
       bar(isoX(lx(s), ly(s)), isoY(lx(s), ly(s)) - 50, s.workProgress, 'hp_fill_yellow');
     }
-    // A bouncing arrow over whatever E would work on.
+    // A bouncing arrow over whatever E would work on; none over things to smash (the user, 2026-11-30: "don't put
+    // arrows when breaking").
     const h0 = game.hero;
     const tgt = game.heroTarget;
-    if (h0 && tgt && !h0.task) {
+    if (h0 && tgt && !h0.task && tgt.kind !== 'smash') {
       const z = tgt.kind === 'chop' ? 2.9 : tgt.kind === 'build' ? 2.2 : tgt.kind === 'mine' ? 0.9 : 1.6;
       const f = A.frame('hud_arrow_down');
       this.batch.draw(f, isoX(tgt.x, tgt.y) - f.w * 0.2, isoY(tgt.x, tgt.y, z) - f.h * 0.4 + Math.abs(Math.sin(time * 5)) * -5, 0.4, WHITE, 1);
@@ -1945,9 +2090,9 @@ export class SceneRenderer {
     if (furnace && level > 0) {
       const fx = isoX(furnace.x + 1.5, furnace.y + 1.5);
       const fy = isoY(furnace.x + 1.5, furnace.y + 1.5);
-      this.batch.draw(glow, fx, fy - 70, 1.4 + level * 0.3, rgba(1, 0.55, 0.2, (0.12 + 0.4 * k) * flick), 1);
-      this.batch.draw(glow, fx, fy - 12, 1.3 + level * 0.25, rgba(1, 0.5, 0.15, 0.45 * k * flick), 1);
-      this.batch.draw(glow, fx, fy, 4 + level * 0.8, rgba(1, 0.45, 0.12, 0.22 * k * flick), 1);
+      this.batch.draw(glow, fx, fy - 70, 1.4 + level * 0.3, rgba(0.45, 1, 0.22, (0.12 + 0.4 * k) * flick), 1);
+      this.batch.draw(glow, fx, fy - 12, 1.3 + level * 0.25, rgba(0.42, 1, 0.18, 0.45 * k * flick), 1);
+      this.batch.draw(glow, fx, fy, 4 + level * 0.8, rgba(0.38, 1, 0.15, 0.22 * k * flick), 1);
     }
     for (const b of w.buildings.values()) {
       const cx = isoX(b.x + b.w / 2, b.y + b.h / 2);
@@ -1963,12 +2108,25 @@ export class SceneRenderer {
         this.batch.draw(glow, isoX(b.x + 1.07, b.y + 1.13), isoY(b.x + 1.07, b.y + 1.13) - 25, 0.55, rgba(1, 0.72, 0.32, 0.6 * k * flick), 1);
       }
       else if (b.type === 'heater' && b.on && game.coalAvailable) this.batch.draw(glow, cx, cy - 28, 1.3, rgba(1, 0.5, 0.15, 0.6 * k * flick), 1);
+      else if (this.lightsOf(b)) {
+        // The redesign's own windows, lamps and beacons (atlas extra lights): homes when someone lives there,
+        // workplaces when staffed, the watchtower, gates and storage every night.
+        const L = this.lightsOf(b)!;
+        const on = { occupied: b.residents.length + b.workers.length > 0, working: b.workers.length > 0, night: true };
+        const ix = isoX(b.x, b.y);
+        const iy = isoY(b.x, b.y);
+        for (const l of L.lights) {
+          if (!on[l.when]) continue;
+          const c = parseInt(l.color.slice(1), 16);
+          this.batch.draw(glow, ix + (L.mirror ? -l.at[0] : l.at[0]), iy + l.at[1], l.r / 64, rgba(((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255, Math.min(1, l.a * 1.6) * k * flick), 1);
+        }
+      }
       else if (BUILDING_SPRITE[b.type] && b.type !== 'watchtower' && b.type !== 'meatrack' && b.type !== 'sawmill') {
         const occupied = b.residents.length + b.workers.length > 0;
         if (occupied) this.batch.draw(glow, cx, cy - 22, 1.5, rgba(1, 0.65, 0.25, 0.4 * k), 1);
       }
     }
-    for (const p of this.parts) if (p.kind === 'spark' || p.kind === 'ember') this.batch.draw(glow, isoX(p.x, p.y), isoY(p.x, p.y, p.z), p.kind === 'ember' ? 0.09 : 0.12, rgba(1, 0.55, 0.18, (p.kind === 'ember' ? 0.45 : 0.6) * (1 - p.age / p.life)), 1);
+    for (const p of this.parts) if (p.kind === 'spark' || p.kind === 'ember') this.batch.draw(glow, isoX(p.x, p.y), isoY(p.x, p.y, p.z), p.kind === 'ember' ? 0.09 : 0.12, (p.color === GREEN_EMBER ? rgbaGreenGlow : rgbaWarmGlow)((p.kind === 'ember' ? 0.45 : 0.6) * (1 - p.age / p.life)), 1);
     this.batch.flush();
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   }
@@ -1991,7 +2149,7 @@ export class SceneRenderer {
         : b.type === 'campfire' && game.woodAvailable ? { x: b.x + 0.5, y: b.y + 0.5, z: 0.45, rate: 1.8 } : null;
       if (!fire || Math.random() > fire.rate * dt) continue;
       const r = Math.random;
-      this.spawn('ember', fire.x + (r() - 0.5) * 0.4, fire.y + (r() - 0.5) * 0.4, fire.z, (r() - 0.5) * 0.4, (r() - 0.5) * 0.4, 0.8 + r() * 0.9, 1.2 + r() * 1.3, 1.4 + r() * 1.6, [1, 0.8, 0.4]);
+      this.spawn('ember', fire.x + (r() - 0.5) * 0.4, fire.y + (r() - 0.5) * 0.4, fire.z, (r() - 0.5) * 0.4, (r() - 0.5) * 0.4, 0.8 + r() * 0.9, 1.2 + r() * 1.3, 1.4 + r() * 1.6, b.type === 'furnace' ? GREEN_EMBER : [1, 0.8, 0.4]);
     }
     this.smokeTimer += dt;
     if (this.smokeTimer < 0.12 || this.smoke.length > 220) return;

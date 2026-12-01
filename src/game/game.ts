@@ -3,7 +3,7 @@ import { CommandRecorder, type Command } from './commands';
 import {
   ANIMALS, ARMOUR, BUILDINGS, CAMPAIGN, DAYS_TO_SURVIVE, DEFENCE_TYPES, FURNACE_LEVELS, HEAT, HERO, HOURS_PER_TICK, HUNT, MAX_LEVEL, RAID, SAFE, START,
   STOCKPILE_BOOST, STOCKPILE_RANGE, SURVIVOR, TICK_DT, TICK_HZ, Terrain, WEAPONS, axeDamage, biteFactor, killsForLevel, levelFactor, lullAfter,
-  type Cost, type ResourceKey, type Wave, type WeaponDef, type WeaponId, type WeaponLine,
+  type BuildingType, type Cost, type ResourceKey, type Wave, type WeaponDef, type WeaponId, type WeaponLine,
 } from './config';
 import { frostArmour, upgradeCost } from './balance';
 import { DEFENCES, RULES, rangeAt, shotAt, upgradePrice } from './defences';
@@ -15,8 +15,9 @@ import { DIRECTOR, RELICS, planWave, schedule, strike, waveDetail, waveName, typ
 import { SnowTrails } from './snowTrails';
 import { preparePlans, type PrepPlan } from './prepare';
 import { weatherAt, type Weather } from './weather';
-import { CAMP_RUINS, FURNACE_X, FURNACE_Y, SPAWN_X, SPAWN_Y, World, maxHp, tileKey, type Building, type Scenario } from './world';
-import { BODIES, RUIN_BODIES, pushOut } from './bodies';
+import { BREAKABLE, CAMP_DECOR, CAMP_RUINS, FURNACE_X, FURNACE_Y, SPAWN_X, SPAWN_Y, World, maxHp, propId, tileKey, type Building, type Scenario } from './world';
+import { RUIN_BODIES, bodyOf, pushOut } from './bodies';
+import { doorOf, doorTilesOf, flipOf } from './orient';
 
 /** The relics a dead boss can leave here: those of waves.ts whose effect the campaign has (no Firerush, Kennel or haulers yet). */
 export const RELIC_POOL: readonly Relic[] = RELICS.filter((r) => ['whetstone', 'spyglass', 'ledger', 'furs', 'saltlick'].includes(r.id));
@@ -29,7 +30,7 @@ const NAMES = [
 
 export type SurvivorState = 'idle' | 'walking' | 'working' | 'resting' | 'sick';
 
-export type WorkKind = 'chop' | 'mine' | 'hunt' | 'hare' | 'fight' | 'build';
+export type WorkKind = 'chop' | 'mine' | 'hunt' | 'hare' | 'fight' | 'build' | 'smash';
 
 /**
  * Facing as one of 8 screen directions, in the asset sheets' row order:
@@ -46,6 +47,8 @@ export interface WorkTarget {
   label: string;
   /** Tile (chop / mine), deer index (hunt), animal index (hare / fight) or building id (build). */
   ref: number;
+  /** 'smash': the sprite of the prop or ruin being smashed (World.BREAKABLE); x, y is where it stands. */
+  prop?: string;
   x: number;
   y: number;
 }
@@ -92,7 +95,7 @@ export interface Survivor {
   carryT: number;
   /** Breath for running, 0..100 (only the controlled villager runs). */
   stamina: number;
-  /** Logs chopped and carried in a stack, not yet stored: they count once dropped at a wood stockpile. */
+  /** Logs chopped and carried in a stack, not yet stored: they count once dropped at the Wood Storage. */
   woodStack: number;
   /** Meat (food) from hunting, carried the same way; in the campaign it is raw until cooked at the lit furnace. */
   meatStack: number;
@@ -178,7 +181,9 @@ export interface GameFx {
     /** The axe swung at nothing (the work key with nothing in reach): a whoosh, as the blade goes round. */
     | 'swing'
     /** The waves: the horizon glows where they will come from, the howling, a brute's drum landing, the ice cracking and a worm coming up. */
-    | 'glow' | 'howl' | 'drum' | 'crack' | 'surface';
+    | 'glow' | 'howl' | 'drum' | 'crack' | 'surface'
+    /** A blow on a sign, crate or waste drum, and the blow that breaks it (variant: its material, World.BREAKABLE mat). */
+    | 'smash' | 'shatter';
   /** Where it happened (tiles). */
   x: number;
   y: number;
@@ -201,6 +206,8 @@ export interface GameFx {
 export interface GameEvent { seq: number; tick: number; day: number; text: string; kind: 'info' | 'warn' | 'bad' | 'good' }
 
 export type GameStatus = 'playing' | 'won' | 'lost';
+/** The stores the campaign camp always keeps one of (Game.lastStore). */
+export const KEEP_ONE: readonly BuildingType[] = ['woodpile', 'larder', 'tradepost'];
 
 /** A probe target: which entity a probed temperature belongs to. */
 export type ProbeTarget = { kind: 's'; id: number } | { kind: 'b'; id: number } | { kind: 'a'; id: number };
@@ -303,6 +310,10 @@ export class Game {
   gummed = new Map<number, number>();
   snuffed = new Map<number, number>();
   pools: { x: number; y: number; until: number }[] = [];
+  /** The green puddles killed animals leave (game seconds they are there from / until), and whether the hero stands in
+   *  the green right now (HERO.toxic; the HUD turns his health ring green). Campaign only. */
+  spills: { x: number; y: number; r: number; from: number; until: number }[] = [];
+  heroToxic = false;
   private wasChilled = false;
   /** Relics taken from dead bosses (ids, with repeats), and the three on offer right now (the countdown waits). */
   relics: string[] = [];
@@ -311,7 +322,7 @@ export class Game {
   endless = false;
   /** Campaign milestones: wood sold to the trader, food grown, and things that happened at least once. */
   sold = 0;
-  /** Wood carried to the pallet by hand (the starter story watches for the first stack). */
+  /** Wood carried to the Wood Storage by hand (the starter story watches for the first stack). */
   hauled = 0;
   /**
    * Campaign cooking, in pieces of 1 food: raw meat lying in the Meat Larder (`raw`), cooked pieces
@@ -328,6 +339,8 @@ export class Game {
   upgraded = false;
   /** Why the game was lost (for the end screen). */
   lostReason = '';
+  /** How the last survivor to die died, as a sentence ("Anya was killed by a wolf."): the end screen says it. */
+  lastDeath = '';
   private traderHere = false;
   private fullWarnedDay = { wood: 0, food: 0 };
   /** Footprints and trails in the snow (packed snow is quicker to walk on). */
@@ -338,6 +351,13 @@ export class Game {
   private emit(e: GameFx): void {
     this.fx.push(e);
     if (this.fx.length > 64) this.fx.shift();
+    // A kill bursts into a green puddle where the body was (scene.ts splash); the hero is hurt standing in it.
+    if (e.kind === 'hunt' && this.campaign) {
+      const T = HERO.toxic;
+      const r = Math.max(T.puddleR, ((MOBS as Record<string, { radius: number }>)[e.animal ?? '']?.radius ?? 0) * (e.scale ?? 1) * 1.3);
+      this.spills = this.spills.filter((p) => p.until > this.secs);
+      this.spills.push({ x: e.x, y: e.y, r, from: this.secs + T.puddleAfter, until: this.secs + T.puddleSeconds });
+    }
   }
 
   constructor(readonly seed: number, opts: GameOptions = {}) {
@@ -520,6 +540,18 @@ export class Game {
     const tier = this.armed[line];
     return tier ? Object.values(WEAPONS).find((w) => w.line === line && w.tier === tier) ?? null : null;
   }
+  /**
+   * The campaign camp always keeps at least one Wood Stockpile, one Meat Stack and one Trade Stall (the user, 2026-11-30):
+   * true for the only built one of its kind, which can then be neither demolished nor destroyed. A site still being
+   * built can always be cancelled, and extra ones demolished. The settlement is unchanged.
+   */
+  lastStore(b: Building): boolean {
+    if (!this.campaign || !b.built || !KEEP_ONE.includes(b.type)) return false;
+    let n = 0;
+    for (const o of this.world.buildings.values()) if (o.built && o.type === b.type) n++;
+    return n <= 1;
+  }
+
   /** Dollars for the next level of armour. */
   get armourCost(): number { return upgradeCost(ARMOUR.upgrade, this.armour + 1); }
   /** How much of a bite gets through to you: your level and your armour together. */
@@ -685,10 +717,12 @@ export class Game {
     switch (cmd.t) {
       case 'place': {
         const def = BUILDINGS[cmd.b];
-        if (!def.buildable || !w.canPlace(cmd.b, cmd.x, cmd.y).ok || !this.canAfford(cmd.b)) return;
+        // Turned while placing (orient.ts): only types that turn; a missing flip is as drawn (old replays).
+        const flip = flipOf(cmd.b, cmd.flip);
+        if (!def.buildable || !w.canPlace(cmd.b, cmd.x, cmd.y, flip).ok || !this.canAfford(cmd.b)) return;
         for (const [k, v] of Object.entries(def.cost) as [ResourceKey, number][]) this.resources[k] -= v;
         // In the campaign buildings start as construction sites that someone has to build.
-        const b = w.place(cmd.b, cmd.x, cmd.y, this.scenario === 'settlement');
+        const b = w.place(cmd.b, cmd.x, cmd.y, this.scenario === 'settlement', flip);
         if (this.campaign) {
           const spent = (Object.entries(def.cost) as [ResourceKey, number][]).map(([k, v]) => (k === 'cash' ? `−$${v}` : `−${v} ${k}`)).join(' ');
           if (spent) this.emit({ kind: 'spend', x: b.x + b.w / 2, y: b.y + b.h / 2, hx: b.x, hy: b.y, gain: spent });
@@ -702,6 +736,7 @@ export class Game {
       case 'demolish': {
         const b = w.buildings.get(cmd.id);
         if (!b || (b.type === 'furnace' && b.built)) return;
+        if (this.lastStore(b)) return; // the camp keeps one of each store (lastStore)
         // Cancelling a site refunds everything; demolishing refunds half.
         for (const [k, v] of Object.entries(BUILDINGS[b.type].cost) as [ResourceKey, number][]) this.resources[k] += b.built ? Math.floor(v / 2) : v;
         for (const s of this.survivors) {
@@ -829,12 +864,12 @@ export class Game {
         // Whole pieces only, so a nearly full store never takes a fraction of one.
         const n = Math.min(this.grill, Math.floor(Math.max(0, this.capacity('food') - this.resources.food)));
         if (n <= 0) {
-          if (this.fullWarnedDay.food !== this.day) { this.fullWarnedDay.food = this.day; this.log('The food store is full, so the cooked meat stays on the furnace. Build a Storage or upgrade the Meat Stack to keep more.', 'warn'); }
+          if (this.fullWarnedDay.food !== this.day) { this.fullWarnedDay.food = this.day; this.log('The food store is full, so the cooked meat stays on the furnace. Build a Storage or upgrade the Meat Storage to keep more.', 'warn'); }
           return;
         }
         this.gain('food', n);
         this.grill -= n;
-        this.emit({ kind: 'yield', x: f.x + f.w / 2, y: f.y + f.h / 2, hx: f.x, hy: f.y, gain: `+${n} food` });
+        this.emit({ kind: 'yield', x: f.x + f.w / 2, y: f.y + f.h / 2, hx: f.x, hy: f.y, gain: `+${n} cooked meat` });
         break;
       }
       case 'repair': {
@@ -1077,7 +1112,8 @@ export class Game {
     }
     if (this.alive.length === 0 && this.status === 'playing') {
       this.status = 'lost';
-      this.lostReason = 'Nobody survived.';
+      // Say how it ended (the user, 2026-11-30: the cause of death, "not just the fire").
+      this.lostReason = `${this.lastDeath ? `${this.lastDeath} ` : ''}Nobody survived.`;
       this.log('The last fire has gone out. Nobody survived.', 'bad');
     }
   }
@@ -1119,7 +1155,7 @@ export class Game {
     }
     if (hadWood !== this.woodAvailable) {
       this.paramsDirty = true;
-      if (woodFurnace && this.furnaceLevel > 0) this.log(this.woodAvailable ? 'The furnace roars back to life.' : 'Out of wood! The furnace has gone cold. Stack more logs on the pallet.', this.woodAvailable ? 'good' : 'bad');
+      if (woodFurnace && this.furnaceLevel > 0) this.log(this.woodAvailable ? 'The furnace roars back to life.' : 'Out of wood! The furnace has gone cold. Bring more logs to the Wood Storage.', this.woodAvailable ? 'good' : 'bad');
       else if (campfires) this.log(this.woodAvailable ? 'The campfire crackles back to life.' : 'Out of wood! The campfire has died. Chop a tree.', this.woodAvailable ? 'good' : 'bad');
     }
     if (woodFurnace && this.furnaceLit && !this.everLit) {
@@ -1159,11 +1195,11 @@ export class Game {
     }
     for (let i = 0; i < this.deer.length; i++) {
       const d = this.deer[i];
-      if (Math.hypot(d.x - s.x, d.y - s.y) <= reach + 0.4) return { kind: 'hunt', label: d.moose ? 'Hunt moose' : 'Hunt deer', ref: i, x: d.x, y: d.y };
+      if (Math.hypot(d.x - s.x, d.y - s.y) <= reach + 0.4) return { kind: 'hunt', label: 'Hunt' /* just "Hunt", whatever the animal (the user, 2026-11-30) */, ref: i, x: d.x, y: d.y };
     }
     for (let i = 0; i < this.animals.length; i++) {
       const a = this.animals[i];
-      if (a.kind === 'hare' && Math.hypot(a.x - s.x, a.y - s.y) <= reach + 0.3) return { kind: 'hare', label: 'Catch hare', ref: i, x: a.x, y: a.y };
+      if (a.kind === 'hare' && Math.hypot(a.x - s.x, a.y - s.y) <= reach + 0.3) return { kind: 'hare', label: 'Hunt', ref: i, x: a.x, y: a.y };
     }
     let best: WorkTarget | null = null;
     let bestD = Infinity;
@@ -1180,6 +1216,11 @@ export class Game {
         }
         else if (w.terrainAt(tx, ty) === Terrain.Coal && !w.occAt(tx, ty) && (!best || best.kind !== 'chop')) { best = { kind: 'mine', label: 'Mine coal', ref: i, x: tx + 0.5, y: ty + 0.5 }; bestD = d; }
       }
+    // A sign, crate or waste drum within the axe's reach of its body (the nearest of these and the trees wins).
+    for (const [kind, ax, ay] of this.breakablesNear(s.x, s.y)) {
+      const d = Math.max(0, Math.hypot(ax - s.x, ay - s.y) - BREAKABLE[kind].size);
+      if (d <= reach && d < bestD) { best = { kind: 'smash', label: `Smash the ${BREAKABLE[kind].name}`, ref: 0, x: ax, y: ay, prop: kind }; bestD = d; }
+    }
     return best;
   }
 
@@ -1269,11 +1310,25 @@ export class Game {
           const ty = this.world.keyY(target.ref);
           const variant = this.world.treeAt(tx, ty);
           cue('chop', { gain: '+1 wood' });
-          if (s.woodStack >= HERO.woodStackMax) this.log('Your arms are full. Take the wood to the stockpile.', 'info');
+          if (s.woodStack >= HERO.woodStackMax) this.log('Your arms are full. Take the wood to the Wood Storage.', 'info');
           if (this.world.chopTree(tx, ty, this.treeWood)) {
             this.paramsDirty = true;
             cue('fell', { variant });
           }
+        }
+        break;
+      }
+      case 'smash': {
+        s.task = 'Smashing';
+        s.workProgress = s.workT / this.chopSeconds;
+        if (s.workT >= this.chopSeconds) {
+          s.workT = 0;
+          const kind = target.prop!;
+          const mat = BREAKABLE[kind].mat;
+          if (this.world.hitProp(kind, target.x, target.y)) {
+            cue('shatter', { variant: mat, sprite: kind });
+            this.paramsDirty = true;
+          } else cue('smash', { variant: mat, sprite: kind });
         }
         break;
       }
@@ -1301,7 +1356,7 @@ export class Game {
           s.workT = 0;
           const meat = this.meatFrom(ANIMALS.hare.food);
           this.bag(s, meat);
-          cue('hunt', { gain: meat ? `+${meat} food` : undefined, animal: 'hare', dir: a.dir });
+          cue('hunt', { gain: meat ? `+${meat} meat` : undefined, animal: 'hare', dir: a.dir });
           this.animals.splice(target.ref, 1);
         }
         break;
@@ -1341,11 +1396,11 @@ export class Game {
           s.workT = 0;
           const meat = this.meatFrom(HERO.deerFood);
           this.bag(s, meat);
-          cue('hunt', { gain: meat ? `+${meat} food` : undefined, variant: d.facing, dir: d.dir, sprite: d.moose ? 'mutant_moose' : 'mutant_deer' });
+          cue('hunt', { gain: meat ? `+${meat} meat` : undefined, variant: d.facing, dir: d.dir, sprite: d.moose ? 'mutant_moose' : 'mutant_deer' });
           this.deer.splice(target.ref, 1);
           this.deerRespawns.push(this.time + 0.6 * this.relicMul('saltlick', 0.5));
           const what = d.moose ? 'a moose' : 'a deer';
-          if (meat) this.log(`${s.name} killed ${what}. Carry the meat to the Meat Stack; the lit furnace cooks it from there.`, 'good');
+          if (meat) this.log(`${s.name} killed ${what}. Carry the meat to the Meat Storage; the lit furnace cooks it from there.`, 'good');
           else this.log(`${s.name} killed ${what}, but there was no meat worth taking.`, 'info');
         }
         break;
@@ -1433,14 +1488,14 @@ export class Game {
     this.produced.food += food;
   }
 
-  /** Pieces of meat a kill gives: in the campaign one piece on a coin flip (meatOdds), whatever the animal; the settlement scenario keeps the full amount. */
+  /** Pieces of meat a kill gives: in the campaign one piece at the odds meatOdds (CAMPAIGN.meatChance: always, since 2026-11-30), whatever the animal; the settlement scenario keeps the full amount. */
   meatFrom(food: number): number {
     if (!this.campaign) return food;
     return this.meatRng.next() < this.meatOdds ? 1 : 0;
   }
 
   private cookedOnce = false;
-  /** Drop a carried stack when standing at (on or right next to) its place: logs on the pallet, meat at the Meat Larder. */
+  /** Drop a carried stack when standing at (on or right next to) its place: logs at the Wood Storage, meat at the Meat Storage. */
   private dropStack(s: Survivor, res: 'wood' | 'food'): void {
     const b = this.woodDrop(s, res);
     if (!b) return;
@@ -1453,11 +1508,11 @@ export class Game {
       const n = s.meatStack;
       s.meatStack = 0;
       this.raw += n;
-      this.emit({ kind: 'deposit', x: b.x + b.w / 2, y: b.y + b.h / 2, hx: s.x, hy: s.y, gain: `+${n} raw meat`, variant: 1 });
+      this.emit({ kind: 'deposit', x: b.x + b.w / 2, y: b.y + b.h / 2, hx: s.x, hy: s.y, gain: `+${n} meat`, variant: 1 });
       if (!this.cookedOnce || !this.furnaceLit) {
         this.log(this.furnaceLit
-          ? `The meat is at the Meat Stack. The furnace cooks it by itself, ${CAMPAIGN.grill.seconds} seconds a piece; tap the furnace to collect what is done.`
-          : 'The meat is at the Meat Stack, raw. It cooks by itself once the furnace is lit.', this.furnaceLit ? 'info' : 'warn');
+          ? `The meat is at the Meat Storage. The furnace cooks it by itself, ${CAMPAIGN.grill.seconds} seconds a piece; tap the furnace to collect what is done.`
+          : 'The meat is at the Meat Storage, raw. It cooks by itself once the furnace is lit.', this.furnaceLit ? 'info' : 'warn');
       }
       this.cookedOnce = true;
       return;
@@ -1526,7 +1581,10 @@ export class Game {
     const b = w.buildings.get(s.inside);
     s.inside = 0;
     if (b) {
-      const goals = footprintGoals(w, b.x, b.y, b.w, b.h);
+      // In the campaign they come out of the door (orient.ts), when a tile outside it is walkable; otherwise, and in
+      // the settlement, on the first walkable tile round the footprint.
+      const door = w.doors && doorOf(b.type, b.flip)?.enter ? doorTilesOf(b).find(([x, y]) => w.passable(x, y)) : undefined;
+      const goals = door ? [door] : footprintGoals(w, b.x, b.y, b.w, b.h);
       if (goals.length) { s.x = goals[0][0] + 0.5; s.y = goals[0][1] + 0.5; }
     }
     s.wx = s.wy = NaN;
@@ -1586,7 +1644,13 @@ export class Game {
       let goalX = s.x;
       let goalY = s.y;
       if (destB) {
-        field = this.flow.get(`b${destB.id}`, () => footprintGoals(w, destB.x, destB.y, destB.w, destB.h), this.aiWindow());
+        // In the campaign a built home or workplace with a door is gone into there (orient.ts); from where the door
+        // cannot be reached (walled in since), or in the settlement, from any side.
+        if (w.doors && destB.built && doorOf(destB.type, destB.flip)?.enter) {
+          field = this.flow.get(`d${destB.id}`, () => doorTilesOf(destB).filter(([x, y]) => w.passable(x, y)), this.aiWindow());
+          if (!isFinite(field.get(Math.floor(s.x), Math.floor(s.y)))) field = null;
+        }
+        field ??= this.flow.get(`b${destB.id}`, () => footprintGoals(w, destB.x, destB.y, destB.w, destB.h), this.aiWindow());
         goalX = destB.x + destB.w / 2;
         goalY = destB.y + destB.h / 2;
       } else if (hearth) {
@@ -1662,6 +1726,16 @@ export class Game {
     }
   }
 
+  /** Is (x, y) in the green: a killed animal's puddle, a brute's drum pool or a Fume's cloud (HERO.toxic)? */
+  inToxic(x: number, y: number): boolean {
+    const T = HERO.toxic;
+    const now = this.secs;
+    for (const p of this.spills) if (now >= p.from && now < p.until && Math.hypot(p.x - x, p.y - y) < p.r) return true;
+    for (const p of this.pools) if (now < p.until && Math.hypot(p.x - x, p.y - y) < T.poolR) return true;
+    for (const a of this.animals) if (a.mob?.traits.includes('snuff') && !a.mob.under && Math.hypot(a.x - x, a.y - y) < T.cloudR) return true;
+    return false;
+  }
+
   /** Cold, hunger and health for everyone, controlled or not. */
   private chillWarned = false;
   /** Degrees the wild takes off what this survivor feels: nothing near the furnace, more with every tile further out. */
@@ -1698,7 +1772,11 @@ export class Game {
       } else if (s.id === this.controlledId && s.cold < CAMPAIGN.chillHurtsAt * 0.5) this.chillWarned = false;
     } else if (s.cold >= SURVIVOR.frostbiteAt) s.health -= SURVIVOR.frostDamage * h;
     if (s.hunger > 0) s.health -= SURVIVOR.hungerDamage * h * s.hunger;
-    if (!s.sick && s.hunger === 0 && s.cold < 50) s.health = Math.min(100, s.health + (this.campaign ? CAMPAIGN.healRate : SURVIVOR.healRate) * h);
+    // The hero in the green (a kill's puddle, a drum pool, a Fume's cloud) loses a little health and does not heal.
+    const toxic = this.campaign && s.id === this.controlledId && !s.inside && this.inToxic(s.x, s.y);
+    if (s.id === this.controlledId) this.heroToxic = toxic;
+    if (toxic && s.health > HERO.toxic.floor) s.health = Math.max(HERO.toxic.floor, s.health - HERO.toxic.perSecond * TICK_DT);
+    if (!toxic && !s.sick && s.hunger === 0 && s.cold < 50) s.health = Math.min(100, s.health + (this.campaign ? CAMPAIGN.healRate : SURVIVOR.healRate) * h);
     if (s.health <= 0) this.kill(s);
   }
 
@@ -1768,7 +1846,7 @@ export class Game {
         if (p && ok(p[0], p[1])) { x = p[0]; y = p[1]; moved = true; }
       }
       for (const b of w.buildings.values()) {
-        const body = BODIES[b.type];
+        const body = bodyOf(b);
         if (!body || x < b.x - 1 || y < b.y - 1 || x > b.x + b.w + 1 || y > b.y + b.h + 1) continue;
         for (const part of body.parts) {
           const p = pushOut(x, y, R, part, b.x, b.y);
@@ -1801,7 +1879,7 @@ export class Game {
       worst = Math.max(worst, r - Math.hypot(x - qx, y - qy));
     }
     for (const b of this.world.buildings.values()) {
-      const body = BODIES[b.type];
+      const body = bodyOf(b);
       if (!body || x < b.x - 1 || y < b.y - 1 || x > b.x + b.w + 1 || y > b.y + b.h + 1) continue;
       for (const part of body.parts) {
         const p = pushOut(x, y, r, part, b.x, b.y);
@@ -1828,6 +1906,7 @@ export class Game {
     for (const [ax, ay, , kind] of CAMP_RUINS) {
       if (Math.abs(ax - x) > 4 || Math.abs(ay - y) > 4) continue;
       if (w.buildingAt(Math.floor(ax), Math.floor(ay)) || w.treeAt(Math.floor(ax), Math.floor(ay))) continue;
+      if (w.broken.has(propId(ax, ay))) continue;
       out.push([kind, ax, ay]);
     }
     const tx = Math.floor(x);
@@ -1835,6 +1914,29 @@ export class Game {
     for (let j = -3; j <= 1; j++) for (let i = -3; i <= 1; i++) {
       const kind = w.ruinKind(tx + i, ty + j);
       if (kind) out.push([kind, tx + i + 0.5, ty + j + 0.5]);
+    }
+    return out;
+  }
+
+  /**
+   * The smashable things near (x, y), as [sprite, x, y] (campaign only): the camp's sign, crates, waste drum and crate
+   * pile while they stand (not smashed, nothing built on the spot, no tree grown there: as the renderer shows them), and
+   * the crate piles among the wilderness ruins (World.ruinKind leaves out the smashed ones).
+   */
+  breakablesNear(x: number, y: number): [string, number, number][] {
+    const out: [string, number, number][] = [];
+    if (!this.campaign) return out;
+    const w = this.world;
+    for (const [kind, ax, ay] of CAMP_DECOR) {
+      if (!BREAKABLE[kind] || Math.abs(ax - x) > 3 || Math.abs(ay - y) > 3) continue;
+      if (w.occAt(Math.floor(ax), Math.floor(ay)) || w.treeAt(Math.floor(ax), Math.floor(ay)) || w.broken.has(propId(ax, ay))) continue;
+      out.push([kind, ax, ay]);
+    }
+    const tx = Math.floor(x);
+    const ty = Math.floor(y);
+    for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) {
+      const kind = w.ruinKind(tx + i, ty + j);
+      if (kind && BREAKABLE[kind]) out.push([kind, tx + i + 0.5, ty + j + 0.5]);
     }
     return out;
   }
@@ -1856,7 +1958,7 @@ export class Game {
     };
     if (this.campaign) {
       for (const [ax, ay, , kind] of CAMP_RUINS) {
-        if (!w.buildingAt(Math.floor(ax), Math.floor(ay)) && !w.treeAt(Math.floor(ax), Math.floor(ay))) mark(kind, ax, ay);
+        if (!w.buildingAt(Math.floor(ax), Math.floor(ay)) && !w.treeAt(Math.floor(ax), Math.floor(ay)) && !w.broken.has(propId(ax, ay))) mark(kind, ax, ay);
       }
       for (let ty = win.y0 - 3; ty < win.y0 + win.h; ty++) for (let tx = win.x0 - 3; tx < win.x0 + win.w; tx++) {
         const kind = w.ruinKind(tx, ty);
@@ -1873,7 +1975,7 @@ export class Game {
   private heroOpen(x: number, y: number): boolean {
     if (this.world.passable(x, y)) return true;
     const b = this.world.buildingAt(x, y);
-    if (b) return !!BODIES[b.type];
+    if (b) return !!bodyOf(b);
     // A wilderness ruin blocks its tile for everyone else; the hero is kept off its measured body instead.
     return !!this.world.ruinKind(x, y);
   }
@@ -1919,8 +2021,14 @@ export class Game {
     s.alive = false;
     s.health = 0;
     this.deaths++;
-    const cause = why ?? (s.hunger > 0 && s.cold < SURVIVOR.frostbiteAt ? 'starvation' : 'the cold');
-    this.log(why ? `${s.name} was killed by ${why}.` : `${s.name} died of ${cause}.`, 'bad');
+    // The cause, for the log and the end screen. Cold hurts from chillHurtsAt in the campaign, from frostbite elsewhere.
+    const cold = s.cold >= (this.campaign ? CAMPAIGN.chillHurtsAt : SURVIVOR.frostbiteAt);
+    const hungry = s.hunger > 0;
+    this.lastDeath = why ? `${s.name} was killed by ${why}.`
+      : cold && hungry ? `${s.name} died of cold and hunger.`
+        : hungry ? `${s.name} starved to death.`
+          : `${s.name} froze to death.`;
+    this.log(this.lastDeath, 'bad');
     s.jobId = 0;
     s.homeId = 0;
     s.inside = 0;
@@ -1953,13 +2061,21 @@ export class Game {
         for (let i = 0; i < 10; i++) {
           const nx = d.x + this.rng.range(-4, 4);
           const ny = d.y + this.rng.range(-4, 4);
-          if (this.world.passable(Math.floor(nx), Math.floor(ny)) && Math.hypot(nx - SPAWN_X, ny - SPAWN_Y) > 9) { d.tx = nx; d.ty = ny; break; }
+          if (this.world.passable(Math.floor(nx), Math.floor(ny)) && Math.hypot(nx - SPAWN_X, ny - SPAWN_Y) > 9 && (!this.campaign || this.clearSpot(nx, ny, d.moose ? 0.38 : 0.3))) { d.tx = nx; d.ty = ny; break; }
         }
       } else {
         const m = Math.min(dist, 1.2 * TICK_DT);
+        let nx = d.x + (dx / dist) * m;
+        let ny = d.y + (dy / dist) * m;
+        // In the campaign a deer walks round buildings and ruins by their solid bodies; held back, it stops and picks another way.
+        if (this.campaign) {
+          const p = this.animalStep(d.x, d.y, nx, ny, d.moose ? 0.38 : 0.3);
+          if (!p) { d.tx = d.x; d.ty = d.y; continue; }
+          [nx, ny] = p;
+        }
         const before = Math.floor((d.x + d.y) * 3);
-        d.x += (dx / dist) * m;
-        d.y += (dy / dist) * m;
+        d.x = nx;
+        d.y = ny;
         const after = Math.floor((d.x + d.y) * 3);
         if (before !== after) this.leaveTracks(d.x, d.y, dx / dist, dy / dist, after & 3, true);
         if (Math.abs(dx - dy) > 1e-3) d.facing = dx - dy > 0 ? 1 : -1;
@@ -1999,9 +2115,14 @@ export class Game {
     const dist = Math.hypot(dx, dy);
     if (dist < 0.05) return false;
     const m = Math.min(dist, speed * TICK_DT);
-    const nx = a.x + (dx / dist) * m;
-    const ny = a.y + (dy / dist) * m;
-    if (!this.world.passable(Math.floor(nx), Math.floor(ny))) return false;
+    let nx = a.x + (dx / dist) * m;
+    let ny = a.y + (dy / dist) * m;
+    // In the campaign, round buildings and ruins by their solid bodies (animalStep), as the hero walks.
+    if (this.campaign) {
+      const p = this.animalStep(a.x, a.y, nx, ny, this.animalRadius(a));
+      if (!p) return false;
+      [nx, ny] = p;
+    } else if (!this.world.passable(Math.floor(nx), Math.floor(ny))) return false;
     if (a.kind !== 'hare' && this.isSafe(nx, ny) && !this.isSafe(a.x, a.y)) return false;
     const before = Math.floor((a.x + a.y) * 3);
     a.x = nx;
@@ -2020,7 +2141,7 @@ export class Game {
     for (let i = 0; i < 10; i++) {
       const nx = a.x + this.rng.range(-5, 5);
       const ny = a.y + this.rng.range(-5, 5);
-      if (this.world.passable(Math.floor(nx), Math.floor(ny)) && (a.kind === 'hare' || !this.isSafe(nx, ny))) { a.tx = nx; a.ty = ny; break; }
+      if (this.world.passable(Math.floor(nx), Math.floor(ny)) && (a.kind === 'hare' || !this.isSafe(nx, ny)) && (!this.campaign || this.clearSpot(nx, ny, this.animalRadius(a)))) { a.tx = nx; a.ty = ny; break; }
     }
   }
 
@@ -2096,9 +2217,82 @@ export class Game {
   private terrainGrid: Grid = {
     passable: (x, y) => {
       const t = this.world.terrainAt(x, y);
-      return t !== Terrain.Ice && t !== Terrain.Rock;
+      return t !== Terrain.Ice && t !== Terrain.Rock && !this.ruinTile(x, y);
     },
   };
+  /** ruinTile's answers, cleared whenever the attackers' paths are rebuilt (a ruin built over stops counting). */
+  private ruinTiles = new Map<number, boolean>();
+  /**
+   * Is this tile taken by a ruin's measured body (bodies.ts RUIN_BODIES): would something of the hero's size at its
+   * middle touch it? The attackers' paths go round such tiles, as the hero's tapped walks do (heroGrid), instead of
+   * through the walls of the lab ruin (the user, 2026-12-01: "make sure animals understand colliders physics of
+   * buildings"). Campaign only, like the ruins.
+   */
+  private ruinTile(x: number, y: number): boolean {
+    if (!this.campaign) return false;
+    const k = tileKey(x, y);
+    let v = this.ruinTiles.get(k);
+    if (v === undefined) {
+      v = this.ruinsNear(x + 0.5, y + 0.5).some(([kind, ax, ay]) => (RUIN_BODIES[kind] ?? []).some((p) => pushOut(x + 0.5, y + 0.5, 0.28, p, ax, ay)));
+      this.ruinTiles.set(k, v);
+    }
+    return v;
+  }
+
+  /**
+   * Push a round body (an animal, radius r) off the solid bodies round it, as the hero is kept off them (heroCollide):
+   * the ruins' measured bodies and, with `buildings`, the buildings' shaped ones (bodies.ts), several passes so a
+   * corner settles. Only buildings on the tiles round it are looked at.
+   */
+  private solidPush(x: number, y: number, r: number, buildings = true): [number, number] {
+    const ruins = this.ruinsNear(x, y);
+    const near = new Set<Building>();
+    if (buildings) {
+      for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+        const b = this.world.buildingAt(Math.floor(x) + i, Math.floor(y) + j);
+        if (b && bodyOf(b)) near.add(b);
+      }
+    }
+    for (let pass = 0, moved = true; pass < 3 && moved; pass++) {
+      moved = false;
+      for (const [kind, ax, ay] of ruins) for (const part of RUIN_BODIES[kind] ?? []) {
+        const p = pushOut(x, y, r, part, ax, ay);
+        if (p) { x = p[0]; y = p[1]; moved = true; }
+      }
+      for (const b of near) for (const part of bodyOf(b)!.parts) {
+        const p = pushOut(x, y, r, part, b.x, b.y);
+        if (p) { x = p[0]; y = p[1]; moved = true; }
+      }
+    }
+    return [x, y];
+  }
+
+  /**
+   * An animal's step from (x, y) to (nx, ny) in the campaign, the way the hero walks: over open ground (heroOpen: a
+   * building with a shaped body or a ruin does not block its whole square), then off the solid bodies (solidPush). It
+   * slides along a wall it meets at a slant; null when a wall holds it back (under a third of the step), so the caller
+   * picks another way.
+   */
+  private animalStep(x: number, y: number, nx: number, ny: number, r: number): [number, number] | null {
+    if (!this.heroOpen(Math.floor(nx), Math.floor(ny))) return null;
+    const [px, py] = this.solidPush(nx, ny, r);
+    if (!this.heroOpen(Math.floor(px), Math.floor(py))) return null;
+    const want = Math.hypot(nx - x, ny - y) || 1;
+    if (((px - x) * (nx - x) + (py - y) * (ny - y)) / want < want * 0.3) return null;
+    return [px, py];
+  }
+
+  /** Can an animal of radius r stand at (x, y) in the campaign: open ground, clear of every solid body? */
+  private clearSpot(x: number, y: number, r: number): boolean {
+    if (!this.heroOpen(Math.floor(x), Math.floor(y))) return false;
+    const [px, py] = this.solidPush(x, y, r);
+    return Math.hypot(px - x, py - y) < 0.01;
+  }
+
+  /** How wide an animal is against walls: a hare small, a mutant as big as it is drawn. */
+  private animalRadius(a: Animal): number {
+    return a.kind === 'hare' ? 0.15 : Math.min(0.45, 0.26 * (a.mob?.scale ?? 1));
+  }
   /** What a two-tail fox can cross: terrain and any gate, never a wall (it has no bite for timber). */
   private slipGrid: Grid = {
     passable: (x, y) => {
@@ -2213,6 +2407,7 @@ export class Game {
   /** The attackers' path to the furnace over the terrain (buildings in the way are bitten through): built when a wave starts, or when a straggler needs it. */
   private get pathToFurnace(): FlowField {
     if (this.raidField) return this.raidField;
+    this.ruinTiles.clear();
     const f = this.world.furnace();
     const cx = f ? f.x + f.w / 2 : SPAWN_X;
     const cy = f ? f.y + f.h / 2 : SPAWN_Y;
@@ -2363,7 +2558,7 @@ export class Game {
     const meat = by && m.meat > 0 ? this.meatFrom(m.meat) : 0;
     if (by && meat > 0) {
       this.bag(by, meat);
-      gain = `+${meat} food${gain ? ` ${gain}` : ''}`;
+      gain = `+${meat} meat${gain ? ` ${gain}` : ''}`;
     }
     this.animals.splice(i, 1);
     this.emit({ kind: 'hunt', x: a.x, y: a.y, hx: fx, hy: fy, gain: gain || undefined, animal: a.kind, dir: a.dir, sprite: m.sprite, scale: m.scale });
@@ -2439,6 +2634,7 @@ export class Game {
       // A fox never bites timber: it finds a gate, or waits at the wall. Everything else goes straight through.
       const slip = has('slip');
       if (slip && !this.slipField && f) {
+        this.ruinTiles.clear();
         const goals = footprintGoals(this.slipGrid, f.x, f.y, f.w, f.h);
         this.slipField = integrationField(this.slipGrid, goals, { x0: Math.floor(cx) - 44, y0: Math.floor(cy) - 44, w: 88, h: 88 });
       }
@@ -2467,8 +2663,8 @@ export class Game {
       const charging = has('charge') && m.run >= TRAIT.charge.runUp;
       const speed = (charging ? TRAIT.charge.speed : m.speed) * rate;
       const mv = Math.min(dist, speed * TICK_DT);
-      const nx = a.x + (dx / dist) * mv;
-      const ny = a.y + (dy / dist) * mv;
+      let nx = a.x + (dx / dist) * mv;
+      let ny = a.y + (dy / dist) * mv;
       wall = this.blocker(Math.floor(nx), Math.floor(ny));
       if (has('slip') && wall && (wall.type === 'gate' || wall.type === 'gatev')) wall = undefined;
       // A fume cannot enter warm ground: where it stands reads above freezing, it backs off and waits.
@@ -2479,6 +2675,11 @@ export class Game {
         return;
       }
       if (!wall && this.terrainGrid.passable(Math.floor(nx), Math.floor(ny))) {
+        // Kept off the ruins' walls too (their paths already go round them; this is for a chase straight at someone).
+        if (this.campaign) {
+          const [px, py] = this.solidPush(nx, ny, this.animalRadius(a), false);
+          if (this.terrainGrid.passable(Math.floor(px), Math.floor(py))) { nx = px; ny = py; }
+        }
         const dir = dirOf(dx, dy);
         m.run = dir === a.dir ? m.run + mv : 0;
         const before = Math.floor((a.x + a.y) * 3);
@@ -2624,7 +2825,7 @@ export class Game {
     this.pools.push({ x: bx, y: by, until: this.secs + TRAIT.lob.poolSeconds });
     this.paramsDirty = true;
     if (drummer && target.type === 'watchtower') this.gummed.set(target.id, this.secs + TRAIT.drumGum.seconds);
-    if (target.hp <= 0) this.destroy(target);
+    if (target.hp <= 0) this.destroy(target, m.boss ? m.name : `a ${m.name.toLowerCase()}`);
     return true;
   }
 
@@ -2638,7 +2839,7 @@ export class Game {
     else if (this.resources.food >= 1) {
       const took = Math.min(TRAIT.slip.steal, Math.floor(this.resources.food));
       this.resources.food -= took;
-      this.emit({ kind: 'damage', x: a.x, y: a.y, hx: a.x, hy: a.y, animal: a.kind, dir: a.dir, gain: `−${took} food` });
+      this.emit({ kind: 'damage', x: a.x, y: a.y, hx: a.x, hy: a.y, animal: a.kind, dir: a.dir, gain: `−${took} cooked meat` });
     }
     if (!a.bitten) { a.bitten = true; this.log('A two-tail fox is inside the camp, at the food. Dogs would see it off; so will your axe.', 'bad'); }
   }
@@ -2664,11 +2865,13 @@ export class Game {
     // A crusted bear gums up the tower it bites.
     if (m.traits.includes('gum') && b.type === 'watchtower') this.gummed.set(b.id, this.secs + TRAIT.gum.seconds);
     this.emit({ kind: 'damage', x: cx, y: cy, hx: a.x, hy: a.y, animal: a.kind, dir: a.dir, scale: m.scale });
-    if (b.hp <= 0) this.destroy(b);
+    if (b.hp <= 0) this.destroy(b, m.boss ? m.name : `a ${m.name.toLowerCase()}`);
   }
 
   /** A building brought down by the animals: no refund, and losing the furnace loses the game. */
-  private destroy(b: Building): void {
+  private destroy(b: Building, by?: string): void {
+    // The camp's last store of a kind stays standing (lastStore; stores have no health today, so this is a guard).
+    if (this.lastStore(b)) { b.hp = 1; return; }
     const name = BUILDINGS[b.type].name;
     for (const s of this.survivors) {
       if (s.inside === b.id) this.leaveBuilding(s);
@@ -2685,7 +2888,7 @@ export class Game {
     this.log(b.type === 'wall' || b.type === 'gate' || b.type === 'gatev' ? `The mutants broke through a ${name.toLowerCase()}!` : `The ${name.toLowerCase()} was destroyed!`, 'bad');
     if (b.type === 'furnace' && this.status === 'playing') {
       this.status = 'lost';
-      this.lostReason = 'The furnace was destroyed.';
+      this.lostReason = by ? `The furnace was destroyed by ${by}.` : 'The furnace was destroyed.';
       this.log('The furnace has fallen. Without it the camp cannot survive.', 'bad');
     }
   }

@@ -117,19 +117,14 @@ describe('game', () => {
       expect(Object.values(g.resources)).toEqual([0, 0, 0, 0, 0]);
     });
 
-    it('meat is scarce in the campaign (one piece, on a coin flip) but the settlement scenario keeps the full amounts', () => {
+    it('every kill in the campaign gives exactly one piece of meat, but the settlement scenario keeps the full amounts', () => {
+      // Always +1 meat since 2026-11-30 (the user); it was a coin flip. meatOdds still sets the odds.
       const solo = new Game(1234);
-      expect(CAMPAIGN.meatChance).toBe(0.5);
-      let pieces = 0;
-      const kills = 400;
-      for (let i = 0; i < kills; i++) {
+      expect(CAMPAIGN.meatChance).toBe(1);
+      for (let i = 0; i < 400; i++) {
         const full = [ANIMALS.hare.food, MOBS.wolf.meat, MOBS.bear.meat, HERO.deerFood][i % 4];
-        const meat = solo.meatFrom(full);
-        expect([0, 1]).toContain(meat); // never more than one piece, whatever the animal
-        pieces += meat;
+        expect(solo.meatFrom(full)).toBe(1); // one piece, whatever the animal
       }
-      expect(pieces / kills).toBeGreaterThan(0.4);
-      expect(pieces / kills).toBeLessThan(0.6);
       solo.meatOdds = 1;
       expect(solo.meatFrom(MOBS.bear.meat)).toBe(1);
       solo.meatOdds = 0;
@@ -372,7 +367,7 @@ describe('game', () => {
       for (let i = 0; i < 1500 && hero.meatStack > 0; i++) g.step();
       expect(hero.meatStack).toBe(0);
       expect(g.raw).toBe(deerMeat);
-      expect(g.fx.some((f) => f.kind === 'deposit' && f.gain === `+${deerMeat} raw meat`)).toBe(true);
+      expect(g.fx.some((f) => f.kind === 'deposit' && f.gain === `+${deerMeat} meat`)).toBe(true);
       for (let i = 0; i < 200; i++) g.step();
       expect(g.furnaceLit).toBe(false);
       expect([g.raw, g.grill, g.cooked]).toEqual([deerMeat, 0, 0]);
@@ -396,7 +391,7 @@ describe('game', () => {
       g.step();
       expect(g.resources.food).toBe(food0 + g.grillCap);
       expect(g.grill).toBe(0);
-      expect(g.fx.some((f) => f.kind === 'yield' && f.gain === `+${CAMPAIGN.grill.batch} food`)).toBe(true);
+      expect(g.fx.some((f) => f.kind === 'yield' && f.gain === `+${CAMPAIGN.grill.batch} cooked meat`)).toBe(true);
       for (let i = 0; i < 20 * 20 && g.raw > 0; i++) g.step();
       expect([g.raw, g.grill, g.cooked]).toEqual([0, 10 - CAMPAIGN.grill.batch, 10]);
       g.issue({ t: 'collect' });
@@ -780,7 +775,7 @@ describe('game', () => {
         expect(g.fx.filter((f) => f.kind === 'bolt').length).toBe(Math.ceil(MOBS.wolf.hp / WEAPONS.crossbow.bolt));
         expect(g.resources.cash).toBe(cash); // a wolf pays no bounty
         expect(h.meatStack).toBe(meat + 1);
-        expect(g.fx.some((f) => f.kind === 'hunt' && /food/.test(f.gain ?? ''))).toBe(true); // the meat pops up where it fell
+        expect(g.fx.some((f) => f.kind === 'hunt' && f.gain === '+1 meat')).toBe(true); // "+1 meat" pops up where it fell
 
         // Out of reach it does nothing, and it never wastes a bolt on a hare.
         const bolts = g.fx.filter((f) => f.kind === 'bolt').length;
@@ -876,6 +871,53 @@ describe('game', () => {
       won.time = won.endTime - 0.001;
       for (let i = 0; i < 60 && won.status === 'playing'; i++) won.step();
       expect(won.status).toBe('won');
+    });
+
+    it('always keeps one Wood Storage, Meat Storage and Trade Stall: the last of each cannot be demolished', () => {
+      const g = new Game(1234);
+      const store = (type: string) => [...g.world.buildings.values()].filter((b) => b.type === type && b.built);
+      for (const type of ['woodpile', 'larder', 'tradepost']) {
+        const [only] = store(type);
+        expect(store(type).length).toBe(1);
+        expect(g.lastStore(only)).toBe(true);
+        g.issue({ t: 'demolish', id: only.id });
+        g.step();
+        expect(g.world.buildings.has(only.id)).toBe(true); // refused: the camp's only one
+      }
+      // With a second one built, either can go, but not both.
+      const extra = g.world.place('larder', 40, 40);
+      const [first] = store('larder');
+      expect(g.lastStore(first)).toBe(false);
+      g.issue({ t: 'demolish', id: first.id });
+      g.step();
+      expect(g.world.buildings.has(first.id)).toBe(false);
+      expect(g.lastStore(extra)).toBe(true);
+      g.issue({ t: 'demolish', id: extra.id });
+      g.step();
+      expect(g.world.buildings.has(extra.id)).toBe(true);
+      // A site still being built can always be cancelled.
+      const site = g.world.place('woodpile', 44, 40, false);
+      g.issue({ t: 'demolish', id: site.id });
+      g.step();
+      expect(g.world.buildings.has(site.id)).toBe(false);
+    });
+
+    it('says how it ended: what destroyed the furnace, or how the last survivor died', () => {
+      const lost = new Game(1234);
+      const f = lost.world.furnace()!;
+      for (const s of lost.survivors) { s.x = s.px = f.x - 28; s.y = s.py = f.y - 26; }
+      f.hp = 5;
+      lost.raid.at = lost.time;
+      for (let i = 0; i < 20 * 60 && lost.status === 'playing'; i++) lost.step();
+      expect(lost.lostReason).toMatch(/^The furnace was destroyed by \S/);
+
+      const cold = new Game(1234);
+      cold.raid.at = Infinity;
+      for (const s of cold.survivors) { s.health = 0.001; s.cold = 100; s.hunger = 0; }
+      for (let i = 0; i < 20 && cold.status === 'playing'; i++) cold.step();
+      expect(cold.lastDeath).toMatch(/froze to death\.$/);
+      expect(cold.status).toBe('lost');
+      expect(cold.lostReason).toMatch(/froze to death\. Nobody survived\.$/);
     });
 
     it('runs all seven days without the player doing anything, and ends in a result', () => {

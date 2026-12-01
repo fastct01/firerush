@@ -25,7 +25,7 @@ const mmss = (sec: number): string => `${Math.floor(sec / 60)}:${String(Math.flo
 /** What a floating "+1 wood" shows as its icon. */
 /** Notices about the mutants get the paw icon. */
 const BEAST = /wolf|wolves|bear|boar|fox|twinjaw|raven|musk ox|mammoth|brute|fume|worm|mutant|pack|attack|straggler|Den Mother|Old White|Matriarch|Drummer|Plume/i;
-const FLOAT_ICON: Record<string, string> = { chop: 'icon_wood', mine: 'icon_coal', hunt: 'icon_meat', deposit: 'icon_wood', gear: 'icon_upgrade', eat: 'icon_heart' };
+const FLOAT_ICON: Record<string, string> = { chop: 'icon_wood', mine: 'icon_coal', hunt: 'icon_meat_stack', deposit: 'icon_wood', gear: 'icon_upgrade', eat: 'icon_heart' };
 /** What a weapon does, as short facts for its row in the Character panel: a <span> per fact, the numbers in bold (the row wraps between facts, never inside one). */
 const weaponBrief = (d: WeaponDef): string => (d.line === 'axe'
   ? [`<b>+${d.damage}</b> damage a blow`, `<b>${Math.round((1 - d.chop) * 100)}%</b> quicker chopping`, ...(d.swing < 1 ? [`<b>${Math.round((1 - d.swing) * 100)}%</b> quicker blows`] : [])]
@@ -33,8 +33,6 @@ const weaponBrief = (d: WeaponDef): string => (d.line === 'axe'
 ).map((f) => `<span>${f}</span>`).join('');
 /** One stat line of the Character panel's hero card: a small icon (a name from ui/, or an <img> already built) and the text. */
 const stat = (icon: string, body: string, cls = ''): string => `<div class="stat ${cls}">${icon.startsWith('<') ? icon : ic(icon)}<span class="v">${body}</span></div>`;
-/** The axe as the HUD shows it: the hero's own axe sprite (tools/pack_extras.py, hero_axe_icon), in the colours of each axe tier. */
-const HERO_AXE_ICONS = ['icon_hero_axe', 'icon_hero_axe_steel', 'icon_hero_axe_battle'];
 /** How many level badges there are (public/assets/ui/lv_badge_1..N.png, tools/pack_extras.py LEVEL_BADGES). */
 const LEVEL_BADGES = 10;
 /** The player's name, asked at the start of each game (Hud.askName): kept for next time under this key, this long at most. */
@@ -95,6 +93,8 @@ export class Hud {
   private meSig = '';
   /** What the fire's row last showed (heroCard). */
   private heroSig = '';
+  /** Phones: the level chip written beside the gauges (where the fire is on a computer). */
+  private touchLvlSig = '';
   /**
    * One pop-up at a time (the user asked, 2026-11-27): an alert chip in the top row, a reminder or a
    * notice. What is up now: an urgent reminder (it outranks everything), a danger chip (an attack, a
@@ -156,6 +156,7 @@ export class Hud {
       <div class="tl"><div class="cluster surface"><div class="me" id="me" data-a="people"></div><span class="cl-sep"></span><div class="cl-body" id="heroCard"></div><div class="cl-lvl hidden" id="lvlRow"></div></div><div class="tl-stack"><div class="reminder surface hidden" id="reminder"></div><div class="toasts" id="toasts"></div></div></div>
       ${this.touch ? `<button class="sq pausebtn surface" data-a="pause" id="b-pause" data-label="Pause and settings" aria-label="Pause and settings" aria-pressed="false">${PAUSE_GLYPH}</button>` : ''}
       <div class="status" id="status"></div>
+      ${this.touch ? '<div class="t-fire" id="tFire"></div>' : ''}
       <div class="resbar surface">
         ${RESOURCE_KEYS.map((k) => `<div class="res" id="p-${k}" title="${RES_NAME[k]}"><span class="ic">${ic(RES_ICON[k])}</span><b class="v">0</b></div>`).join('')}
         <div class="res pop" id="p-pop" data-a="crew" title="Villagers / beds"><span class="ic">${ic('icon_bed')}</span><b class="v">0</b></div>
@@ -164,6 +165,7 @@ export class Hud {
     r.append(h(`<div class="hud-mid">
       <div class="m-msgs"><div class="bench-badge surface hidden" id="benchBadge" data-a="benchStop"></div><div class="story hidden" id="story" data-a="story" role="status"></div></div>
       <div class="sheet surface hidden" id="sheet"></div>
+      <button class="close sheet-x hidden" id="sheetX" data-a="close" aria-label="Close">${ic('icon_close')}</button>
       <div class="inspect surface hidden" id="inspect"></div>
       <div class="perf surface hidden" id="perf"><div id="perfText"></div><canvas id="spark" width="400" height="72"></canvas></div>
     </div>`));
@@ -180,7 +182,7 @@ export class Hud {
     r.append(h(`<div class="prompt hidden" id="prompt"></div>`));
     r.append(h(`<div class="floaters" id="floaters"></div>`));
     r.append(h(`<div class="modal hidden" id="modal"><div class="box surface" id="modalBox"></div></div>`));
-    for (const id of ['status', 'sheet', 'inspect', 'confirm', 'perf', 'perfText', 'toasts', 'modal', 'modalBox', 'benchBadge', 'peopleDot', 'b-pause', 'heroCard', 'lvlRow', 'me', 'reminder', 'story', 'prompt', 'floaters', 'tzMove', 'tzAct', 'rotBtn']) this.els[id] = r.querySelector(`#${id}`)!;
+    for (const id of ['status', 'sheet', 'inspect', 'confirm', 'perf', 'perfText', 'toasts', 'modal', 'modalBox', 'benchBadge', 'peopleDot', 'b-pause', 'heroCard', 'tFire', 'lvlRow', 'me', 'reminder', 'story', 'prompt', 'floaters', 'tzMove', 'tzAct', 'rotBtn', 'sheetX']) this.els[id] = r.querySelector(`#${id}`)!;
     this.setupTouchZones();
     for (const k of [...RESOURCE_KEYS, 'pop']) this.els[k] = r.querySelector(`#p-${k}`)!;
   }
@@ -295,7 +297,7 @@ export class Hud {
         else { this.toggleSheet('build'); app.setBuildType('furnace'); }
         break;
       }
-      case 'control': app.issue({ t: 'control', id: Number(v) }); app.follow = true; break;
+      case 'control': if (!g.campaign) { app.issue({ t: 'control', id: Number(v) }); app.follow = true; } break; // no switching in the campaign for now
       case 'tasks': this.toggleSheet('tasks'); break;
       case 'jtab': this.journalTab = v as 'story' | 'plan' | 'log'; break;
       case 'story': this.storyTap(); break;
@@ -484,12 +486,18 @@ export class Hud {
         ? `${emb}<i class="lvbar"><u style="width:${Math.round((have / need) * 100)}%"></u></i><span class="dim">${have}/${need}</span>`
         : `${emb}<i class="lvbar" style="--n:${need}"><u style="width:${Math.round((have / need) * 100)}%"></u></i><span class="dim">${have}/${need} kills</span>`;
       const tip = 'Kills count towards your next level. A new level heals you, sharpens your axe and thickens your skin.';
-      if (this.touch) status += `<span class="chip surface lvl" title="${tip}">${lvl}</span>`;
+      // Phones: the level sits beside the gauges, where the fire was (the user, 2026-11-30: "switch the fire and the level
+      // places"); the fire has its own slot on the stock's line (#tFire, written by heroCard). Rebuilt only when it changed.
+      if (this.touch) {
+        const chip = `<span class="chip surface lvl" title="${tip}">${lvl}</span>`;
+        if (chip !== this.touchLvlSig) { this.touchLvlSig = chip; this.els.heroCard.innerHTML = chip; }
+      }
       else if (this.lvlSig !== lvl) { this.lvlSig = lvl; lvlRow.innerHTML = lvl; lvlRow.title = `${have} of ${need} kills to level ${g.level + 1}. ${tip}`; }
       // No attack chips (the user asked, 2026-11-27/28): neither the countdown to the next wave ("A pack
-      // of 5 in 1:55", which the Journal still has) nor "Under attack: 3 mutants left" during one.
-      if (g.trader) alerts.push({ rank: 3, danger: false, html: `<span class="chip surface click" data-a="trade">${ic('icon_cash')}<span>Trader at the stall until ${CAMPAIGN.traderHours[1]}:00</span></span>` });
+      // of 5 in 1:55", which the Journal still has) nor "Under attack: 3 mutants left" during one. No "Trader at the
+      // stall until 17:00" chip either (the user, 2026-11-30: "remove this"): you find him at his stall.
     }
+    if (this.touch && !g.campaign && this.touchLvlSig) { this.touchLvlSig = ''; this.els.heroCard.innerHTML = ''; } // no level outside the campaign
     const prowl = g.animals.filter((a) => a.kind !== 'hare' && !a.raid).length;
     if (prowl && !g.raid.active) alerts.push({ rank: 1, danger: true, html: `<span class="chip surface danger">${ic('icon_paw')}<span>${prowl === 1 ? 'A predator is' : `${prowl} predators are`} prowling. Stay by the fire</span></span>` });
     if (app.heat.fallback) alerts.push({ rank: 5, danger: false, html: `<span class="chip surface">CPU fallback (no float RT)</span>` });
@@ -518,7 +526,8 @@ export class Hud {
     this.root.classList.toggle('panel-open', !!this.sheet || !!app.selected);
     // While the mutants attack, the biohazard badge on the top-left card lights red (inc/vitals.css).
     this.root.classList.toggle('raid', g.raid.active);
-    this.els.rotBtn.classList.toggle('hidden', !(app.buildType && BUILDINGS[app.buildType].rotated));
+    // The rotate button for whatever turns while placing: the gate pair, and the buildings with BuildingDef.turns (orient.ts).
+    this.els.rotBtn.classList.toggle('hidden', !(app.buildType && (BUILDINGS[app.buildType].rotated || BUILDINGS[app.buildType].turns)));
 
     // Benchmark badge.
     const bb = this.els.benchBadge;
@@ -526,6 +535,7 @@ export class Hud {
     else bb.classList.add('hidden');
 
     this.perf();
+    this.placeSheetX();
     if (force || now - this.lastPanel > 500) {
       this.lastPanel = now;
       if (now - this.lastPointer > 350 || force) {
@@ -548,13 +558,17 @@ export class Hud {
 
   /** "+1 wood" text that pops out of the tree and drifts up. */
   floater(x: number, y: number, text: string, kind: string): void {
-    // What it is decides the icon before the kind of cue does: meat dropped at the Meat Stack ("+1 raw meat") is a
-    // 'deposit' like logs at the woodpile, and showed the log icon until the user caught it (2026-11-29).
+    // What it is decides the icon before the kind of cue does: meat dropped at the Meat Stack ("+1 meat") is a
+    // 'deposit' like logs at the woodpile, and showed the log icon until the user caught it (2026-11-29). Every meat
+    // icon is the stock bar's and the inventory's (the user, 2026-11-30: "all the icons are the same"): the meat stack,
+    // or the same stack cooked for cooked meat (checked first); no drumstick.
     const icon = text.includes('iron') ? ic('icon_iron') : text.includes('$') || text.includes('cash') ? ic('icon_cash')
-      : text.includes('food') ? ic(kind === 'hunt' ? 'icon_meat' : 'icon_meat_stack') : text.includes('meat') ? ic('icon_meat')
+      : text.includes('cooked') ? ic('icon_meat_stack_cooked') : text.includes('meat') || text.includes('food') ? ic('icon_meat_stack')
         : text.includes('wood') ? ic('icon_wood') : text.includes('coal') ? ic('icon_coal')
           : FLOAT_ICON[kind] ? ic(FLOAT_ICON[kind]) : '';
-    const el = h(`<div class="floater ${kind}">${icon}${text}</div>`);
+    // A kill that pays a bounty too ("+1 meat +$12"): each part with its own icon, so the meat shows as meat.
+    const both = /^(\+\d+ meat) (\+\$\d+)$/.exec(text);
+    const el = h(`<div class="floater ${kind}">${both ? `${ic('icon_meat_stack')}${both[1]} ${ic('icon_cash')}${both[2]}` : `${icon}${text}`}</div>`);
     this.els.floaters.append(el);
     this.floaters.push({ el, x: x + (Math.random() - 0.5) * 0.3, y, t0: performance.now() });
   }
@@ -832,10 +846,11 @@ export class Hud {
       const tip = g.furnaceLevel === 0 ? 'The furnace is not lit. Tap to light it.'
         : !lit ? `The furnace is out of ${fuel}.`
           : `The fire has ${fuel} for about ${Math.round(hours)} more hours at heat ${g.furnaceLevel}. Tap to change the heat ([ and ]).`;
-      html = `<div class="cl-row click cl-fire" data-a="furnace" title="${tip}">${ic('icon_heat')}<span class="firebar${low ? ' low' : ''}${lit ? '' : ' out'}"><u style="width:${Math.round(Math.min(1, hours / 24) * 100)}%"></u></span><span class="sub">${text}</span></div>`;
+      html = `<div class="cl-row click cl-fire" data-a="furnace" title="${tip}">${ic('icon_heat_green')}<span class="firebar${low ? ' low' : ''}${lit ? '' : ' out'}"><u style="width:${Math.round(Math.min(1, hours / 24) * 100)}%"></u></span><span class="sub">${text}</span></div>`;
     }
     // Rebuilt only when it changed (as meCard does), so its icon and pulse are never caught mid-rebuild.
-    if (html !== this.heroSig) { this.heroSig = html; this.els.heroCard.innerHTML = html; }
+    // On phones it goes to its own slot on the stock's line, and the level takes its place here (see the level code).
+    if (html !== this.heroSig) { this.heroSig = html; (this.touch ? this.els.tFire : this.els.heroCard).innerHTML = html; }
     this.meCard();
   }
 
@@ -857,21 +872,22 @@ export class Hud {
     const food = s.hunger ? Math.max(5, 30 - s.hunger * 12) : 100 - sinceMeal * 35;
     // Every gauge is the same continuous ring (the user, 2026-11-28: the line continuous, like the bars; it
     // was ten cells for a while), in one colour (2026-11-27): white where it is filled, red and pulsing when it
-    // needs you. Same sockets, same size (skin/vitals.css).
+    // needs you. Same sockets, same size (skin/vitals.css). Health turns green while you stand in the toxic green
+    // (Game.heroToxic: a kill's puddle, a drum pool, a Fume's cloud; the user, 2026-11-30).
     const gauge = (icon: string, v: number, label: string, extra = '', bad?: boolean) => {
       // Whole percents, so the card is only rebuilt when a reading really moves (see meSig).
       const t = Math.round(Math.max(0, Math.min(100, v))) / 100;
       const low = bad ?? t < 0.25;
       const c = 2 * Math.PI * 15;
       return `<span class="gauge${low ? ' low' : ''}${extra}" title="${label} ${Math.round(v)}"><svg class="rings" viewBox="0 0 36 36"><circle cx="18" cy="18" r="15" class="track"/>`
-        + `<circle cx="18" cy="18" r="15" class="arc" stroke="${low ? '#e04848' : '#ffffff'}" stroke-dasharray="${(c * t).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 18 18)"/></svg>${ic(icon)}</span>`;
+        + `<circle cx="18" cy="18" r="15" class="arc" stroke="${extra.includes('toxic') ? '#a6f52a' : low ? '#e04848' : '#ffffff'}" stroke-dasharray="${(c * t).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 18 18)"/></svg>${ic(icon)}</span>`;
     };
     const html = `<div class="gauges">
-        ${gauge('icon_heart', s.health, 'Health')}
+        ${gauge('icon_heart', s.health, g.heroToxic ? 'Health (you are in the toxic green: get out of it)' : 'Health', g.heroToxic ? ' toxic' : '')}
         ${gauge('icon_cold', s.cold, `How cold you are (${temp(felt)} here; at 100 you get frostbite):`, '', freezing)}
         ${gauge('icon_hunger', food, 'Food')}
         ${gauge('icon_stamina', s.stamina, s.winded ? 'Stamina (out of breath)' : 'Stamina (hold Shift to run)', s.running ? ' run' : s.winded ? ' winded' : '')}
-        ${s.sick ? '<span class="tag">frostbite</span>' : ''}${g.alive.length > 1 ? '<span class="tab" title="Press Tab to play as the next survivor">Tab</span>' : ''}
+        ${s.sick ? '<span class="tag">frostbite</span>' : ''}${g.alive.length > 1 && !g.campaign ? '<span class="tab" title="Press Tab to play as the next survivor">Tab</span>' : ''}
       </div>`;
     // Rebuilt only when something changed, so the pulses and the bowl's wave run on instead of restarting.
     if (html !== this.meSig) { this.meSig = html; el.innerHTML = html; }
@@ -894,7 +910,8 @@ export class Hud {
       // No "1/3 kills" beside the bar (the user, 2026-11-29); the figure is its tooltip.
       bar = `<span class="lvl" title="${have} of ${need} kills to level ${g.level + 1}"><i class="lvbar"><u style="width:${Math.round((have / need) * 100)}%"></u></i></span>`;
     }
-    const hint = g.alive.length > 1 ? '<span class="hint" title="Press Tab to play as the next survivor"><span class="tab">Tab</span> switches who you play</span>' : '';
+    // No switching who you play in the campaign for now (the user, 2026-11-30), so no Tab hint there.
+    const hint = g.alive.length > 1 && !g.campaign ? '<span class="hint" title="Press Tab to play as the next survivor"><span class="tab">Tab</span> switches who you play</span>' : '';
     return `<div class="who"><span class="pic"><img class="mini" src="${this.portrait('char_hero')}" alt="">${badge}</span><span class="me-name">${s.name}${s.sick ? '<span class="tag">frostbite</span>' : ''}</span>${bar}${hint}</div>`;
   }
 
@@ -908,26 +925,23 @@ export class Hud {
     if (!zones && !this.els.tzMove.classList.contains('hidden')) this.releaseTouch();
     this.els.tzMove.classList.toggle('hidden', !zones);
     this.els.tzAct.classList.toggle('hidden', !zones);
-    // The axe shown is the one in your hands: the hero's sprite, tinted like the Steel or Battle Axe once you carry one.
-    const axeIcon = HERO_AXE_ICONS[Math.min(g.armed.axe, HERO_AXE_ICONS.length - 1)];
     if (!s || s.inside || app.bench) { el.classList.add('hidden'); return; }
     let text = '';
     const max = HERO.woodStackMax;
     const load = `${s.woodStack ? `${ic('icon_wood')}${s.woodStack} / ${max} ` : ''}${s.meatStack ? `${ic('icon_meat_stack')}${s.meatStack} ` : ''}`;
-    // Meat goes to the Meat Stack (raw, in the campaign: the furnace cooks it from there by itself).
+    // Meat goes to the Meat Storage (raw, in the campaign: the furnace cooks it from there by itself).
     // Short (the user, 2026-11-28): where it goes, no more.
-    const where = s.woodStack && s.meatStack ? 'To the stores' : s.woodStack ? 'To the pallet' : 'To the Meat Stack';
+    const where = s.woodStack && s.meatStack ? 'Take to the stores' : s.woodStack ? 'Take to Wood Storage' : 'Take to Meat Storage';
     if (s.task === 'Chopping' || s.task === 'Mining coal') text = load;
-    // No "Fighting…" over his head in a fight (the user, 2026-11-30: "remove the fighting element above when fighting").
-    else if (s.task === 'Fighting') text = '';
+    // No "Fighting…" over his head in a fight (the user, 2026-11-30: "remove the fighting element above when fighting"),
+    // nor "Smashing…" while he breaks a crate, sign or drum (the user, 2026-11-30: "remove the smashing notification").
+    else if (s.task === 'Fighting' || s.task === 'Smashing') text = '';
     else if (s.task && s.task !== 'Frostbitten' && s.task !== 'Swinging') text = `${s.task}…`;
-    else if (s.woodStack >= max) text = `${load}Arms full · to the pallet`;
+    // Arms full says the same, plainly (the user, 2026-12-01: "just say take to wood storage").
+    else if (s.woodStack >= max) text = `${load}Take to Wood Storage`;
     else if (load && !g.heroTarget) text = `${load}${where}`;
-    else if (g.heroTarget) {
-      const k = g.heroTarget.kind;
-      const icon = k === 'build' ? 'icon_hammer' : k === 'chop' ? axeIcon : k === 'mine' ? 'icon_coal' : 'icon_paw';
-      text = `<kbd>E</kbd>${ic(icon)}${g.heroTarget.label}`;
-    }
+    // The key and the words only: no icon beside the text (the user, 2026-12-01: "remove any icon next to the text").
+    else if (g.heroTarget) text = `<kbd>E</kbd>${g.heroTarget.label}`;
     if (!text) { el.classList.add('hidden'); return; }
     const [x, y] = app.camera.tileToScreen(s.x, s.y, 1.9);
     el.classList.remove('hidden');
@@ -1006,6 +1020,26 @@ export class Hud {
     ];
   }
 
+  /**
+   * The panels' close key sits on the frame's edge, over its top-right corner (the user, 2026-11-30: "put this cross
+   * on the edge"). Inside the panel the scrolling box would clip it at the frame's inner edge, so it is a sibling
+   * (#sheetX) placed here every frame from where the panel really is. The Character panel keeps its own key.
+   */
+  private placeSheetX(): void {
+    const x = this.els.sheetX;
+    const sheet = this.els.sheet;
+    const show = !!this.sheet && this.sheet !== 'people' && !sheet.classList.contains('hidden');
+    x.classList.toggle('hidden', !show);
+    if (!show || !x.offsetParent) return;
+    const s = sheet.getBoundingClientRect();
+    const o = x.offsetParent.getBoundingClientRect();
+    const small = x.offsetWidth < 48; // phones and narrow windows: the 42 x 40 key
+    const left = `${Math.round(s.right - o.left - (small ? 17 : 22) - x.offsetWidth / 2)}px`;
+    const top = `${Math.round(s.top - o.top + (small ? 15 : 19) - x.offsetHeight / 2)}px`;
+    if (x.style.left !== left) x.style.left = left;
+    if (x.style.top !== top) x.style.top = top;
+  }
+
   private renderSheet(): void {
     const el = this.els.sheet;
     if (!this.sheet) { el.classList.add('hidden'); return; }
@@ -1066,14 +1100,17 @@ export class Hud {
   }
 
   private head(title: string): string {
-    return `<h2><span class="ribbon">${title}</span><button class="close" data-a="close">${ic('icon_close')}</button></h2>`;
+    // The close key is not in here: it is #sheetX beside the panel, so it can sit on the frame's edge (placeSheetX).
+    return `<h2><span class="ribbon">${title}</span></h2>`;
   }
 
   private buildSheet(): string {
     const app = this.app;
     const exists = (t: BuildingType) => [...app.game.world.buildings.values()].some((b) => b.type === t);
-    // One-of-a-kind buildings you already have (the furnace) are left off the menu.
-    const cards = BUILD_MENU.filter((t) => !(BUILDINGS[t].unique && exists(t))).map((t) => {
+    // One-of-a-kind buildings you already have (the furnace) are left off the menu, and so, in the campaign, are the
+    // Meat Rack and the Campfire (the user, 2026-11-30: "remove meat rack and campfire"; the settlement keeps them).
+    const gone = new Set<BuildingType>(app.game.campaign ? ['meatrack', 'campfire'] : []);
+    const cards = BUILD_MENU.filter((t) => !gone.has(t) && !(BUILDINGS[t].unique && exists(t))).map((t) => {
       const d = BUILDINGS[t];
       const can = app.game.canAfford(t);
       const sel = app.buildType === t || (app.buildType && BUILDINGS[app.buildType].rotated === t);
@@ -1101,15 +1138,16 @@ export class Hud {
     // Each tab has its glyph (.gl-*: drawn in src/ui/skin/inc/character.css, the cold.inc skin, 2026-11-29).
     const seg = (k: string, glyph: string, label: string) => `<button data-a="ctab" data-v="${k}" class="${this.charTab === k ? 'on' : ''}"><i class="gl gl-${glyph}"></i><span>${label}</span></button>`;
     // The Upgrades are the shop alone, as wide as the panel: no hero card telling you about yourself again
-    // (the user asked, 2026-11-29). The Base tab (the camp; "Crew" until the user renamed it, 2026-11-29) keeps
-    // its card for the camp's numbers, without your portrait and name: you are in its People list already.
+    // (the user asked, 2026-11-29). The Base tab (the camp; "Crew" until the user renamed it, 2026-11-29) is its
+    // lists alone too: its card of the camp's numbers went (the user, 2026-11-30: "remove this from base").
     const body = this.charTab === 'gear' ? `<div class="dossier solo"><section class="dpage">${this.gearPage()}</section></div>`
-      : this.charTab === 'inv' ? this.dossier(...this.inventoryPage()) : this.dossier(...this.peopleSheet(), false);
+      : this.charTab === 'inv' ? this.dossier(...this.inventoryPage())
+        : `<div class="dossier solo"><section class="dpage">${this.peopleSheet()[1]}</section></div>`;
     // The cold.inc skin's hooks: hazard stripes in the header, the open tab on the page (data-ctab), and a
     // footer bar of lights and stripes under it all. Styled by src/ui/skin/inc/character.css.
     // No "Character" title (the user, 2026-11-29: "remove this character sign"): the header keeps its stripes and the close button.
     const head = `<h2 class="ch-head notitle"><i class="ch-stripes"></i><button class="close" data-a="close" aria-label="Close">${ic('icon_close')}</button></h2>`;
-    return `${head}<div class="jtabs">${seg('inv', 'bag', 'Inventory')}${seg('gear', 'tools', 'Upgrades')}${seg('crew', 'fort', `Base${NUMBER_BADGES && todo ? ` <i>${todo}</i>` : ''}`)}</div>`
+    return `${head}<div class="jtabs">${seg('inv', 'bag', 'Inventory')}${seg('gear', 'tools', 'Upgrades')}${seg('crew', 'antenna', `Base${NUMBER_BADGES && todo ? ` <i>${todo}</i>` : ''}`)}</div>`
       + `<div class="ch-page" data-ctab="${this.charTab}">${body}</div><div class="ch-foot"><i class="l"></i><i class="m"></i><i class="r"></i></div>`;
   }
 
@@ -1146,11 +1184,11 @@ export class Hud {
     // No "Inventory" heading over the list: the tab above already says it (the user, 2026-11-30).
     let page = `<div class="rows">
       ${slot('icon_meat_stack_cooked', 'Cooked meat', `<span>In the food store</span><span><b>+${CAMPAIGN.eat.heal}</b> health a piece</span><span class="more">ends the hunger of a missed meal</span>`, `<b>${food}</b><i>/ ${g.capacity('food')}</i>`, eat, `sel ${food < 1 ? 'cant' : ''}`)}
-      ${slot('icon_meat_stack', 'Raw meat', `on your back · <b>${g.raw}</b> at the Meat Stack`, `<b>${raw}</b>`, '', raw + g.raw < 1 ? 'cant' : '')}
+      ${slot('icon_meat_stack', 'Raw meat', `on your back · <b>${g.raw}</b> at the Meat Storage`, `<b>${raw}</b>`, '', raw + g.raw < 1 ? 'cant' : '')}
       ${slot('icon_wood', 'Logs', 'on your back', `<b>${logs}</b>`, '', logs < 1 ? 'cant' : '')}</div>`;
     // Cooked pieces still on the furnace are not in the store yet: say where they are.
     const ready = g.grill > 0 ? ` ${g.grill} cooked ${g.grill === 1 ? 'piece is' : 'pieces are'} waiting on the furnace: tap it to collect ${g.grill === 1 ? 'it' : 'them'}.` : '';
-    const note = st === 'empty' ? (g.grill > 0 ? '' : raw > 0 ? 'There is none in store yet: the meat on your back is raw. Drop it at the Meat Stack and the lit furnace cooks it.' : g.raw > 0 ? (g.furnaceLit ? 'There is none in store yet: the furnace is cooking what is at the Meat Stack.' : 'There is none in store: light the furnace to cook the raw meat at the Meat Stack.') : 'There is none in store. Hunt, then drop the meat at the Meat Stack.')
+    const note = st === 'empty' ? (g.grill > 0 ? '' : raw > 0 ? 'There is none in store yet: the meat on your back is raw. Drop it at the Meat Storage and the lit furnace cooks it.' : g.raw > 0 ? (g.furnaceLit ? 'There is none in store yet: the furnace is cooking what is at the Meat Storage.' : 'There is none in store: light the furnace to cook the raw meat at the Meat Storage.') : 'There is none in store. Hunt, then drop the meat at the Meat Storage.')
       : st === 'full' ? 'You are in full health and not hungry, so it keeps for later.'
         : st === 'wait' ? 'You are still chewing.' : '';
     // Only what needs saying now: the row above already says what a piece is for.
@@ -1228,7 +1266,7 @@ export class Hud {
           <span class="sub meters"><span class="t">${temp(s.temp)}</span>
             <span class="m" title="cold">${ic('icon_cold')}<span class="bar cold ${s.cold > 70 ? 'bad' : ''}" data-c="${coldC}"><i style="width:${s.cold}%"></i></span></span>
             <span class="m" title="health">${ic('icon_heart')}<span class="bar"><i style="width:${s.health}%"></i></span></span></span></span>
-        <span class="act"><button data-a="control" data-v="${s.id}" class="${me ? 'on' : ''}" title="Play as ${s.name}">${me ? 'You' : 'Play'}</button></span></div>`;
+        ${g.campaign ? '' : `<span class="act"><button data-a="control" data-v="${s.id}" class="${me ? 'on' : ''}" title="Play as ${s.name}">${me ? 'You' : 'Play'}</button></span>`}</div>`;
     }
     return [stats, `${page}</div>`];
   }
@@ -1388,7 +1426,11 @@ export class Hud {
     const fixKey = repair ? key(`data-a="repair" data-v="${b.id}"`, ic('icon_hammer'), 'Repair', { cost: cost({ wood: repair }), off: g.resources.wood < repair, tip: `Repair for ${repair} wood` }) : '';
     const upOff = up ? !(g.resources.wood >= (up.wood ?? 0) && g.resources.cash >= (up.cash ?? 0)) : true;
     let upTip = `Upgrade to level ${b.level + 1}`;
-    const demolishKey = key(`data-a="demolish" data-v="${b.id}"`, ic('icon_axe'), 'Demolish', { cls: 'danger' });
+    // The camp's last Wood Stockpile, Meat Stack or Trade Stall stays (Game.lastStore): its key is off, saying why.
+    // Demolish shows a cross, as Cancel does (the user, 2026-11-30), not the axe.
+    const demolishKey = g.lastStore(b)
+      ? key('data-a="none"', ic('icon_close'), 'Demolish', { cls: 'danger', off: true, tip: `The camp needs at least one ${d.name}` })
+      : key(`data-a="demolish" data-v="${b.id}"`, ic('icon_close'), 'Demolish', { cls: 'danger' });
     const maxed = b.built && !up && !!d.upgradable;
     let tip = d.desc;
     if (d.boosts) tip += ` Speeds up ${d.boosts.map((t) => BUILDINGS[t].name).join(', ')} within 10 tiles.`;
@@ -1414,14 +1456,14 @@ export class Hud {
         row('Fuel', `${ic(RES_ICON[fuel])}${unit(hours, 'h')}`, { cls: dry ? 'bad' : '', tip: `About ${hours} hours left: it burns ${burn} ${fuel} an hour` });
       }
       if (g.campaign) {
-        row('Raw meat', `${ic('icon_meat_stack')}${g.raw}`, { cls: g.cooking ? 'good' : '', tip: g.cooking ? `Cooking, ${CAMPAIGN.grill.seconds} s a piece` : 'Raw meat waiting at the Meat Stack' });
+        row('Raw meat', `${ic('icon_meat_stack')}${g.raw}`, { cls: g.cooking ? 'good' : '', tip: g.cooking ? `Cooking, ${CAMPAIGN.grill.seconds} s a piece` : 'Raw meat waiting at the Meat Storage' });
         row('Cooked', `${ic('icon_meat_stack_cooked')}${frac(g.grill, g.grillCap)}`, { cls: g.grill >= g.grillCap ? 'warn' : '', tip: `Cooked pieces wait on the furnace, ${g.grillCap} at most, until you collect them` });
       }
       if (heat > 0 && dry) flag('bad', `Out of ${fuel}`, `The furnace has no ${fuel} to burn`);
       // No "Not lit" line under the table (the user, 2026-11-30): Heat already says Off and the key says Light it.
       if (g.campaign && g.raw > 0 && g.grill >= g.grillCap) flag('warn', 'Full · collect to cook more', 'The furnace holds no more cooked meat until you collect it');
       if (g.campaign && g.grill > 0) lead = key('data-a="collect"', ic('icon_meat_stack_cooked'), `Collect ${g.grill}`, { cls: 'primary', tip: `Collect ${g.grill} cooked meat` });
-      const light = key('data-a="level" data-v="1"', '', 'Light it', { cls: 'heat', tip: `Light the furnace: it burns ${fuel} from the pallet${g.campaign ? ' and cooks the meat from the Meat Stack' : ''}` }); // no fire icon (the user, 2026-11-30)
+      const light = key('data-a="level" data-v="1"', '', 'Light it', { cls: 'heat', tip: `Light the furnace: it burns ${fuel} from the Wood Storage${g.campaign ? ' and cooks the meat from the Meat Storage' : ''}` }); // no fire icon (the user, 2026-11-30)
       // Cold: lighting it is the thing to do (there is nothing to lower); lit, the heat keys sit in its row.
       if (heat === 0) { if (!lead) lead = light; else cells.push({ html: light }); }
       if (fixKey) { if (!lead) lead = fixKey.replace('class="sp-key"', 'class="sp-key primary"'); else cells.push({ html: fixKey }); }
@@ -1443,7 +1485,7 @@ export class Hud {
         row('Warmth', unit(Math.round(warm * 100), '%'), { cls: warm < 0.5 ? 'bad' : warm < 1 ? 'warn' : 'good', tip: warm < 1 ? 'Too cold: build it nearer the furnace, or raise the heat' : 'Warm enough to grow' });
         if (warm < 1) flag(warm < 0.5 ? 'bad' : 'warn', 'Too cold · move it nearer the furnace', 'Too cold to grow well: build it nearer the furnace, or raise the heat');
       }
-      if (d.produces && !d.needsWarmth) row('Stockpile', boost > 1 ? unit(`+${Math.round((STOCKPILE_BOOST - 1) * 100)}`, '%') : 'None', { cls: boost > 1 ? 'good' : 'dim', tip: boost > 1 ? 'A stockpile nearby speeds it up' : `A stockpile nearby would speed it up by ${Math.round((STOCKPILE_BOOST - 1) * 100)}%` });
+      if (d.produces && !d.needsWarmth) row('Storage', boost > 1 ? unit(`+${Math.round((STOCKPILE_BOOST - 1) * 100)}`, '%') : 'None', { cls: boost > 1 ? 'good' : 'dim', tip: boost > 1 ? 'A storage nearby speeds it up' : `A storage nearby would speed it up by ${Math.round((STOCKPILE_BOOST - 1) * 100)}%` });
       if (b.type === 'watchtower') {
         const ts = g.towerStats(b);
         row('Damage', unit((ts.shot / ts.every).toFixed(1), '/s'), { tip: `${ts.shot.toFixed(1)} damage every ${ts.every.toFixed(1)} s to any mutant in range` });
@@ -1457,7 +1499,7 @@ export class Hud {
       if ((b.type === 'wall' || b.type === 'gate' || b.type === 'gatev') && b.level >= RULES.stoneFromLevel) row('Stone', 'Holds a mammoth');
       if (b.type === 'storage') row('Holds', `${ic('icon_wood')}+${Math.round(CAMPAIGN.storageBonus.wood * lf)}<span class="sp-sep"></span>${ic('icon_meat_stack')}+${Math.round(CAMPAIGN.storageBonus.food * lf)}`, { tip: 'Extra room for wood and food' });
       if (b.type === 'larder' && g.campaign) {
-        row('Food store', `${ic('icon_meat_stack')}${frac(Math.floor(g.resources.food), g.capacity('food'))}`, { tip: b.level > 1 ? `+${CAMPAIGN.larderBonus * (b.level - 1)} from this Meat Stack` : 'The camp\'s cooked meat' });
+        row('Food store', `${ic('icon_meat_stack')}${frac(Math.floor(g.resources.food), g.capacity('food'))}`, { tip: b.level > 1 ? `+${CAMPAIGN.larderBonus * (b.level - 1)} from this Meat Storage` : 'The camp\'s cooked meat' });
         row('Raw meat', `${ic('icon_meat_stack')}${g.raw}`, { tip: 'Raw meat waiting for the furnace' });
         row('Grill', unit(g.grillCap, ' pieces'), { tip: 'Cooked pieces the furnace holds until you collect them' });
         if (g.raw > 0 && !g.furnaceLit) flag('warn', 'Furnace not lit · meat is waiting');
@@ -1552,6 +1594,7 @@ export class Hud {
   private namedGame: unknown = null;
   private naming = false;
 
+  // No stars and no "Export replay" on the end card (the user, 2026-11-30): just the buttons to go on.
   private endModal(): void {
     const g = this.app.game;
     const won = g.status === 'won';
@@ -1559,8 +1602,7 @@ export class Hud {
       <p>${won ? `You kept the camp alive for ${g.daysToSurvive} days. ${g.alive.length} ${g.alive.length === 1 ? 'survivor greets' : 'survivors greet'} the dawn.` : `${g.lostReason || 'Everyone was lost.'} The camp fell on day ${Math.min(g.day, g.daysToSurvive)}.`}</p>
       ${g.campaign ? `<p>Waves beaten off: ${g.raid.survived}. Wood sold: ${g.sold}.</p>` : ''}
       <p>Lost: ${g.deaths}</p><p>Produced: ${ic('icon_coal')} ${fmt(g.produced.coal)} ${ic('icon_wood')} ${fmt(g.produced.wood)} ${ic('icon_meat_stack')} ${fmt(g.produced.food)} ${ic('icon_iron')} ${fmt(g.produced.iron)} ${ic('icon_coin')} ${fmt(g.produced.cash)}</p>
-      <p style="text-align:center">${[0, 1, 2].map((i) => ic('icon_star', `uic ${i < (won ? 1 + (g.deaths === 0 ? 1 : 0) + (g.alive.length >= (g.campaign ? 6 : 18) ? 1 : 0) : 0) ? '' : 'todo'}`)).join(' ')}</p>
-      <div class="btns">${won && g.campaign ? `<button class="primary" data-a="continue">Keep playing</button><button data-a="restart">Play again</button>` : `<button class="primary" data-a="restart">Play again</button>`}<button data-a="replay">Export replay</button></div>`);
+      <div class="btns">${won && g.campaign ? `<button class="primary" data-a="continue">Keep playing</button><button data-a="restart">Play again</button>` : `<button class="primary" data-a="restart">Play again</button>`}</div>`);
   }
 
   /** A boss is dead: one relic of three, and the countdown to the next attack waits for the choice. */

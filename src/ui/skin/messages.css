@@ -40,7 +40,10 @@ html #hud .story .st-kicker { display: none; }
 /* Shorter story banner (the user, 2026-11-28): with only the title left, the banner hugs it instead of
    running 540 px wide, up to that width (a long title wraps), and its top and bottom padding are trimmed.
    A counted step's progress bar keeps a usable length. */
-html #hud .story { width: fit-content; max-width: min(540px, 100%); padding-top: 8px; padding-bottom: 8px; }
+/* One width for every step, so the card stays put as the story moves on (the user, 2026-11-30: "make sure this panel
+   doesn't shift a lot"); it used to fit its text (142..483px). The longest goal wraps to a second line instead. */
+html #hud .story { width: min(420px, 100%); max-width: min(540px, 100%); padding-top: 8px; padding-bottom: 8px; }
+html #hud.touch .story { width: min(330px, 100%); }
 html #hud .story .st-body { flex: 0 1 auto; }
 html #hud .story .st-bar i { flex: 1 0 140px; }
 /* No count at the end of the story's bar ("4 / 10", the user, 2026-11-28): the bar alone shows the progress. */

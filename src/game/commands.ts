@@ -6,7 +6,8 @@ import type { BuildingType, WeaponId } from './config';
  * Movement input is recorded only when it changes, which keeps logs small.
  */
 export type Command =
-  | { t: 'place'; b: BuildingType; x: number; y: number }
+  /** `flip`: turned while placing (orient.ts; types with BuildingDef.turns). Left out when as drawn, so old logs replay as they were. */
+  | { t: 'place'; b: BuildingType; x: number; y: number; flip?: boolean }
   | { t: 'demolish'; id: number }
   | { t: 'furnace'; level: number }
   | { t: 'toggle'; id: number }

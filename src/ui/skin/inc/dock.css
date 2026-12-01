@@ -28,7 +28,7 @@
  * generator (session scratchpad, dockfit/gen.py), so small edits can go straight into the SVG.
  *
  * Pseudo-elements:  .dock::before and ::after unused
- *                   .roundbtn::before the chrome ring (z -1: over the well and dish, under the glyph)
+ *                   .roundbtn::before the steel ring, one SVG (z -1: over the well and dish, under the glyph)
  *                   .roundbtn::after the well sunk in the face round the ring (z -2)
  * Also here: the round buttons (plain silver rings set into wells), the badge (#peopleDot) and the placement bar (#confirm).
  */
@@ -79,15 +79,13 @@ html #hud .dock .roundbtn:active {
 }
 /* the silver ring: ink lips inside and out, a bevel, chrome banding lit from the top left like the casing */
 html #hud .dock .roundbtn::before {
+  /* One vector ring (the user, 2026-11-30: "smooth out those metal rings"): an ink rim outside and in, the steel band
+     shaded smoothly from the top left (lit) to the bottom right, a soft highlight along its top and a faint shadow
+     inside the inner rim. Drawn as SVG, so its edges are anti-aliased at any size and pixel density; it replaces a
+     stack of hard-stopped radial and conic gradients under a hard-edged mask, whose edges stepped and whose six
+     light/dark sweeps read as rough. Same geometry: outer edge = the button's border box, band = --dk-band. */
   content: ''; position: absolute; inset: calc(var(--dk-band) * -1); z-index: -1; border-radius: 50%; pointer-events: none;
-  background:
-    radial-gradient(closest-side, transparent calc(100% - var(--dk-band)), var(--inc-ink) calc(100% - var(--dk-band)) calc(100% - var(--dk-band) + 1.2px),
-      rgba(255, 255, 255, 0.28) calc(100% - var(--dk-band) + 1.2px), transparent calc(100% - var(--dk-band) + 2.4px), transparent calc(100% - 2.2px),
-      rgba(0, 0, 0, 0.3) calc(100% - 1.4px), var(--inc-ink) calc(100% - 1px)),
-    conic-gradient(from 0deg, #cfd2d7, #a0a4ad 35deg, #6a6d78 75deg, #9ea2ab 110deg, #5e616c 150deg, #464953 190deg,
-      #7c808a 235deg, #bcc0c6 275deg, #d6d9de 310deg, #cfd2d7);
-  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - var(--dk-band)), #000 calc(100% - var(--dk-band)));
-  mask: radial-gradient(closest-side, transparent calc(100% - var(--dk-band)), #000 calc(100% - var(--dk-band)));
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 58 58'%3E%3Cdefs%3E%3ClinearGradient id='s' x1='0.15' y1='0.05' x2='0.85' y2='0.95'%3E%3Cstop offset='0' stop-color='%23f1f3f6'/%3E%3Cstop offset='0.28' stop-color='%23c9ccd3'/%3E%3Cstop offset='0.58' stop-color='%238f939d'/%3E%3Cstop offset='0.82' stop-color='%23636772'/%3E%3Cstop offset='1' stop-color='%237f838d'/%3E%3C/linearGradient%3E%3ClinearGradient id='h' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='0.55'/%3E%3Cstop offset='0.5' stop-color='%23fff' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Ccircle cx='29' cy='29' r='25.95' fill='none' stroke='url(%23s)' stroke-width='5.1'/%3E%3Ccircle cx='29' cy='29' r='27.7' fill='none' stroke='url(%23h)' stroke-width='0.9'/%3E%3Ccircle cx='29' cy='29' r='24.15' fill='none' stroke='%23000' stroke-opacity='0.28' stroke-width='0.8'/%3E%3Ccircle cx='29' cy='29' r='28.45' fill='none' stroke='%23120d18' stroke-width='1.1'/%3E%3Ccircle cx='29' cy='29' r='23.35' fill='none' stroke='%23120d18' stroke-width='1.1'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
   transition: transform 0.08s;
 }
 html #hud .dock .roundbtn:active::before { transform: scale(0.97); }  /* pressed: the ring sinks, the well stays */
@@ -101,8 +99,9 @@ html #hud .dock .roundbtn::after {
     linear-gradient(180deg, #1b0a26 0, #23102f 40%, #3a1a4e 78%, #64417a 100%);
   box-shadow: inset 0 -2px 0 -0.5px rgba(214, 196, 236, 0.45), inset 0 -3px 1px -1px rgba(160, 120, 200, 0.35),
     inset 0 0 0 1px var(--inc-ink), inset 0 2px 2px rgba(4, 1, 8, 0.45);
-  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - var(--dk-sink) - 1px), #000 calc(100% - var(--dk-sink) - 1px));
-  mask: radial-gradient(closest-side, transparent calc(100% - var(--dk-sink) - 1px), #000 calc(100% - var(--dk-sink) - 1px));
+  /* a soft edge to the opening (a hard stop stepped at 1x) */
+  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - var(--dk-sink) - 1.6px), #000 calc(100% - var(--dk-sink) - 0.4px));
+  mask: radial-gradient(closest-side, transparent calc(100% - var(--dk-sink) - 1.6px), #000 calc(100% - var(--dk-sink) - 0.4px));
 }
 html #hud .dock .roundbtn .glyph { position: relative; }
 /* the same optical weight: the bag is a solid lump and the hammer a thin diagonal, so they are sized by painted area

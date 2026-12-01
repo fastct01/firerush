@@ -49,12 +49,20 @@ ${GLSL_GRADE}
 void main() {
   // Negative LOD bias keeps sprites crisp when zoomed out (the mip chain is otherwise soft).
   vec4 t = texture(uTex, vec3(vUv, vLayer), -0.6);
+  // emissive 4..5: toxic fire (the furnace, the user 2026-11-30: "the flames green, not yellow"): the sprite's fire
+  // colours turned lime (orange -> lime, yellow -> pale lime, red -> deep green, white-hot -> greenish white), then drawn
+  // as emissive (vEmissive - 4). A linear remap (and a max), so it works on the premultiplied texel as it is.
+  float em = vEmissive;
+  if (em > 3.5) {
+    t.rgb = vec3(0.25 * t.r + 0.6 * t.g, max(t.r, t.g), 0.8 * t.b + 0.1 * t.g);
+    em -= 4.0;
+  }
   // emissive 3: a mask, for the stencil buffer only: the sprite's solid pixels, nothing else.
-  if (vEmissive > 2.5) { if (t.a < 0.5) discard; o = vec4(0.0); return; }
+  else if (em > 2.5) { if (t.a < 0.5) discard; o = vec4(0.0); return; }
   // emissive 2: a flat silhouette in the given colour (someone seen through what hides them).
-  if (vEmissive > 1.5) { o = vColor * t.a; return; }
+  if (em > 1.5) { o = vColor * t.a; return; }
   vec4 c = t * vColor; // premultiplied
-  vec3 lit = mix(c.rgb * uAmbient, c.rgb, vEmissive);
+  vec3 lit = mix(c.rgb * uAmbient, c.rgb, em);
   // Grade in straight alpha so soft edges don't darken.
   vec3 s = c.a > 0.004 ? grade(lit / c.a) * c.a : lit;
   o = vec4(s, c.a);

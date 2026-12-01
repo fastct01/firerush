@@ -1,6 +1,7 @@
 import { hash2, valueNoise } from '../engine/rng';
 import { DEFENCE_TYPES, BUILDINGS, FOREST, MAP_H, MAP_W, TICK_HZ, Terrain, levelFactor, type BuildingType } from './config';
 import { hpAt } from './defences';
+import { doorOpen, flipOf, footprint } from './orient';
 
 export interface Building {
   id: number;
@@ -8,8 +9,14 @@ export interface Building {
   /** Top-left tile of the footprint. */
   x: number;
   y: number;
+  /** Footprint as placed: h x w of the type's when flipped. */
   w: number;
   h: number;
+  /**
+   * Turned while placing (types with BuildingDef.turns only): mirrored across the x = y diagonal through its back
+   * corner, so w and h are the type's swapped and its door is on the other front face (orient.ts). Absent: as drawn.
+   */
+  flip?: boolean;
   /** Survivor ids working here / living here. */
   workers: number[];
   residents: number[];
@@ -69,6 +76,40 @@ export const CAMP_RUINS: readonly (readonly [number, number, number, string])[] 
   [FURNACE_X + 8.6, FURNACE_Y - 1.4, 0.45, 'ruin_crates'],
 ];
 
+/**
+ * Decorations around the first camp, drawn by the renderer (hidden once something is built on the spot or a tree
+ * grows there): [sprite, x, y]. The wrecks among them are CAMP_RUINS too (solid); the rest you walk past.
+ */
+export const CAMP_DECOR: readonly (readonly [string, number, number])[] = [
+  ['prop_signpost', FURNACE_X - 0.6, FURNACE_Y + 6.4],
+  ['prop_chopping_block', FURNACE_X + 6.8, FURNACE_Y + 3.0], // beside the Wood Storage, where the logs are dealt with
+  ['prop_crate', FURNACE_X - 2.4, FURNACE_Y + 3.6],
+  ['prop_crate_stack', FURNACE_X - 3.3, FURNACE_Y + 4.7],
+  ['prop_barrel', FURNACE_X - 1.6, FURNACE_Y + 5.4],
+  ['prop_plank_stack', FURNACE_X + 5.4, FURNACE_Y + 3.4],
+  // What is left of whoever camped here before.
+  ['ruin_shack', FURNACE_X - 6.4, FURNACE_Y - 2.6],
+  ['ruin_fence', FURNACE_X - 4.4, FURNACE_Y - 4.6],
+  ['ruin_cart', FURNACE_X + 9.4, FURNACE_Y + 7.6],
+  ['ruin_crates', FURNACE_X + 8.6, FURNACE_Y - 1.4],
+];
+
+/**
+ * What the hero can smash with the axe (campaign; the user, 2026-11-30: "make that I can destroy the wooden signs and
+ * barrels, also metal boxes"): how many blows it takes, how far its body reaches from where it stands (tiles), and
+ * what it is made of (0 wood, 1 steel, 2 the waste drum), for the chips and the sound. The camp's crates, sign and drum,
+ * and every crate pile among the ruins.
+ */
+export const BREAKABLE: Readonly<Record<string, { hits: number; size: number; mat: 0 | 1 | 2; name: string }>> = {
+  prop_signpost: { hits: 2, size: 0.3, mat: 0, name: 'sign' },
+  prop_barrel: { hits: 3, size: 0.35, mat: 2, name: 'waste drum' },
+  prop_crate: { hits: 3, size: 0.45, mat: 1, name: 'crate' },
+  prop_crate_stack: { hits: 4, size: 0.7, mat: 1, name: 'crates' },
+  ruin_crates: { hits: 4, size: 0.75, mat: 1, name: 'crates' },
+};
+/** The name a smashable thing standing at (x, y) goes by in World.broken / World.dents. */
+export function propId(x: number, y: number): string { return `${Math.round(x * 100)},${Math.round(y * 100)}`; }
+
 /** A unique number for a tile of the endless world. */
 export function tileKey(x: number, y: number): number { return (x + OFF) * 65536 + (y + OFF); }
 
@@ -124,8 +165,28 @@ export class World {
   decorVersion = 0;
   /** The campaign's forest is thicker than the benchmark's, and grows back where it was felled. */
   private lush = false;
+  /**
+   * Doors count (the campaign): a building people go into needs a walkable tile outside its door to be placed, and
+   * villagers go in and come out there (orient.ts). Off in the settlement benchmark, which must not change.
+   */
+  doors = false;
   /** Tiles waiting to grow: [x, y, tick the current stage began (-1 = not stamped yet)]. */
   private regrowing: Array<[number, number, number]> = [];
+  /** Props and ruins the hero has smashed (propId of where each stood), and the blows the others have taken so far. */
+  readonly broken = new Set<string>();
+  readonly dents = new Map<string, number>();
+
+  /** One more blow on the smashable thing at (x, y); true when that one broke it (it is gone, and walkable). */
+  hitProp(kind: string, x: number, y: number): boolean {
+    const id = propId(x, y);
+    const n = (this.dents.get(id) ?? 0) + 1;
+    if (n < (BREAKABLE[kind]?.hits ?? 1)) { this.dents.set(id, n); return false; }
+    this.dents.delete(id);
+    this.broken.add(id);
+    this.chunkAt(Math.floor(x), Math.floor(y)).version++; // the renderer's static list of that piece of the world
+    this.version++; // flow fields: a wilderness pile was a wall
+    return true;
+  }
 
   get chunkCount(): number { return this.chunks.size; }
 
@@ -198,6 +259,7 @@ export class World {
     const i = this.li(x, y);
     if (c.terrain[i] !== Terrain.Snow || c.occ[i] || c.trees[i] || c.stumps[i]) return 0;
     if (Math.hypot(x + 0.5 - SPAWN_X, y + 0.5 - SPAWN_Y) <= 11 || hash2(x, y, 12) <= 0.9972) return 0;
+    if (this.broken.size && this.broken.has(propId(x + 0.5, y + 0.5))) return 0; // smashed
     return RUIN_RADIUS[Math.floor(hash2(x, y, 13) * RUIN_RADIUS.length)];
   }
 
@@ -233,12 +295,14 @@ export class World {
     return n;
   }
 
-  canPlace(type: BuildingType, x: number, y: number): { ok: boolean; reason?: string } {
+  /** Can a `type` go at (x, y), as drawn or `flip`ped (orient.ts; ignored for types that do not turn)? */
+  canPlace(type: BuildingType, x: number, y: number, flip = false): { ok: boolean; reason?: string } {
     const def = BUILDINGS[type];
     if (def.unique && [...this.buildings.values()].some((b) => b.type === type)) return { ok: false, reason: `Only one ${def.name}` };
+    const [W, H] = footprint(type, flip);
     let coal = 0;
-    for (let j = 0; j < def.h; j++)
-      for (let i = 0; i < def.w; i++) {
+    for (let j = 0; j < H; j++)
+      for (let i = 0; i < W; i++) {
         const tx = x + i;
         const ty = y + j;
         if (!this.inZone(tx, ty)) return { ok: false, reason: 'Too far from the camp: build inside the settlement zone' };
@@ -249,31 +313,35 @@ export class World {
         if (this.treeAt(tx, ty)) return { ok: false, reason: 'Trees in the way' };
         if (t === Terrain.Coal) coal++;
       }
-    if (def.onCoal && coal < Math.ceil((def.w * def.h) / 2)) return { ok: false, reason: 'Must be on a coal seam' };
+    if (def.onCoal && coal < Math.ceil((W * H) / 2)) return { ok: false, reason: 'Must be on a coal seam' };
     const fence = type === 'wall' || def.passable;
     if (!def.onCoal && coal > 0 && !fence) return { ok: false, reason: 'Keep coal seams for mines' };
     // At least one walkable tile must touch the footprint so workers can get in.
     if (!fence) {
       let door = false;
-      for (let i = -1; i <= def.w && !door; i++)
-        for (let j = -1; j <= def.h && !door; j++) {
-          const edge = (i === -1 || i === def.w) !== (j === -1 || j === def.h);
+      for (let i = -1; i <= W && !door; i++)
+        for (let j = -1; j <= H && !door; j++) {
+          const edge = (i === -1 || i === W) !== (j === -1 || j === H);
           if (edge && this.passable(x + i, y + j)) door = true;
         }
       if (!door) return { ok: false, reason: 'No access path' };
     }
-    if (def.needsTrees && this.treesNear(x + def.w / 2, y + def.h / 2, 7) < def.needsTrees) return { ok: false, reason: 'Needs forest nearby' };
+    // In the campaign a building people go into needs it at its door (turning it puts the door on the other face).
+    if (this.doors && def.door?.enter && !doorOpen(this, type, x, y, flip)) return { ok: false, reason: 'Door blocked: turn it (R)' };
+    if (def.needsTrees && this.treesNear(x + W / 2, y + H / 2, 7) < def.needsTrees) return { ok: false, reason: 'Needs forest nearby' };
     return { ok: true };
   }
 
-  place(type: BuildingType, x: number, y: number, built = true): Building {
+  /** Put a `type` at (x, y), as drawn or `flip`ped (orient.ts; ignored for types that do not turn). */
+  place(type: BuildingType, x: number, y: number, built = true, flip = false): Building {
     const def = BUILDINGS[type];
+    const [W, H] = footprint(type, flip);
     const b: Building = {
-      id: this.nextId++, type, x, y, w: def.w, h: def.h, workers: [], residents: [], on: true, temp: 0,
+      id: this.nextId++, type, x, y, w: W, h: H, flip: flipOf(type, flip), workers: [], residents: [], on: true, temp: 0,
       built, progress: built ? def.buildHours : 0, hp: def.hp ?? 0, level: 1, out: 0, cooldown: 0,
     };
     this.buildings.set(b.id, b);
-    for (let j = 0; j < def.h; j++) for (let i = 0; i < def.w; i++) this.setOcc(x + i, y + j, b.id);
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) this.setOcc(x + i, y + j, b.id);
     this.version++;
     return b;
   }
@@ -385,6 +453,7 @@ export class World {
     this.lastKey = NaN;
     this.lastChunk = null;
     this.lush = scenario === 'solo';
+    this.doors = scenario === 'solo';
     this.regrowing = [];
     if (scenario === 'solo') {
       // The abandoned camp of the campaign: a cold furnace, a pallet for the logs you chop, a

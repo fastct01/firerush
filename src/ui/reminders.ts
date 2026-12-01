@@ -81,8 +81,8 @@ export function remindersFor(g: Game): Reminder[] {
         'You missed a meal, but there is cooked meat in store now. You can eat a piece on the Inventory tab of the Character panel (P).',
         'You are hungry and losing health. Eating a piece of cooked meat from your Inventory will stop it.',
       ] : h.meatStack > 0 ? [
-        'You missed a meal, and you are carrying raw meat. Drop it at the Meat Stack: the lit furnace cooks it, and you eat the first piece straight off the fire.',
-        'The meat on your back is raw. It only becomes food once the lit furnace has cooked it, so drop it at the Meat Stack.',
+        'You missed a meal, and you are carrying raw meat. Drop it at the Meat Storage: the lit furnace cooks it, and you eat the first piece straight off the fire.',
+        'The meat on your back is raw. It only becomes food once the lit furnace has cooked it, so drop it at the Meat Storage.',
       ] : [
         'You missed a meal and are losing health. Hunting a deer or staffing a greenhouse will bring in food.',
         `The camp is out of food. A deer gives ${g.meatFrom(HERO.deerFood)} food, and a greenhouse grows it steadily.`,
@@ -98,15 +98,15 @@ export function remindersFor(g: Game): Reminder[] {
     if (g.campaign && g.furnaceLevel === 0) {
       add({ id: 'furnace-unlit', icon: 'icon_heat', every: 35, after: 12, lines: have >= 5 ? [
         'The furnace is not lit yet. Tap it and choose "Light it" to start warming the camp.',
-        'You have wood on the pallet, so the furnace can be lit now. Tap the furnace to turn it on.',
+        'You have wood in the Wood Storage, so the furnace can be lit now. Tap the furnace to turn it on.',
       ] : [
-        'The furnace needs wood before it can be lit. Chop a tree and carry the logs to the pallet.',
-        'A few logs on the pallet are all the furnace needs to get started.',
+        'The furnace needs wood before it can be lit. Chop a tree and carry the logs to the Wood Storage.',
+        'A few logs in the Wood Storage are all the furnace needs to get started.',
       ] });
     } else if (!g.furnaceFuelled) {
       add({ id: 'furnace-out', icon: 'icon_heat', urgent: true, every: 18, lines: h && h.woodStack > 0 && g.campaign ? [
-        'The furnace has gone out, and you are carrying wood. Dropping it at the pallet will relight it.',
-        'The furnace is cold. The logs on your back will get it going again once they are on the pallet.',
+        'The furnace has gone out, and you are carrying wood. Dropping it at the Wood Storage will relight it.',
+        'The furnace is cold. The logs on your back will get it going again once they are in the Wood Storage.',
       ] : [
         `The furnace has run out of ${fuel} and gone cold. Everyone will start to freeze until it is refuelled.`,
         `There is no ${fuel} left for the furnace. Bringing in more is the most important thing right now.`,
@@ -120,8 +120,8 @@ export function remindersFor(g: Game): Reminder[] {
     }
   } else if (count('campfire') > 0 && !g.woodAvailable) {
     add({ id: 'fire-out', icon: 'icon_heat', urgent: true, every: 16, lines: [
-      'The campfire has gone out. Adding wood to the pallet will relight it.',
-      'There is no fire at the moment. A few logs on the pallet will bring it back.',
+      'The campfire has gone out. Adding wood to the Wood Storage will relight it.',
+      'There is no fire at the moment. A few logs in the Wood Storage will bring it back.',
     ] });
   }
 
@@ -135,19 +135,19 @@ export function remindersFor(g: Game): Reminder[] {
       ] });
     } else if (h.woodStack >= HERO.woodStackMax) {
       add({ id: 'arms-full', icon: 'icon_wood', every: 22, after: 3, lines: [
-        'You are carrying as much wood as you can. The pallet next to the furnace is the place to drop it.',
-        'Your arms are full. Once the logs are on the pallet you can chop again.',
+        'You are carrying as much wood as you can. The Wood Storage next to the furnace is the place to drop it.',
+        'Your arms are full. Once the logs are in the Wood Storage you can chop again.',
       ] });
     } else if (h.woodStack > 0) {
       add({ id: 'haul-wood', icon: 'icon_wood', every: 50, after: 25, lines: [
-        'You are still carrying wood. It only counts once it is stacked on the pallet.',
-        'A quick trip to the pallet will add the logs you are carrying to the store.',
+        'You are still carrying wood. It only counts once it is in the Wood Storage.',
+        'A quick trip to the Wood Storage will add the logs you are carrying to the store.',
       ] });
     }
     if (h.meatStack > 0) {
       add({ id: 'haul-meat', icon: 'icon_meat_stack', every: 45, after: 20, lines: [
-        'You are carrying raw meat. Drop it at the Meat Stack; the furnace cooks it from there while it burns.',
-        'The meat on your back is not food yet. Take it to the Meat Stack, and keep the furnace lit to cook it.',
+        'You are carrying raw meat. Drop it at the Meat Storage; the furnace cooks it from there while it burns.',
+        'The meat on your back is not food yet. Take it to the Meat Storage, and keep the furnace lit to cook it.',
       ] });
     }
     if (g.campaign && g.grill > 0) {
@@ -160,8 +160,8 @@ export function remindersFor(g: Game): Reminder[] {
       ] });
     } else if (g.campaign && g.raw > 0 && !g.furnaceLit) {
       add({ id: 'raw-waiting', icon: 'icon_meat_stack', every: 60, after: 10, lines: [
-        `There is raw meat at the Meat Stack (${g.raw}) and the furnace is not lit. Light it and the meat cooks by itself.`,
-        'Raw meat is no use to anyone. Lighting the furnace will cook what is at the Meat Stack.',
+        `There is raw meat at the Meat Storage (${g.raw}) and the furnace is not lit. Light it and the meat cooks by itself.`,
+        'Raw meat is no use to anyone. Lighting the furnace will cook what is at the Meat Storage.',
       ] });
     }
   }
