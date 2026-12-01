@@ -33,6 +33,13 @@ const weaponBrief = (d: WeaponDef): string => (d.line === 'axe'
 ).map((f) => `<span>${f}</span>`).join('');
 /** One stat line of the Character panel's hero card: a small icon (a name from ui/, or an <img> already built) and the text. */
 const stat = (icon: string, body: string, cls = ''): string => `<div class="stat ${cls}">${icon.startsWith('<') ? icon : ic(icon)}<span class="v">${body}</span></div>`;
+/**
+ * An asset URL made absolute, for a url() carried in a CSS custom property (the level badge's --lv). Safari resolves a
+ * relative url() in a custom property against the stylesheet that uses it, which in the built game is assets/index-*.css,
+ * so ./assets/ui/... became assets/assets/ui/... and the badge never showed on iPhone (2026-12-01); Chrome resolves it
+ * against the page, so it showed there.
+ */
+const absUrl = (u: string): string => new URL(u, document.baseURI).href;
 /** How many level badges there are (public/assets/ui/lv_badge_1..N.png, tools/pack_extras.py LEVEL_BADGES). */
 const LEVEL_BADGES = 10;
 /** The player's name, asked at the start of each game (Hud.askName): kept for next time under this key, this long at most. */
@@ -480,7 +487,7 @@ export class Hud {
       // The level's badge, its own art and colour for every level (public/assets/ui/lv_badge_N.png, drawn by
       // tools/pack_extras.py level_badge; past the last, the last stays), with the number over it; then the bar.
       const tier = Math.min(g.level, LEVEL_BADGES);
-      const emb = `<span class="lv-emb t${tier}" style="--lv:url(${ui(`lv_badge_${tier}`)})"><small>Lv</small>${g.level}</span>`;
+      const emb = `<span class="lv-emb t${tier}" style="--lv:url(${absUrl(ui(`lv_badge_${tier}`))})"><small>Lv</small>${g.level}</span>`;
       if (tier < LEVEL_BADGES && this.lvNext !== tier + 1) { this.lvNext = tier + 1; this.lvAhead = new Image(); this.lvAhead.src = ui(`lv_badge_${tier + 1}`); }
       const lvl = this.touch
         ? `${emb}<i class="lvbar"><u style="width:${Math.round((have / need) * 100)}%"></u></i><span class="dim">${have}/${need}</span>`
@@ -906,7 +913,7 @@ export class Hud {
     if (g.campaign) {
       const [have, need] = g.levelProgress;
       const tier = Math.min(g.level, LEVEL_BADGES);
-      badge = `<span class="lv-emb t${tier}" style="--lv:url(${ui(`lv_badge_${tier}`)})"><small>Lv</small>${g.level}</span>`;
+      badge = `<span class="lv-emb t${tier}" style="--lv:url(${absUrl(ui(`lv_badge_${tier}`))})"><small>Lv</small>${g.level}</span>`;
       // No "1/3 kills" beside the bar (the user, 2026-11-29); the figure is its tooltip.
       bar = `<span class="lvl" title="${have} of ${need} kills to level ${g.level + 1}"><i class="lvbar"><u style="width:${Math.round((have / need) * 100)}%"></u></i></span>`;
     }
