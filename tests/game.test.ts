@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Rng } from '../src/engine/rng';
-import { ANIMALS, CAMPAIGN, HERO, HUNT, STOCKPILE_BOOST, Terrain, WEAPONS, axeDamage, killsForLevel, lullAfter, type WeaponId } from '../src/game/config';
+import { ANIMALS, BUILDINGS, CAMPAIGN, HERO, HUNT, STOCKPILE_BOOST, Terrain, WEAPONS, axeDamage, killsForLevel, lullAfter, type WeaponId } from '../src/game/config';
 import { MOBS, mobAt } from '../src/game/mobs';
 import { planWave } from '../src/game/waves';
 import { maxHp } from '../src/game/world';
@@ -209,7 +209,7 @@ describe('game', () => {
       expect(g.fx.filter((f) => f.kind === 'swing').length).toBe(3);
     });
 
-    it('placed buildings are construction sites until someone builds them', () => {
+    it('a placed building stands at once in the campaign: nobody walks over to build it', () => {
       const g = new Game(1234);
       g.resources.wood = 100;
       const hero = g.hero!;
@@ -218,11 +218,10 @@ describe('game', () => {
       g.issue({ t: 'place', b: 'tent', x: p[0], y: p[1] });
       g.step();
       const tent = [...g.world.buildings.values()].find((b) => b.type === 'tent')!;
-      expect(tent.built).toBe(false);
-      expect(g.housing).toBe(0);
-      g.issue({ t: 'goto', x: tent.x + 1, y: tent.y + 1 });
-      for (let i = 0; i < 600 && !tent.built; i++) g.step();
       expect(tent.built).toBe(true);
+      expect(g.sites.length).toBe(0);
+      expect(g.resources.wood).toBe(100 - (BUILDINGS.tent.cost.wood ?? 0));
+      expect(g.fx.some((f) => f.kind === 'built')).toBe(true); // the sound and the snow ring of it going up
       expect(g.housing).toBe(4);
       expect(g.hero!.homeId).toBe(tent.id);
     });

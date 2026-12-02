@@ -643,3 +643,283 @@ export function builtTake(sr: number, rand: Rand = Math.random): Float32Array {
   filter(out, sr, 'highpass', 45, 0.7);
   return finish(out, sr, 0.9, 0.25);
 }
+
+/**
+ * The hero's axe on a wooden crate (2026-12-01, the user: "something more realistic" than the old knock): thin, dry pine
+ * boards nailed into a box, so the blow is a sharp crack and the board rings brighter and longer than a trunk does; the
+ * hollow box answers with a short "bonk" from its cavity, a loose board or the lid rattles once or twice after it, and a
+ * few splinters tick. Outdoors, a short damped space. About 0.4 s.
+ */
+export function crateHitTake(sr: number, rand: Rand = Math.random): Float32Array {
+  const out = new Float32Array(Math.round(sr * 0.4));
+  const j = (s: number) => 1 + (rand() * 2 - 1) * s;
+  const t0 = 0.003;
+  const blow = contact(sr, rand, 0.0005 * j(0.3), 0.5);
+  // The edge meeting the board: a dry crack.
+  noise(out, sr, rand, t0, 0.0014, 1.7, 'highpass', 2100 * j(0.1), 0.7);
+  noise(out, sr, rand, t0, 0.003, 0.55, 'bandpass', 3400 * j(0.15), 1.1);
+  // The board: thin and dry, so fewer, lighter modes that ring a little longer than a frozen trunk's.
+  ring(out, sr, t0, blow, modesOf(rand, 32, 240, 5200, -0.58, 0.016 * j(0.2), 0.07, 1.7));
+  // The box: the hollow body and the panel's first modes, a short "bonk".
+  ring(out, sr, t0, contact(sr, rand, 0.0018, 0.2), [[172 * j(0.1), 0.27, 0.05], [286 * j(0.1), 0.18, 0.04], [428 * j(0.1), 0.1, 0.028]]);
+  // A loose board or the lid rattling after it: two or three small knocks.
+  const rattles = 2 + Math.floor(rand() * 2);
+  for (let i = 0; i < rattles; i++) {
+    const at = t0 + 0.028 + i * 0.026 + rand() * 0.02;
+    ring(out, sr, at, contact(sr, rand, 0.0006, 0.4), modesOf(rand, 10, 480, 3200, -0.3, 0.03, 0.03, 0.26 * (1 - i * 0.28)));
+  }
+  // Splinters: a few fibres ticking as the board cracks.
+  const ticks = 4 + Math.floor(rand() * 5);
+  for (let i = 0; i < ticks; i++) {
+    const at = t0 + 0.002 + Math.pow(rand(), 1.6) * 0.06;
+    noise(out, sr, rand, at, 0.0004 + rand() * 0.0007, 0.42 * j(0.4), 'bandpass', 1600 + rand() * 4200, 1.5);
+  }
+  space(out, sr, 1.0, 0.35, 0.6, 0.07);
+  filter(out, sr, 'highpass', 70, 0.7);
+  return finish(out, sr, 0.9, 0.04);
+}
+
+/**
+ * The blow that breaks a crate (2026-12-01, the user: "the sound of the crates breaking"): a harder crack, the box giving
+ * way in one hollow crunch, a dense crackle of fibres tearing with two or three board snaps in it, then the boards
+ * coming apart and clattering down onto each other and the snow (each a short plank ring, some bouncing once, the last
+ * ones landing soft), and a few splinters pattering after. About 1.1 s.
+ */
+export function crateBreakTake(sr: number, rand: Rand = Math.random): Float32Array {
+  const out = new Float32Array(Math.round(sr * 1.1));
+  const j = (s: number) => 1 + (rand() * 2 - 1) * s;
+  const t0 = 0.003;
+  // The blow: harder than a hit.
+  const blow = contact(sr, rand, 0.0005 * j(0.3), 0.6);
+  noise(out, sr, rand, t0, 0.0018, 1.8, 'highpass', 2000 * j(0.1), 0.7);
+  ring(out, sr, t0, blow, modesOf(rand, 36, 220, 5000, -0.5, 0.02 * j(0.2), 0.05, 2.0));
+  // The box giving way: one hollow crunch, lower and broader than a hit's bonk.
+  ring(out, sr, t0, contact(sr, rand, 0.003, 0.3), [[150 * j(0.1), 0.34, 0.06], [238 * j(0.1), 0.26, 0.045], [366 * j(0.1), 0.16, 0.03]]);
+  noise(out, sr, rand, t0 + 0.004, 0.03, 0.22, 'bandpass', 900 * j(0.15), 0.8);
+  // Fibres tearing: a dense crackle over the first 150 ms, with two or three louder board snaps in it.
+  const ticks = 26 + Math.floor(rand() * 16);
+  for (let i = 0; i < ticks; i++) {
+    const at = t0 + 0.003 + Math.pow(rand(), 1.5) * 0.15;
+    noise(out, sr, rand, at, 0.0003 + rand() * 0.0009, 0.34 * (1 - (at - t0) / 0.17) * j(0.4), 'bandpass', 1300 + rand() * 4800, 1.5);
+  }
+  const snaps = 2 + Math.floor(rand() * 2);
+  for (let i = 0; i < snaps; i++) {
+    const at = t0 + 0.012 + rand() * 0.08;
+    noise(out, sr, rand, at, 0.0012, 0.7 * j(0.3), 'highpass', 1700 * j(0.15), 0.7);
+    ring(out, sr, at, contact(sr, rand, 0.0005, 0.5), modesOf(rand, 14, 300, 3800, -0.4, 0.022, 0.04, 0.6));
+  }
+  // The boards coming down: five to eight of them, onto each other and the snow, each a short plank ring, some
+  // bouncing once; later ones softer (onto snow).
+  const boards = 5 + Math.floor(rand() * 4);
+  let at = t0 + 0.11 + rand() * 0.04;
+  for (let i = 0; i < boards && at < 0.95; i++) {
+    const k = 1 - i / boards;
+    const soft = rand() < 0.35 + 0.4 * (1 - k);
+    const amp = (0.5 + 0.6 * k) * j(0.25) * (soft ? 0.6 : 1);
+    ring(out, sr, at, contact(sr, rand, soft ? 0.0016 : 0.0007, 0.4), modesOf(rand, 12, 260 + rand() * 120, 2800 + rand() * 900, -0.35, 0.03, 0.05, amp));
+    if (soft) crunch(out, sr, rand, at, 0.05, 260, 0.1 * k + 0.04);
+    if (rand() < 0.5) {
+      const b = at + 0.03 + rand() * 0.035;
+      ring(out, sr, b, contact(sr, rand, 0.0008, 0.4), modesOf(rand, 8, 320, 2600, -0.35, 0.035, 0.04, amp * 0.4));
+    }
+    at += 0.045 + rand() * 0.09 + i * 0.012;
+  }
+  // Splinters pattering down after.
+  const bits = 6 + Math.floor(rand() * 6);
+  for (let i = 0; i < bits; i++) {
+    const b = t0 + 0.15 + rand() * 0.55;
+    noise(out, sr, rand, b, 0.0005 + rand() * 0.0008, 0.2 * j(0.4), 'bandpass', 1800 + rand() * 3600, 1.4);
+  }
+  space(out, sr, 1.1, 0.5, 0.6, 0.08);
+  filter(out, sr, 'highpass', 60, 0.7);
+  return finish(out, sr, 0.9, 0.08);
+}
+
+/** Add a blow of strength `amp` lasting `dur` s (see contact) into the force `f`, at `at` s. */
+function blowAt(f: Float32Array, sr: number, rand: Rand, at: number, amp: number, dur: number, grit: number): void {
+  const c = contact(sr, rand, dur, grit), i0 = Math.round(at * sr);
+  for (let i = 0; i < c.length && i0 + i < f.length; i++) f[i0 + i] += amp * c[i];
+}
+
+/**
+ * A steel plate's modes above its first few: they crowd evenly in frequency (not in pitch, as a log's
+ * do, see modesOf), so the higher it goes the denser and more unrelated they are and the top of a big
+ * sheet is a wash rather than lines. `n` from `lo` to `hi` Hz, strength falling as f^-tilt, each one's
+ * decay set by the loss factor `eta` (tau = 1 / (pi f eta)), at most `cap` s.
+ */
+function panel(rand: Rand, n: number, lo: number, hi: number, tilt: number, eta: number, cap: number, gain = 1): Mode[] {
+  const out: Mode[] = [];
+  for (let i = 0; i < n; i++) {
+    const f = lo + ((hi - lo) * (i + rand())) / n;
+    out.push([f, (gain / Math.sqrt(n)) * Math.pow(lo / f, tilt) * (0.35 + 0.65 * rand()), Math.min(cap, 1 / (Math.PI * f * eta))]);
+  }
+  return out;
+}
+
+/** `f` without its silent end, so ringing a body with it costs no more than it must. */
+function used(f: Float32Array): Float32Array {
+  let n = f.length;
+  while (n > 1 && f[n - 1] === 0) n--;
+  return f.subarray(0, n);
+}
+
+/**
+ * A thin sheet's broad mode swung hard: steel stiffens as it bends, so the pitch starts `bend` of
+ * itself above `freq` and sinks back as the swing dies away (time constant `decay` s): the wobble
+ * that tells a sheet from a block.
+ */
+function sag(out: Float32Array, sr: number, at: number, freq: number, amp: number, decay: number, bend: number): void {
+  const start = Math.round(at * sr), n = Math.min(out.length - start, Math.ceil(decay * 7 * sr));
+  const k = Math.exp(-1 / (decay * sr));
+  for (let i = 0, env = 1, ph = 0; i < n; i++, env *= k) {
+    ph += (2 * Math.PI * freq * (1 + bend * env)) / sr;
+    out[start + i] += amp * env * Math.sin(ph);
+  }
+}
+
+/**
+ * A loose piece striking its seat `n` times from `at` s: the first gap `gap` s, each gap `shrink`
+ * of the one before and each stroke `fade` of the last, so it settles the way a dropped lid does.
+ */
+function rattle(f: Float32Array, sr: number, rand: Rand, at: number, n: number, gap: number, shrink: number, amp: number, fade: number, dur: number): void {
+  for (let i = 0, t = at, k = amp; i < n; i++, k *= fade) {
+    blowAt(f, sr, rand, t, k * (0.6 + 0.8 * rand()), dur * (0.7 + 0.6 * rand()), 0.3);
+    t += gap * Math.pow(shrink, i) * (0.85 + 0.3 * rand());
+  }
+}
+
+/**
+ * A mutant's blow on a steel building (2026-12-02, the user: "change the sound of breaking the building
+ * to something more metallic", in place of the knock on timber): teeth, claws or a shoulder on sheet-steel
+ * cladding bolted to a frame. Steel hardly damps itself, so the thin sheet answers with a crowd of close,
+ * unrelated modes (a plate's, not a bell's few tuned ones) that shimmer as they beat, the high ones gone
+ * first and the bolts soaking up the rest within a few tenths of a second, so blows in quick succession
+ * stay apart. Every blow is part bite and part ram: teeth and claws are a hard, short contact that reaches
+ * up the sheet (a clank, then a short scrape as the claws slide), a shoulder a long, padded one that
+ * swings the panel's broad modes, their pitch sinking a hair as the swing dies. The loose edge chatters
+ * against the frame for a moment, and now and then the dent pops faintly back out. Not as bright as the
+ * sheet could be (a phone speaker is loudest at 2-4 kHz) and not much below 300 Hz (a phone loses it).
+ * About 0.45 s.
+ */
+export function metalHitTake(sr: number, rand: Rand = Math.random): Float32Array {
+  const out = new Float32Array(Math.round(sr * (0.4 + 0.08 * rand())));
+  const j = (v: number) => 1 + (rand() * 2 - 1) * v;
+  const t0 = 0.004, ram = rand(); // 0: all teeth and claws, 1: all shoulder
+  const f = new Float32Array(Math.round(sr * 0.2)); // the force on the sheet
+  blowAt(f, sr, rand, 0, 1.2 - 0.6 * ram, 0.00025 * j(0.3), 0.4); // teeth or claws
+  blowAt(f, sr, rand, 0.001, 0.4 + 0.9 * ram, (0.002 + 0.002 * ram) * j(0.2), 0.5); // the body behind them
+  // Claws sliding on the sheet: a run of tiny contacts.
+  for (let t = 0.003, end = 0.012 + 0.03 * (1 - ram) * rand(); t < end; t += 0.0004 + rand() * 0.0012)
+    blowAt(f, sr, rand, t, 0.08 * (1 - t / end) * rand(), 0.00015, 0.5);
+  // The dent popping back out: faint, so it never reads as a second blow.
+  if (rand() < 0.4) blowAt(f, sr, rand, 0.07 + rand() * 0.07, 0.12 + 0.08 * rand(), 0.0002, 0.3);
+  // The sheet: dense plate modes, none ringing long, a few broad panel modes swinging under them.
+  const sheet = modesOf(rand, 72, 190 * j(0.1), 5600, -0.2, 0.0028 * j(0.2), 0.07, 1.4);
+  const body = new Float32Array(out.length), b = 215 * j(0.1);
+  ring(body, sr, t0, used(f), sheet);
+  [1, 1.37, 1.83, 2.41].forEach((r, i) => sag(body, sr, t0 + 0.0015, b * r * j(0.04), (0.2 + 0.12 * ram) / (1 + i * 0.4), 0.06 / (1 + i * 0.3), 0.015 + 0.02 * ram));
+  noise(body, sr, rand, t0, 0.0008, 0.3 * (1 - 0.5 * ram), 'highpass', 3000, 0.7); // the tooth's tick
+  mixIn(out, sr, 0, body, 1);
+  // The loose edge slapping the frame, each swing of the panel, until it falls short.
+  const edge = new Float32Array(Math.round(sr * 0.2)), rate = 85 + 40 * rand(), buzz = new Float32Array(out.length);
+  for (let t = 0.006, k = 1; k > 0.1; t += (1 / rate) * j(0.15), k *= 0.82) if (rand() < 0.85) blowAt(edge, sr, rand, t, k, 0.0003, 0.4);
+  ring(buzz, sr, t0, used(edge), modesOf(rand, 18, 500, 3000, 0, 0.008, 0.025, 1));
+  mixIn(out, sr, 0, buzz, 0.3 * j(0.3));
+  space(out, sr, 0.9, 0.3, 0.55, 0.05);
+  filter(out, sr, 'highpass', 80, 0.7);
+  return finish(out, sr, 0.9, 0.05);
+}
+
+/**
+ * A steel building giving way (2026-12-02, with metalHitTake, in place of the low thud), in about 1.85 s:
+ * - the last blow: a heavy ram into the cladding (a shoulder, not teeth), the rest of the wall
+ *   slamming home a beat behind it (its far edge, then the corners), the frame's girder clanging
+ *   under it (a free bar's few strong, stretched modes, heavily damped by the bolts) and the sheet
+ *   crashing (its modes crowding evenly in frequency above the first few, so the top is a wash);
+ * - the sheets buckling: a run of oil-can snaps, the first in the blow itself and quicker as it
+ *   goes, over a crumple (small buckles crackling through a sheet) and the frame's groan (stick-slip
+ *   at the bolts, a pulse train quickening as the frame gives way, through the steel's modes);
+ * - the panels slapping down flat (a broad blow and the air pushed out from under them);
+ * - a bracket and a smaller piece bouncing, each flight and each blow shrinking by the same
+ *   factor, the way a dropped part comes to rest;
+ * - a last loose sheet rocking on the heap, rattling faster and faster until it lies still, and
+ *   a few bits of debris ticking as they settle.
+ * The blow is the loudest moment, in time with the screen's shake, and all after it is quieter and
+ * thinning out. Big but not an explosion: no blast of noise, only steel. Out in the open, a short space.
+ */
+export function wreckTake(sr: number, rand: Rand = Math.random): Float32Array {
+  const out = new Float32Array(Math.round(sr * (1.75 + 0.2 * rand())));
+  const j = (v: number) => 1 + (rand() * 2 - 1) * v;
+  const lay = () => new Float32Array(out.length);
+  const t0 = 0.006;
+  // The last blow (a shoulder: the teeth are a small part of it) and the frame clanging.
+  const hit = new Float32Array(Math.round(sr * 0.1)), crash = lay();
+  blowAt(hit, sr, rand, 0, 0.3, 0.0003 * j(0.3), 0.4);
+  blowAt(hit, sr, rand, 0.001, 1.4, 0.004 * j(0.2), 0.5);
+  // ...and the rest of the wall slamming home a beat behind it: its far edge, then the corners.
+  for (let c = 0, at = 0.01 + rand() * 0.01; c < 3; c++, at += 0.012 + rand() * 0.02) blowAt(hit, sr, rand, at, (0.75 - 0.15 * c) * j(0.2), 0.0008 * j(0.3), 0.4);
+  const eta = 0.0022 * j(0.2);
+  ring(crash, sr, t0, hit, modesOf(rand, 33, 160 * j(0.08), 600, -0.2, eta, 0.2, 1.08).concat(panel(rand, 57, 600, 6000, 0.3, eta, 0.2, 3.7)));
+  const g = 150 * j(0.1);
+  ring(crash, sr, t0, hit, [1, 2.76, 5.4, 8.93].map((r, i) => [g * r * j(0.03), 0.3 / (1 + i * 0.6), 0.15 / (1 + i * 0.8)] as Mode));
+  const b = 140 * j(0.1); // the wall's broad modes, swung hard
+  [1, 1.41, 1.9, 2.6].forEach((r, i) => sag(crash, sr, t0 + 0.002, b * r * j(0.04), 0.28 / (1 + i * 0.5), 0.12 / (1 + i * 0.3), 0.05));
+  noise(crash, sr, rand, t0, 0.04, 0.7, 'lowpass', 300, 0.7); // the mass of it
+  mixIn(out, sr, 0, crash, 1);
+  // The sheets buckling, the first snap in the blow itself, quicker as it goes (now and then a double snap), over a crumple.
+  const buck = new Float32Array(Math.round(sr * 0.9));
+  const pops = new Float32Array(out.length);
+  let at = 0.03 + rand() * 0.03;
+  for (let i = 0, n = 5 + Math.floor(rand() * 3); i < n && at < 0.6; i++) {
+    const k = 0.6 + 0.4 * rand(), p = 260 + 380 * rand();
+    blowAt(buck, sr, rand, at, k, 0.00015, 0.3); // the snap
+    blowAt(buck, sr, rand, at + 0.0005, k, 0.0008, 0.4); // the sheet thrown through
+    sag(pops, sr, at, p, k, 0.05, 0.08); // and swinging
+    sag(pops, sr, at, p * 1.53 * j(0.05), 0.6 * k, 0.035, 0.08);
+    if (rand() < 0.3) blowAt(buck, sr, rand, at + 0.015 + rand() * 0.02, 0.5 * k, 0.0002, 0.3);
+    at += (0.11 - 0.06 * i / n) * (0.5 + rand());
+  }
+  const end = Math.min(at, 0.62);
+  for (let t = 0.04; t < end; t += -Math.log(1 - rand() * 0.999) / 180) blowAt(buck, sr, rand, t, 0.35 * Math.pow(rand(), 2.5) * (1 - t / (end + 0.05)), 0.0002, 0.5);
+  const bucked = lay();
+  ring(bucked, sr, 0, used(buck), modesOf(rand, 64, 260 * j(0.1), 5000, -0.2, 0.0025 * j(0.2), 0.1, 1.2));
+  mixIn(out, sr, 0, bucked, 0.42);
+  mixIn(out, sr, 0, pops, 0.24);
+  // The frame groaning as it bends: stick-slip at the bolts, quickening as the frame gives way.
+  const groan = new Float32Array(Math.round(sr * 0.5)), gr = lay();
+  for (let t = 0, r = 70 + 30 * rand(); t < 0.4; t += (1 / r) * j(0.08), r *= 1.008)
+    blowAt(groan, sr, rand, t, Math.sin((Math.PI * t) / 0.4), 0.0004, 0.5);
+  ring(gr, sr, 0, used(groan), modesOf(rand, 24, 300, 2400, 0, 0.008, 0.06, 1));
+  mixIn(out, sr, 0.08, gr, 0.16);
+  // The walls slapping down flat: a broad blow and the air pushed out under it, then a lighter one.
+  const s0 = end + 0.02 + rand() * 0.05, s1 = 0.12 + rand() * 0.08;
+  const slap = new Float32Array(Math.round(sr * 0.3)), sl = lay();
+  blowAt(slap, sr, rand, 0, 0.8, 0.0006, 0.5);
+  blowAt(slap, sr, rand, 0, 1, 0.005, 0.5);
+  blowAt(slap, sr, rand, s1, 0.45, 0.0006, 0.5);
+  blowAt(slap, sr, rand, s1, 0.4, 0.004, 0.5);
+  ring(sl, sr, 0, used(slap), modesOf(rand, 64, 160 * j(0.1), 4500, -0.2, 0.003 * j(0.2), 0.16, 1.5));
+  noise(sl, sr, rand, 0, 0.025, 0.4, 'lowpass', 450, 0.7);
+  noise(sl, sr, rand, s1, 0.02, 0.2, 'lowpass', 500, 0.7);
+  mixIn(out, sr, s0, sl, 0.8);
+  // A bracket and a smaller piece bouncing, each bounce sooner and lighter by the same factor.
+  for (const [p0, lo, gap, peak] of [[s0 + 0.05 + rand() * 0.05, 480, 0.16, 0.32], [s0 + 0.2 + rand() * 0.08, 800, 0.1, 0.2]]) {
+    const hits = new Float32Array(Math.round(sr * 0.7)), piece = lay();
+    rattle(hits, sr, rand, 0, 5 + Math.floor(rand() * 2), gap * j(0.2), 0.68, 1, 0.68, 0.0004);
+    ring(piece, sr, 0, used(hits), modesOf(rand, 30, lo * j(0.1), 4200, 0, 0.004, 0.07, 1));
+    mixIn(out, sr, p0, piece, peak);
+  }
+  // The last loose sheet rocking on the heap, quicker and quicker until it lies still, quietly.
+  const rock = new Float32Array(Math.round(sr * 0.5)), rk = lay();
+  rattle(rock, sr, rand, 0, 11, 0.07 * j(0.15), 0.84, 1, 0.82, 0.0004);
+  ring(rk, sr, 0, used(rock), modesOf(rand, 40, 240, 4200, -0.1, 0.004, 0.09, 1));
+  mixIn(out, sr, s0 + 0.45 + rand() * 0.08, rk, 0.2);
+  // Bits of debris settling: a few small, dull ticks, further and further apart.
+  const bits = new Float32Array(Math.round(sr * 0.6)), bt = lay();
+  for (let t = rand() * 0.05; t < 0.55; t += 0.04 + rand() * 0.1 * (1 + 3 * t)) blowAt(bits, sr, rand, t, (0.3 + 0.7 * rand()) * (1 - t / 0.6), 0.0003, 0.4);
+  ring(bt, sr, 0, used(bits), modesOf(rand, 20, 900, 4500, 0, 0.006, 0.03, 1));
+  mixIn(out, sr, s0 + 0.7, bt, 0.07);
+  space(out, sr, 1.1, 0.5, 0.55, 0.06);
+  filter(out, sr, 'highpass', 70, 0.7);
+  return finish(out, sr, 0.9, 0.15);
+}

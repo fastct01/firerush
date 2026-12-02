@@ -33,7 +33,8 @@ html #hud #inspect .sp-lv small.mx { margin-left: 2px; color: #6fd3a8; }
 html #hud #inspect .sp-table { margin: 0 2px 0 4px; }
 html #hud #inspect .sp-row { display: flex; align-items: center; gap: 8px; height: 28px; }
 html #hud #inspect .sp-k { flex: 1; display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: 13px; font-weight: 600; color: var(--ink-dim); white-space: nowrap; }
-html #hud #inspect .sp-k::after { content: ''; flex: 1; min-width: 12px; border-bottom: 2px dotted rgba(232, 180, 110, 0.28); transform: translateY(-3px); }
+/* No dotted leader between a row's label and its value (the user, 2026-12-01: "remove those dots"); the spacer stays, so the value keeps the right edge. */
+html #hud #inspect .sp-k::after { content: ''; flex: 1; min-width: 12px; }
 html #hud #inspect .sp-v {
   display: inline-flex; align-items: baseline; gap: 0; font-size: 16px; font-weight: 800; color: var(--ink); white-space: nowrap;
   font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);

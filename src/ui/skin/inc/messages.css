@@ -346,7 +346,11 @@ html #hud.touch .story::before, html #hud.touch .story.urgent::before {
 html #hud .prompt {
   border-image: none; border: 0; border-radius: 7px;
   background: linear-gradient(180deg, #4a2160, #2a1038);
-  box-shadow: 0 0 0 1px #120d18, 0 0 0 2.5px #c9ced6, 0 0 0 3.5px #5a5d67;
+  /* The drop shadow is the last box-shadow, not a filter: the chip follows the hero, its transform changing every frame,
+     and a filter: drop-shadow (inherited from the rules above) left smears along its bottom while it moved (the user,
+     2026-12-01: "rendering issues at the bottom of this panel"; Safari). */
+  box-shadow: 0 0 0 1px #120d18, 0 0 0 2.5px #c9ced6, 0 0 0 3.5px #5a5d67, 0 2px 2px 3.5px rgba(18, 13, 24, 0.45);
+  filter: none;
   padding: 4px 12px;
 }
 html #hud .prompt::before, html #hud .prompt::after { content: none; }
@@ -437,6 +441,13 @@ html #hud .story, html #hud .story.urgent {
 html #hud .story.urgent { border-image: var(--msg-dlg-frame-red) var(--msg-dlg-slice); background: var(--msg-face); }
 html #hud.touch .story, html #hud.touch .story.urgent { border-image: var(--msg-dlg-frame) var(--msg-dlg-slice-touch); border-radius: 9px; }
 html #hud.touch .story.urgent { border-image: var(--msg-dlg-frame-red) var(--msg-dlg-slice-touch); }
+/* Phones: the face is the dialogs' too, the whole box under the steel (the user, 2026-12-01, on an iPhone: "make sure there
+   are no gaps and it fits properly"). The older phone rule above still laid the face out for the lopsided frame (5px in,
+   13px short on the right, 10px short at the bottom), which left dark strips inside this frame's right and bottom bands. */
+html #hud.touch .story { background: radial-gradient(ellipse 70% 40% at 50% 0%, rgba(150, 90, 190, 0.16), transparent 70%), var(--msg-face); }
+html #hud.touch .story.urgent { background: var(--msg-face); }
+/* ... and the progress bar centred in it: the same band of purple each side (the frame's right band is no thicker inside). */
+html #hud.touch .story .st-bar, html #hud.touch .story.urgent .st-bar { margin: 4px 7px 0 5px; }
 html #hud.touch .story:not(.pinned), html #hud.touch .story.pinned { padding-left: 15px; padding-right: 13px; }
 
 /* Phones: a reminder or a notice is as wide as what it says (the user, 2026-11-30: "make sure the reminders popping up
@@ -447,3 +458,22 @@ html #hud.touch .tl-stack .reminder, html #hud.touch .tl-stack .toast {
   width: fit-content; min-width: min(160px, 100%); max-width: min(330px, 100%); box-sizing: border-box;
 }
 html #hud.touch .tl-stack .toasts { align-items: flex-start; }
+
+/* The story card hugs its words (the user, 2026-12-02: "adjust the size, make sure there is no extra space on the right
+   and the left"). It had a floor of 150px (220px with a progress bar), which left 36px of empty plate to the right of a
+   99px title on a phone, and uneven padding (19px left, 17px right on a computer). Now the floor is only what the frame
+   itself needs (its two end pieces, 112px on a computer, 3/4 of that on a phone), and both sides pad the same, so a
+   card is its text plus an even margin on both ends. A step with a progress bar still fills the card with the bar. */
+html #hud .story, html #hud .story.urgent { min-width: 112px; padding-left: 18px; padding-right: 18px; }
+html #hud .story:has(.st-bar:not(.hidden)) { min-width: 112px; }
+html #hud.touch .story, html #hud.touch .story.urgent { min-width: 84px; }
+html #hud.touch .story:not(.pinned), html #hud.touch .story.pinned { padding-left: 14px; padding-right: 14px; }
+
+/* Reminders and notices hug their words too, on a computer as on a phone (the user, 2026-12-02: "make sure the reminders
+   don't have any extra space on the right and the left"). They were stretched to the player card's width (style.css:
+   .reminder width 0 + min-width 100%, .toasts align-items stretch), so a short "Fire lit" sat at the left of a 245px
+   plate with 188px of empty purple to its right; on a phone a floor of 160px did the same. Now each is as wide as its
+   text, up to the room it has; longer text wraps there. */
+html #hud .tl-stack .reminder, html #hud .tl-stack .toast { width: fit-content; min-width: 0; max-width: 100%; box-sizing: border-box; }
+html #hud .tl-stack .toasts { align-items: flex-start; }
+html #hud.touch .tl-stack .reminder, html #hud.touch .tl-stack .toast { min-width: 0; max-width: min(330px, 100%); }

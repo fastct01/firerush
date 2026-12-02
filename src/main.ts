@@ -181,7 +181,13 @@ export class App {
     const q = QUALITY_LEVELS[this.quality.level].q;
     this.heat = new HeatSystem(this.gl, this.caps, this.game, q, solver);
     this.scene = new SceneRenderer(this.gl, this.batch, this.atlas);
-    this.scene.onLand = (frame, scale) => { if (KILL_SOUNDS && !this.bench) this.sfx.animalFall((BODY[frame] ?? 0.55) * scale); };
+    // A kill: the splash as the body bursts (the user's clip, 2026-12-01: "a default sound when killing an animal, not when
+    // chopping the animal"). The blows before it stay silent (KILL_SOUNDS), and so does the old body-fall thump.
+    this.scene.onLand = (frame, scale) => {
+      if (this.bench) return;
+      this.sfx.killSplash(scale);
+      if (KILL_SOUNDS) this.sfx.animalFall((BODY[frame] ?? 0.55) * scale);
+    };
     this.scene.onTreeLand = () => { if (!this.bench) this.sfx.treeLand(); };
     this.scene.onStep = (s, cover, deep, packed) => {
       const hero = this.game.hero;
@@ -531,7 +537,6 @@ export class App {
       case 'KeyH': this.overlay = !this.overlay; break;
       case 'KeyB': this.hud.toggleSheet('build'); break;
       case 'KeyP': this.hud.toggleSheet('people'); break;
-      case 'KeyT': this.hud.toggleSheet('tasks'); break;
       case 'KeyL': this.hud.pauseMenu(); break;
       case 'F3': case 'Backquote': this.hud.showPerf = !this.hud.showPerf; break;
       case 'Escape':
@@ -693,13 +698,14 @@ export class App {
       else if (fx.kind === 'arrow') { if (KILL_SOUNDS) this.sfx.stab(); } // a watchtower's arrow into an animal (silent: KILL_SOUNDS)
       else if (fx.kind === 'damage') {
         // What is being broken: the furnace (stone, and the fire inside), a small fire the fume puts
-        // out, or anything else (timber, a raided store) with the old knock.
+        // out, or anything else (a steel wall, gate or shed, a raided store): a blow on sheet steel (the user,
+        // 2026-12-02: "something more metallic"; it was the knock, a hammer on timber).
         const b = [...g.world.buildings.values()].find((o) => fx.x >= o.x - 0.05 && fx.y >= o.y - 0.05 && fx.x <= o.x + o.w + 0.05 && fx.y <= o.y + o.h + 0.05);
         if (b?.type === 'furnace') this.sfx.hearthHit();
         else if (fx.animal === 'fume' && (b?.type === 'campfire' || b?.type === 'heater' || b?.type === 'lamp')) this.sfx.fizzle();
-        else this.sfx.knock();
+        else this.sfx.metalHit();
       }
-      else if (fx.kind === 'collapse') this.sfx.thud();
+      else if (fx.kind === 'collapse') this.sfx.wreck(); // a building brought down: steel buckling and crashing (was thud())
       else if (fx.kind === 'sale') this.sfx.done();
       else if (fx.kind === 'yield' && !fx.quiet) this.sfx.pop();
       else if (fx.kind === 'repair') this.sfx.knock();
@@ -707,8 +713,10 @@ export class App {
       else if (fx.kind === 'gear') this.sfx.done(); // a weapon bought
       else if (fx.kind === 'eat') this.sfx.pop(); // a piece of cooked meat, eaten by hand
       else if (fx.kind === 'swing') this.sfx.swish(); // the axe swung at the air
-      else if (fx.kind === 'smash') { if (fx.variant === 0) this.sfx.chop(); else this.sfx.knock(); } // a blow on a sign (wood) or a crate / waste drum (steel)
-      else if (fx.kind === 'shatter') this.sfx.thud(); // ... and the one that breaks it
+      // A blow on a sign (wood: the chop), a crate (a hollow wooden box, since 2026-12-01: the user wanted it realistic) or
+      // a waste drum (steel: the knock); and the one that breaks it: a crate comes apart in splinters and falling boards.
+      else if (fx.kind === 'smash') { if (fx.variant === 0) this.sfx.chop(); else if (fx.variant === 1) this.sfx.crateHit(); else this.sfx.knock(); }
+      else if (fx.kind === 'shatter') { if (fx.variant === 1) this.sfx.crateBreak(); else this.sfx.thud(); }
       else if (fx.kind === 'howl') this.sfx.spill(); // the spill stirring before a wave comes (and the Den Mother calling more): contamination, not a siren
       else if (fx.kind === 'drum') this.sfx.knock(); // a brute's drum landing
       else if (fx.kind === 'crack') this.sfx.chop(); // the ice cracking before a worm

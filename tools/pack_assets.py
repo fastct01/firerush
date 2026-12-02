@@ -740,8 +740,10 @@ def main():
     people_icon().save(os.path.join(dst, 'ui', 'icon_people.png'))
     meat_stack_icon(src).save(os.path.join(dst, 'ui', 'icon_meat_stack.png'))
     meat_stack_icon(src, cooked=True).save(os.path.join(dst, 'ui', 'icon_meat_stack_cooked.png'))
-    # The wood icon with a bit more texture in its log ends (2026-12-01): painted onto the pack's own icon, after the copy loop.
-    pack_extras.textured_wood_icon(os.path.join(src, '1x', 'ui', 'icons', 'icon_wood.png')).save(os.path.join(dst, 'ui', 'icon_wood.png'))
+    # The wood icon is the user's own picture of three logs since 2026-12-02 (tools/icon-source/wood.png, cut out by
+    # pack_extras.user_wood_icon); after the copy loop, so it replaces the pack's. (textured_wood_icon(<pack icon>), the
+    # pack's log ends with more grain painted in, was the one before.)
+    pack_extras.user_wood_icon().save(os.path.join(dst, 'ui', 'icon_wood.png'))
     tools_icon(os.path.join(src, '1x', manifest['icon_hammer']['file'])).save(os.path.join(dst, 'ui', 'icon_tools.png'))
     build_hammer_icon().save(os.path.join(dst, 'ui', 'icon_build_hammer.png'))
     bell_icon().save(os.path.join(dst, 'ui', 'icon_bell.png'))

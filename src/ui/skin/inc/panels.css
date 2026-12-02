@@ -1,6 +1,6 @@
 /*
  * cold.inc HUD: the panels (2026-11-29). The mock-up (riveted gunmetal round purple faces, toxic green lights)
- * does not show them, so this carries its language over: every data-sheet (#sheet: build, tasks = the journal,
+ * does not show them, so this carries its language over: every data-sheet (#sheet: build,
  * bag = the pause menu, trade), the building inspector (#inspect, the .sp-* spec sheet) and the dialogs
  * (.modal .box) get the kit's steel frame with a green light on each side and a small hazard plate at the
  * bottom; wells, rows, tabs and keys get steel rims in place of brass; green marks only what is chosen (the open
@@ -80,24 +80,14 @@ html #hud.touch #sheet.surface, html #hud.touch #inspect.surface, html #hud.touc
    moves), and the scrollport, which ends at the padding box, now ends at the band. The paddings are the ones
    style.css, touch.css and build-settings.css give each sheet (not the people sheet: inc/character.css owns it). Backgrounds are laid from the border box. */
 html #hud #sheet.surface { background-origin: border-box; border-style: solid; border-color: transparent; }
-html #hud #sheet[data-sheet="tasks"].surface { border-width: 10px; padding: 4px 6px 6px 22px; }
 html #hud #sheet[data-sheet="build"].surface { border-width: 10px; padding: 6px 8px 8px; }
 html #hud #sheet[data-sheet="bag"].surface { border-width: 10px; padding: 8px 14px 12px; }
 html #hud #sheet[data-sheet="trade"].surface { border-width: 10px; padding: 4px 6px 6px; }
-html #hud.touch #sheet[data-sheet="tasks"].surface { border-width: 8px 9px 9px; padding: 0 1px 1px 23px; }
 html #hud.touch #sheet[data-sheet="build"].surface { border-width: 9px; padding: 7px 9px 9px; }
 html #hud.touch #sheet[data-sheet="bag"].surface { border-width: 9px; padding: 9px 15px 13px; }
 html #hud.touch #sheet[data-sheet="trade"].surface { border-width: 8px 9px 9px; padding: 0 1px 1px; }
 /* The trader's keys stick to the bottom (style.css: bottom/margin -16px against a 16px padding): the same sums. */
 html #hud .sheet .trade .btns { bottom: -6px; margin-bottom: -6px; padding-bottom: 6px; }
-/* The journal keeps its wide left margin (it was a bound book): a riveted steel spine runs down it. */
-html #hud #sheet[data-sheet="tasks"].surface {
-  background:
-    var(--inc-screw) left 14px top 30px / 10px 40px repeat-y,
-    linear-gradient(90deg, var(--inc-ink) 0 1px, var(--inc-steel-lo) 1px, color-mix(in srgb, var(--inc-steel-hi), var(--inc-steel)) 35%, var(--inc-steel-hi) 48%, var(--inc-steel) 72%, var(--inc-steel-lo) calc(100% - 1px), var(--inc-ink) calc(100% - 1px)) left 14px top 0 / 10px 100% no-repeat,
-    radial-gradient(ellipse 70% 40% at 50% 0%, rgba(150, 90, 190, 0.16), transparent 70%), var(--pn-plate);
-  background-origin: border-box;
-}
 /* No blur behind a dialog (one look, no glass): a dark veil, darkest at the edges, so the HUD behind it recedes. */
 html #hud .modal { backdrop-filter: none; -webkit-backdrop-filter: none; background: radial-gradient(ellipse at center, rgba(12, 6, 18, 0.6), rgba(12, 6, 18, 0.86)); }
 
@@ -117,7 +107,6 @@ html #hud .sheet h2 button.close:hover { background: var(--inc-ring-plain) cente
 
 /* ---------- section heads: cream on a steel rule ---------- */
 html #hud .sheet h3 { color: #eadfce; }
-html #hud .jchap { box-shadow: 0 1px 0 color-mix(in srgb, var(--inc-steel-hi) 18%, transparent); }
 
 /* ---------- tabs: a dark well with a steel rim; the open tab lit, with a green tick under its word ---------- */
 html #hud .sheet .jtabs { box-shadow: inset 0 0 0 1px var(--pn-rim), inset 0 0 0 2px var(--pn-rim-lo); background: var(--corners), var(--pn-well); }
@@ -192,11 +181,7 @@ html #hud .modal .card:hover, html #hud .modal .card.sel {
 }
 
 /* Rows and lists elsewhere. */
-html #hud .row, html #hud .jstep, html #hud table.vt td, html #hud table.vt th { border-bottom-color: color-mix(in srgb, var(--inc-steel-hi) 13%, transparent); }
-html #hud .jstep .jdot { border-color: var(--pn-rim); background: var(--pn-well); }
-html #hud .jstep.now { border-color: var(--pn-rim-hi); background: linear-gradient(90deg, color-mix(in srgb, var(--inc-green) 10%, transparent), transparent 60%), rgba(255, 255, 255, 0.03); box-shadow: inset 3px 0 0 var(--inc-green); }
-html #hud .jstep.now .jdot { background: radial-gradient(circle at 50% 38%, #5b2a74, #2a0d38 70%); border-color: var(--inc-green); box-shadow: 0 0 6px var(--inc-glow); }
-html #hud .jstep.done .jdot { background: color-mix(in srgb, var(--inc-green) 12%, transparent); border-color: color-mix(in srgb, var(--inc-green) 50%, transparent); }
+html #hud .row, html #hud table.vt td, html #hud table.vt th { border-bottom-color: color-mix(in srgb, var(--inc-steel-hi) 13%, transparent); }
 html #hud .trade input[type=range] { accent-color: var(--inc-green); }
 html #hud .sheet .trade .btns { background: transparent; }
 
@@ -207,7 +192,6 @@ html #hud #inspect .sp-plate {
   box-shadow: none;
 }
 html #hud #inspect .sp-lv { box-shadow: 1px 0 0 color-mix(in srgb, var(--inc-steel-hi) 29%, transparent); }
-html #hud #inspect .sp-k::after { border-bottom-color: color-mix(in srgb, var(--inc-steel-hi) 25%, transparent); }
 html #hud #inspect .sp-bar { box-shadow: inset 0 0 0 1px var(--pn-rim); border-radius: 3px; }
 html #hud #inspect .sp-bar i { border-radius: 3px; background: linear-gradient(180deg, var(--inc-green-hi), var(--inc-green) 45%, var(--inc-green-deep)); box-shadow: 0 0 6px var(--inc-glow); }
 html #hud #inspect .sp-foot { box-shadow: inset 0 1px 0 rgba(10, 4, 14, 0.6), inset 0 2px 0 color-mix(in srgb, var(--inc-steel-hi) 16%, transparent); }
@@ -230,7 +214,7 @@ html #hud .modal h1::after {
 /* ---------- every close key is the Character panel's hexagon (the user, 2026-11-30: "make all the x look like this") ----------
    A steel hexagon (ink edge, the purple-tinted steel rim) round a dark hexagonal face with a crisp lime X, the same
    key session e7 drew in inc/character.css for the Character sheet (which keeps its own rules). Here: the sheet heads
-   (Build, Journal, Trade, Pause, ...) and the building inspector's nameplate. ::before is the rim, ::after the face,
+   (Build, Trade, Pause, ...) and the building inspector's nameplate. ::before is the rim, ::after the face,
    both under the X (isolation on the key). Screws stay off (no screws on any panel). The inspector selectors double
    the id to beat the "keys inside the panels" rule above, whose thin frame (border-image) would show at the points. */
 html #hud .sheet h2:not(.ch-head) button.close, html #hud .hud-mid button.sheet-x, html #hud #inspect#inspect .sp-plate button.sp-key.sp-x {
@@ -388,18 +372,16 @@ html #hud:has(#sheet:not(.hidden)) .modal { background: none; }
    1. Every sheet is the Character panel's height (inc/character.css --chSheetH: clamp(380px, 100vh - 300px, 620px),
       never more than the room; phones and narrow windows: the whole row), so its top edge is the same for all of
       them. They used to size to their content (Trade stood 146px lower than Build).
-   2. Every title sits 18px in from the frame's left and 16px down, whatever the sheet's own padding (Journal's spine
-      margin, the pause menu's wider insets): each h2 is nudged by the difference.
+   2. Every title sits 18px in from the frame's left and 16px down, whatever the sheet's own padding (the pause
+      menu's wider insets): each h2 is nudged by the difference.
    3. Every close key sits where the Character panel's does, in the frame's top-right corner, at its size (52 x 49;
       42 x 40 on phones and narrow windows), positioned from the title (moved as above), so it never jumps. */
 html #hud .hud-mid #sheet.sheet { height: min(clamp(380px, calc(100vh - 300px), 620px), 100%); }
 html #hud.touch .hud-mid #sheet.sheet { height: 100%; }
 @media (max-width: 640px) { html #hud .hud-mid #sheet.sheet { height: 100%; } }
 
-html #hud #sheet[data-sheet="tasks"] > h2 { margin: 2px 2px 10px -14px; }
 html #hud #sheet[data-sheet="trade"] > h2 { margin: 2px 2px 10px 2px; }
 html #hud #sheet[data-sheet="bag"] > h2 { margin: -2px -6px 10px -6px; }
-html #hud.touch #sheet[data-sheet="tasks"] > h2 { margin: 8px 8px 6px -14px; }
 html #hud.touch #sheet[data-sheet="trade"] > h2 { margin: 8px 8px 6px 8px; }
 html #hud.touch #sheet[data-sheet="bag"] > h2 { margin: -2px -6px 6px -6px; }
 
@@ -423,3 +405,110 @@ html #hud.touch .hud-mid button.sheet-x .uic { width: 16px; height: 16px; }
 /* Every dialog title stands plain, like the name prompt's: no banner box, lights or badge round it (the user,
    2026-11-30, on "The fire is out": "the box around, fix it"). Covers the end of a game, the relic and the benchmark. */
 html #hud .modal h1::before, html #hud .modal h1::after { content: none; }
+
+/* ---------- The end of a game as a score screen (hud.ts endModal: .go). The day reached is the hero number,
+   a bar of days under it (survived days cream, the fatal day red, a win's last day lime), who fell and how,
+   four tiles and one well of what the camp produced. Lime only on a win, and only twice: the last day, the tag. ---------- */
+html #hud .modal .box:has(> .go) { width: min(500px, 100%); padding: 20px 26px 20px; }
+html #hud .modal .go { --go-red: #ff5a4e; --go-cream: #fbf0e2; --go-lav: #b9a5cb; display: flex; flex-direction: column; align-items: center; text-align: center; }
+html #hud .modal .go .n { font-variant-numeric: tabular-nums; }
+html #hud .modal .go h1 { width: auto; height: auto; margin: 0; padding: 0; font-size: 15px; font-weight: 800; line-height: 1.1; letter-spacing: 0.22em; text-transform: uppercase; color: var(--go-red); text-shadow: 0 1px 0 rgba(10, 4, 16, 0.9); }
+html #hud .modal .go.won h1 { color: var(--go-cream); }
+/* the day reached */
+html #hud .modal .go-day { display: flex; align-items: baseline; justify-content: center; gap: 10px; margin: 6px 0 0; line-height: 1; color: var(--go-cream); }
+html #hud .modal .go-day span, html #hud .modal .go-day em { font-size: 26px; font-weight: 800; font-style: normal; text-transform: uppercase; letter-spacing: 0.06em; color: #cdb9df; }
+html #hud .modal .go-day b { font-size: 88px; font-weight: 800; line-height: 0.92; letter-spacing: -0.02em; background: linear-gradient(180deg, #ffffff 35%, #fbe9d6 70%, #e9c9a8); -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: none; filter: drop-shadow(0 5px 0 #14081c); }
+/* one segment a day (up to 14 days), or one bar for a longer run */
+html #hud .modal .go-days { display: flex; gap: 5px; width: min(300px, 100%); height: 8px; margin: 12px 0 0; }
+html #hud .modal .go-days i { flex: 1; border-radius: 2px; background: var(--pn-well); box-shadow: inset 0 0 0 1px var(--pn-rim), inset 0 2px 3px rgba(0, 0, 0, 0.45); }
+html #hud .modal .go-days i.on { background: linear-gradient(180deg, #fff3e2, #c9a9da); box-shadow: inset 0 -2px 0 rgba(60, 20, 80, 0.45); }
+html #hud .modal .go-days i.end { background: linear-gradient(180deg, #ff8a7a, #d8322a); box-shadow: inset 0 -2px 0 rgba(80, 10, 10, 0.45); }
+html #hud .modal .go-days i.win { background: linear-gradient(180deg, var(--inc-green-hi), var(--inc-green)); box-shadow: inset 0 -2px 0 rgba(30, 70, 0, 0.45); }
+html #hud .modal .go-days.bar i { border-radius: 4px; background: linear-gradient(90deg, #fff3e2, #c9a9da var(--f), transparent var(--f)), var(--pn-well); }
+html #hud .modal .go.lost .go-days.bar i { background: linear-gradient(90deg, #fff3e2, #c9a9da calc(var(--f) - 8px), #d8322a calc(var(--f) - 8px), #ff8a7a var(--f), transparent var(--f)), var(--pn-well); }
+/* a win's tag: flat, cream on a dark well, a thin lime rim */
+html #hud .modal .go-tag { margin: 12px 0 0; padding: 2px 16px 1px; border-radius: 6px; font-size: 18px; font-weight: 800; line-height: 1.25; letter-spacing: 0.2em; text-transform: uppercase; color: var(--go-cream); background: var(--pn-well); box-shadow: inset 0 0 0 2px var(--inc-green), 0 2px 0 var(--inc-ink); }
+/* who fell, and how */
+html #hud .modal .go-who { margin: 14px 0 0; font-size: 14px; font-weight: 800; line-height: 1.1; letter-spacing: 0.16em; text-transform: uppercase; color: var(--go-lav); }
+/* one centred sentence, its icon set in the line before the first word (so a wrapped sentence keeps it close) */
+html #hud .modal .go-cause { display: block; text-align: center; text-wrap: balance; margin: 2px 0 0; }
+html #hud .modal .go-who + .go-cause { margin-top: 2px; }
+html #hud .modal .go-day + .go-cause, html #hud .modal .go-days + .go-cause, html #hud .modal .go-tag + .go-cause { margin-top: 14px; }
+html #hud .modal .go-cause .uic { display: inline-block; width: 30px; height: 30px; margin: 0 8px 0 0; vertical-align: -7px; filter: drop-shadow(0 2px 0 rgba(10, 4, 16, 0.7)); }
+html #hud .modal .go-cause .uic + .uic { margin-left: -8px; }
+html #hud .modal .go-cause.out .uic { filter: grayscale(1) brightness(0.8) drop-shadow(0 2px 0 rgba(10, 4, 16, 0.7)); opacity: 0.75; }
+html #hud .modal .go-cause p { display: inline; margin: 0; font-size: 21px; font-weight: 800; line-height: 1.15; color: var(--go-cream); text-wrap: balance; text-shadow: 0 2px 0 rgba(10, 4, 16, 0.7); }
+html #hud .modal .go-sub { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 6px 0 0; font-size: 13px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--go-lav); }
+html #hud .modal .go-sub.none { color: #ff8d82; }
+html #hud .modal .go-lost { padding: 0 7px; border-radius: 4px; color: #ffd9d4; background: rgba(216, 50, 42, 0.35); box-shadow: inset 0 0 0 1px rgba(255, 120, 110, 0.45); }
+/* the run in four tiles (two outside the campaign) */
+html #hud .modal .go-tiles { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 120px); justify-content: center; gap: 8px; width: 100%; margin: 16px 0 0; }
+html #hud .modal .go-tiles > div { display: flex; flex-direction: column; align-items: center; padding: 10px 4px 8px; border-radius: 8px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), transparent 40%), var(--pn-well); box-shadow: inset 0 0 0 1px var(--pn-rim), inset 0 0 0 2px var(--pn-rim-lo), inset 0 -3px 0 rgba(0, 0, 0, 0.25); }
+html #hud .modal .go-tiles .uic { width: 30px; height: 30px; margin: 0; filter: drop-shadow(0 2px 0 rgba(10, 4, 16, 0.6)); }
+html #hud .modal .go-tiles b { margin: 4px 0 0; font-size: 34px; font-weight: 800; line-height: 1; color: var(--go-cream); text-shadow: 0 3px 0 #14081c; }
+html #hud .modal .go-tiles em { margin: 4px 0 0; font-size: 11px; font-weight: 700; font-style: normal; line-height: 1.1; letter-spacing: 0.12em; text-transform: uppercase; color: var(--go-lav); white-space: nowrap; }
+html #hud .modal .go-tiles > div.z .uic { filter: grayscale(1); opacity: 0.5; }
+html #hud .modal .go-tiles > div.z b { color: color-mix(in srgb, var(--go-cream) 45%, transparent); }
+/* A number with no picture over it (the kills: no paw since 2026-12-02) fills the room above its label, centred, so
+   its label lines up with the level's. */
+html #hud .modal .go-tiles > div > b.n:first-child { flex: 1; display: grid; place-items: center; margin: 0; }
+/* the level as the HUD draws it: its own badge, the number on it in the badge's ink (vitals.css .lv-emb.tN) */
+html #hud .modal .go-tiles .lv-emb { display: grid; place-items: center; width: 64px; height: 68px; font-size: 27px; font-weight: 800; line-height: 1; }
+html #hud .modal .go-tiles .lv-emb::before { width: 66px; height: 66px; }
+/* what the camp produced: one recessed well, empty stock dimmed */
+html #hud .modal .go .btns { margin-top: 16px; }
+/* phones */
+html #hud.touch .modal .box:has(> .go) { width: min(380px, 94vw); padding: 16px 14px 14px; }
+html #hud.touch .modal .go h1 { font-size: 13px; }
+html #hud.touch .modal .go-day span, html #hud.touch .modal .go-day em { font-size: 20px; }
+html #hud.touch .modal .go-day b { font-size: 68px; }
+html #hud.touch .modal .go-days { width: min(250px, 100%); margin-top: 10px; }
+html #hud.touch .modal .go-tag { margin-top: 10px; font-size: 16px; }
+html #hud.touch .modal .go-who { margin-top: 12px; font-size: 12px; }
+html #hud.touch .modal .go-day + .go-cause, html #hud.touch .modal .go-days + .go-cause, html #hud.touch .modal .go-tag + .go-cause { margin-top: 12px; }
+html #hud.touch .modal .go-cause .uic { width: 24px; height: 24px; margin-right: 6px; vertical-align: -5px; }
+html #hud.touch .modal .go-cause p { font-size: 18px; text-align: center; text-wrap: balance; }
+html #hud.touch .modal .go-sub { font-size: 11px; }
+html #hud.touch .modal .go-tiles { gap: 6px; margin-top: 12px; }
+html #hud.touch .modal .go-tiles > div { padding: 8px 2px 6px; }
+html #hud.touch .modal .go-tiles .uic { width: 26px; height: 26px; }
+html #hud.touch .modal .go-tiles b { font-size: 28px; }
+html #hud.touch .modal .go-tiles em { font-size: 10px; letter-spacing: 0.06em; }
+html #hud.touch .modal .go-tiles .lv-emb { width: 54px; height: 58px; font-size: 23px; }
+html #hud.touch .modal .go-tiles .lv-emb::before { width: 56px; height: 56px; }
+html #hud.touch .modal .go .btns { margin-top: 12px; }
+
+/* The word sits in the middle of the key itself, whatever is beside it (the user, 2026-12-02: "make that the text
+   aligns nicely in the centre"): as a flex row "Repair" was centred in what the hammer and the cost chip left over,
+   so it stood left of "Light it" above. Three columns, picture | word | cost, the outer two equal. */
+html #hud #inspect#inspect button.sp-key:not(.sp-x):not(.sp-sk) {
+  display: grid; grid-template-columns: 1fr minmax(0, auto) 1fr; align-items: center; column-gap: 7px;
+}
+html #hud #inspect#inspect button.sp-key:not(.sp-x):not(.sp-sk) > .uic { grid-area: 1 / 1; justify-self: start; }
+html #hud #inspect#inspect button.sp-key:not(.sp-x):not(.sp-sk) > .sp-w { grid-area: 1 / 2; flex: none; text-align: center; }
+html #hud #inspect#inspect button.sp-key:not(.sp-x):not(.sp-sk) > .sp-cost { grid-area: 1 / 3; justify-self: end; margin-left: 0; }
+
+/* ---------- the end card: smaller tiles, and no top panel behind it (the user, 2026-12-02) ----------
+   "make sure the size of the transparent boxes is not so large": the two tiles (kills, level) were 120 wide and as
+   tall as the 68px level badge; now 92 wide round a 48px badge. Phones a step smaller again. */
+html #hud .modal .go-tiles { grid-auto-columns: minmax(0, 92px); gap: 8px; margin-top: 14px; }
+html #hud .modal .go-tiles > div { padding: 7px 4px 6px; }
+html #hud .modal .go-tiles b { font-size: 26px; text-shadow: 0 2px 0 #14081c; }
+html #hud .modal .go-tiles em { margin-top: 3px; font-size: 10px; }
+html #hud .modal .go-tiles .lv-emb { width: 45px; height: 48px; font-size: 20px; }
+html #hud .modal .go-tiles .lv-emb::before { width: 47px; height: 47px; }
+html #hud.touch .modal .go-tiles { grid-auto-columns: minmax(0, 82px); gap: 6px; margin-top: 10px; }
+html #hud.touch .modal .go-tiles > div { padding: 6px 2px 5px; }
+html #hud.touch .modal .go-tiles b { font-size: 23px; }
+html #hud.touch .modal .go-tiles em { font-size: 9px; }
+html #hud.touch .modal .go-tiles .lv-emb { width: 40px; height: 43px; font-size: 18px; }
+html #hud.touch .modal .go-tiles .lv-emb::before { width: 42px; height: 42px; }
+/* "remove this top panel when the character dies or game ends": #hud.ended is set by hud.ts while the game is over */
+html #hud.ended > .hud-top { visibility: hidden; }
+
+/* On a phone the end of a game is the end screen alone (the user, 2026-12-02: "make sure on mobile when game ends all
+   other ui elements disappear except the main panel of ending game"): while the modal shows the score screen (.go),
+   every other part of the HUD (the top band, the story banner and notices, the dock, the touch zones, the prompt and
+   the map's tags) is hidden. "Keep playing" closes the modal and they come back. The pause menu, also a modal, keeps
+   them; the desktop layouts are unchanged. */
+html #hud.touch:has(> #modal:not(.hidden) .go) > :not(#modal) { visibility: hidden !important; pointer-events: none !important; }

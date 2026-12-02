@@ -152,6 +152,13 @@ export const axeDamage = (level: number): number => 3 + Math.floor((level - 1) /
 export const biteFactor = (level: number, armour = 0): number => 1 / (1 + HUNT.toughness * (level - 1)) / Math.pow(ARMOUR.per, armour);
 /** The hero's armour line (defences.ts): dollars for the first level, every later one 1.17 times the one before, and what each level divides a bite by. */
 export const ARMOUR = { upgrade: HERO_LINES.armour.upgrade, per: 1.1 };
+/**
+ * The hero's other two upgrades, beside the armour (campaign, the Character panel's Upgrades tab; the user, 2026-12-02):
+ * more logs in one stack, and faster feet (walking and running alike). Dollars alone, by the same law as the armour
+ * (`upgrade` for the first level, 1.17 times the one before for each after it), up to `max` levels each.
+ */
+export const CARRY = { upgrade: 12, per: 4, max: 5 };
+export const SPEED = { upgrade: 20, per: 0.06, max: 5 };
 /** The mutants on the attack. Times in real seconds, distances in tiles; their own numbers are in mobs.ts. */
 export const RAID = {
   /** Distance from the furnace at which a wave appears (tiles). */
@@ -277,19 +284,19 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
     w: 1, h: 1, cost: { wood: 5 }, k: 1.6, e: 0.8, source: 160, woodPerHour: 0.5, buildable: true, buildHours: 0.5, hp: 30,
   },
   tent: {
-    type: 'tent', name: 'Tent', desc: 'Cheap shelter for 4: a steel barrel hut with thin walls, so poor insulation. Its door turns to face the fire; R turns it.',
+    type: 'tent', name: 'Cabin', desc: 'Cheap shelter for 4: a steel barrel hut with thin walls, so poor insulation. Its door turns to face the fire; R turns it.',
     w: 2, h: 2, cost: { wood: 15 }, housing: 4, k: 0.8, e: 0.3, source: 3, buildable: true, buildHours: 1.5, hp: 80, upgradable: true,
     // The barrel tent's door is in its round +y end, with the pallet step in front of it.
     turns: true, door: { side: 'y', at: 0.5, enter: true },
   },
   yurt: {
-    type: 'yurt', name: 'Yurt', desc: 'A round steel pod on legs for 6, with a stove inside. Bought with cash from traders. R turns its hatch.',
+    type: 'yurt', name: 'Tech Yurt', desc: 'A round steel pod on legs for 6, with a stove inside. Bought with cash from traders. R turns its hatch.',
     w: 2, h: 2, cost: { wood: 20, cash: 15 }, housing: 6, k: 0.45, e: 0.12, source: 3, buildable: true, buildHours: 2.5, hp: 120, upgradable: true,
     // The pod's hatch and the foot of its ladder are on the +y side.
     turns: true, door: { side: 'y', at: 0.55, enter: true },
   },
   cabin: {
-    type: 'cabin', name: 'Log Cabin', desc: 'Warm home for 5. Thick walls hold heat. Its door turns to face the fire; R turns it.',
+    type: 'cabin', name: 'Workshop', desc: 'Warm home for 5. Thick walls hold heat. Its door turns to face the fire; R turns it.',
     w: 2, h: 2, cost: { wood: 45 }, housing: 5, k: 0.5, e: 0.08, source: 3, buildable: true, buildHours: 4, hp: 160, upgradable: true,
     // The hut's door is in the middle of its arched +x end wall.
     turns: true, door: { side: 'x', at: 0.5, enter: true },

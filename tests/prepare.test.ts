@@ -21,7 +21,7 @@ describe('prepare for the next attack', () => {
     expect(g.resources.wood).toBeCloseTo(wood, 0);
   });
 
-  it('walls: marks palisade sites right round the furnace and charges what the card said', () => {
+  it('walls: puts up palisades right round the furnace and charges what the card said', () => {
     const g = new Game(1234);
     g.resources.wood = 100;
     const p = plan(g, 'walls');
@@ -32,7 +32,7 @@ describe('prepare for the next attack', () => {
     g.step();
     const walls = sites(g, 'wall');
     expect(walls.length).toBe(n);
-    expect(walls.every((b) => !b.built)).toBe(true); // sites, built by hand like any other
+    expect(walls.every((b) => b.built)).toBe(true); // standing at once, like anything placed (2026-12-02)
     const f = g.world.furnace()!;
     for (const b of walls) expect(Math.max(f.x - 1 - b.x, b.x - (f.x + f.w), f.y - 1 - b.y, b.y - (f.y + f.h))).toBe(0);
     expect(Math.round(g.resources.wood)).toBe(Math.round(p.after.wood));

@@ -116,21 +116,35 @@ html #hud.touch .chip.lvl .lvbar, html #hud.touch .cl-row.cl-fire .firebar {
   border-radius: 4px; background: #170a1f;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--inc-steel-hi) 22%, transparent), inset 0 2px 3px rgba(0, 0, 0, 0.6);
 }
-/* The level bar fills green. */
+/* The level bar lights up yellow, the amber of the main keys (Light it, Trade, Collect, Repair, the dialogs' OK: the
+   user, 2026-12-02, "make sure level bar light up yellow like the button color"; it was green). The character sheet's
+   level bar matches (inc/character.css). The fire bar stays green. */
 html #hud .cl-lvl .lvbar u, html #hud .chip.lvl .lvbar u, html #hud:not(.touch) .hud-top .cl-lvl .lvbar u {
   border-radius: 4px;
-  background: linear-gradient(180deg, var(--inc-green-hi) 0, var(--inc-green) 30%, var(--inc-green) 60%, var(--inc-green-deep) 100%);
-  box-shadow: 0 0 6px var(--inc-glow);
+  background: linear-gradient(180deg, #ffe9b0 0, #f7c46a 40%, #e69c40 72%, #bd7326 100%);
+  box-shadow: 0 0 6px rgba(247, 196, 106, 0.6);
 }
 html #hud .cl-row.cl-fire .firebar u { border-radius: 4px; }
+/* Every green bar's fill fades out into its black track at its leading end instead of stopping on a hard cap (the
+   user, 2026-12-01: "make that the green line smoothly fades into the black"): the level bar (card, one-row card,
+   phone band, character sheet), the fire bar and the story banner's bar. The fade is its last 26 px (half the fill
+   when shorter), eased so most of the green holds before it goes. A full bar has no black to fade into: it stays solid. */
+html #hud :is(.lvbar, .firebar, .st-bar) u {
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - min(26px, 50%)), calc(100% - min(11px, 21%)), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - min(26px, 50%)), calc(100% - min(11px, 21%)), transparent);
+}
+html #hud :is(.lvbar, .firebar, .st-bar) u:is([style*="width:100%"], [style*="width: 100%"]) { -webkit-mask-image: none; mask-image: none; }
 
 /* ---------- phones: the shared top band ---------- */
 html #hud.touch .hud-top::before {
   clip-path: none; border-radius: 4px;
   border: 0 solid transparent; border-image: var(--inc-frame-thin);
   /* no light on its top edge any more (the user, 2026-11-30: "remove this centre green element") */
+  /* Solid: --plate lets about 5% of the world through, so the plate's own colours sit under it, fully opaque
+     (the user, 2026-12-02: "make sure on mobile this panel is not transparent"). */
   background:
-    radial-gradient(ellipse at 50% 30%, rgba(84, 34, 110, 0.35), transparent 70%), var(--plate);
+    radial-gradient(ellipse at 50% 30%, rgba(84, 34, 110, 0.35), transparent 70%), var(--plate),
+    linear-gradient(180deg, rgb(64, 19, 85), rgb(27, 9, 38));
   box-shadow: 0 3px 8px rgba(10, 4, 16, 0.45);
 }
 /* The hazard plate hangs on the band's bottom frame, centred (a grid item over the band's own area, pulled down
@@ -159,8 +173,21 @@ html #hud.touch .hud-top .resbar, html #hud.touch .hud-top .chip.lvl { border-co
    button"): an ink edge, a silver band, a darker steel line outside it. No frame image. */
 html #hud.touch button.sq.pausebtn, html #hud.touch button.sq.pausebtn:active, html #hud.touch button.sq.pausebtn.on {
   border: 0; border-image: none; border-radius: 6px; box-shadow: 0 0 0 1px #120d18, 0 0 0 2.5px #c9ced6, 0 0 0 3.5px #5a5d67; outline: 0;
-  background: var(--plate-hi); color: var(--ink); margin: 3px 10px 0 2px;
+  background: var(--plate-hi); color: var(--ink);
+  /* Clear of the band's steel (the user, 2026-12-01: "make sure the pause button doesn't hit the borders on mobile
+     layout"; it overlapped the top and right steel, and sideways the bottom too). The frame's steel and its dark inner
+     line reach 3.3 px into the band and the ring stands 3.5 px out of the key, so 11 px of margin above and to the right
+     leaves about 4 px of plate between them; 8 px under it clears the hairline below when upright. The key is 24 px, not
+     34 (the ring makes it 31, about a gauge's size), and the first row grows from 40 px to 43 px to hold it. */
+  align-self: start; width: 24px; height: 24px; margin: 11px 11px 8px 2px;
 }
+html #hud.touch .pausebtn svg { width: 13px; height: 13px; }
+/* Sideways the band is one row with steel under the key as well: 11 px below too, and the row is 46 px. */
+@media (min-width: 700px) {
+  html #hud.touch button.sq.pausebtn, html #hud.touch button.sq.pausebtn:active, html #hud.touch button.sq.pausebtn.on { margin-bottom: 11px; }
+}
+/* A tap on the plate around the key still lands on it (an invisible layer over its margins). */
+html #hud.touch button.sq.pausebtn::before { content: ''; position: absolute; inset: -9px -9px -8px -4px; }
 
 /* No green glow on the gauges (the user, 2026-11-29): just the chrome socket and the white (red when low) ring. */
 html #hud .hud-top .gauge::after, html #hud.touch .hud-top .gauge::after { content: none; }
@@ -222,3 +249,19 @@ html #hud.raid:not(.touch) .hud-top .cluster.surface::before {
   html #hud:not(.touch) .hud-top .cl-lvl { top: 6px; }
   html #hud:not(.touch) .hud-top .cl-body { top: 11px; }
 }
+
+/* The phone band gets its biohazard badge back, on the bottom-LEFT corner over the frame (the user, 2026-12-02:
+   "return the contamination sign to this box in to the bottom left corner"), the size and hang of the one-row card's.
+   It uses the band's free ::after (the old hazard plate's; ::before is the band's plate), a grid item over the whole
+   band, pulled down and out onto the corner, a little smaller than the card's so it keeps off the stock's first icon
+   (portrait) and the first gauge (sideways); it takes no room and no touches. Red and pulsing under attack, as on the card. */
+html #hud.touch .hud-top::after {
+  display: block; content: ''; grid-area: 1 / 1 / -1 / -1; align-self: end; justify-self: start; z-index: 3;
+  width: 38px; height: 28px; margin: 0 0 -19px -7px; pointer-events: none;
+  background: var(--inc-bio) center / 100% 100% no-repeat;
+}
+/* Sideways the band is one short row: the badge hangs lower still, clear of the first gauge. */
+@media (min-width: 700px) {
+  html #hud.touch .hud-top::after { grid-area: 1 / 1 / -1 / -1; margin-bottom: -23px; }
+}
+html #hud.raid.touch .hud-top::after { background-image: var(--inc-bio-red); animation: bio-raid 1.1s ease-in-out infinite alternate; }

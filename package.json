@@ -9,14 +9,19 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "ios": "vite build && cap sync ios && cap run ios",
+    "ios:xcode": "vite build && cap sync ios && cap open ios"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.6.3",
     "typescript": "^7.0.2",
     "vite": "^8.3.6",
     "vitest": "^5.1.0"
   },
   "dependencies": {
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/ios": "^8.6.3",
     "@fontsource/baloo-2": "^5.3.0",
     "@fontsource/barlow-condensed": "^5.3.0"
   }

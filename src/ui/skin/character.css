@@ -1,14 +1,13 @@
 /*
- * Three panels on the same #sheet, three forms of the same steel (frost.css, shapes.css):
+ * Two panels on the same #sheet, two forms of the same steel (frost.css, shapes.css):
  * Character is a folder (its tab up at the top left, the Upgrades / Inventory / Crew tabs as folder
- * tabs on a rule); the Journal a book with a bound spine; the Trader a ticket with a bite out of
- * each side.
+ * tabs on a rule); the Trader a ticket with a bite out of each side. (The Journal, a book, was
+ * removed on 2026-12-02.)
  */
-html #hud #sheet[data-sheet="people"], html #hud #sheet[data-sheet="tasks"], html #hud #sheet[data-sheet="trade"] {
+html #hud #sheet[data-sheet="people"], html #hud #sheet[data-sheet="trade"] {
   background: none; box-shadow: none; clip-path: none; border-radius: 0; border: 0 solid transparent;
 }
 html #hud #sheet[data-sheet="people"] { border-image: var(--bi-folder); padding-top: 18px; }
-html #hud #sheet[data-sheet="tasks"] { border-image: var(--bi-book); padding-left: 32px; }
 html #hud #sheet[data-sheet="trade"] { border-image: var(--bi-ticket); }
 
 /* Folder tabs on a rule: rounded at the top, open at the bottom; the open one lit and joined to the rule. */

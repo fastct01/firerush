@@ -35,7 +35,10 @@ export type Command =
   | { t: 'relic'; id: string }
   | { t: 'continue' }
   /** Campaign: a level of armour for the hero (dollars alone, without end). */
-  | { t: 'armour' };
+  | { t: 'armour' }
+  /** Campaign: a level of the hero's carry (more logs in a stack) or speed, up to CARRY.max / SPEED.max. */
+  | { t: 'carry' }
+  | { t: 'speed' };
 
 export interface RecordedCommand {
   tick: number;

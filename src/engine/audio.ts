@@ -5,7 +5,7 @@
  * oscillators). Browsers only allow audio after a user gesture, so the context is resumed on
  * the first input.
  */
-import { bodyFallTake, builtTake, chopTake, fizzleTake, hearthHitTake, hitTake, tickTake } from './synth';
+import { bodyFallTake, builtTake, chopTake, crateBreakTake, crateHitTake, fizzleTake, hearthHitTake, hitTake, metalHitTake, tickTake, wreckTake } from './synth';
 
 /** Loudness of the snow footsteps (0.5 = half of what they were). */
 const FOOTSTEP_VOLUME = 0.5;
@@ -90,6 +90,9 @@ export class Sfx {
     bodyLight: [['bodylight1.mp3', 0.55, 0], ['bodylight2.mp3', 0.55, 0], ['bodylight3.mp3', 0.55, 0], ['bodylight4.mp3', 0.55, 0]],
     bodyMid: [['bodymid1.mp3', 0.8, 0], ['bodymid2.mp3', 0.8, 0], ['bodymid3.mp3', 0.8, 0], ['bodymid4.mp3', 0.8, 0]],
     bodyHeavy: [['bodyheavy1.mp3', 1.1, 0], ['bodyheavy2.mp3', 1.1, 0], ['bodyheavy3.mp3', 1.1, 0], ['bodyheavy4.mp3', 1.1, 0]],
+    // An animal killed: the wet splash as its body bursts (killSplash). The user's own clip (2026-12-01, "create a splash
+    // sound #4": tools/sfx-source/kill-splash-original.mp3), its 0.87 s of lead-in cut and raised 17 dB to sit with the rest.
+    killSplash: [['killsplash1.mp3', 0.35, 0]], // 0.9 at first, then 0.6; quieter again (the user, 2026-12-01)
   } as const;
   private clips: Partial<Record<keyof typeof Sfx.CLIPS, { buf: AudioBuffer; gain: number; offset: number }[]>> = {};
 
@@ -213,7 +216,14 @@ export class Sfx {
   /** The furnace being broken (hearthHitTake) and a small fire put out (fizzleTake). */
   private hearths: AudioBuffer[] = [];
   private fizzles: AudioBuffer[] = [];
+  /** A wooden crate struck and broken by the hero (crateHitTake, crateBreakTake). */
+  private crateHits: AudioBuffer[] = [];
+  private crateBreaks: AudioBuffer[] = [];
+  /** A mutant's blow on a steel building and a building coming down (metalHitTake, wreckTake). */
+  private metalHits: AudioBuffer[] = [];
+  private wrecks: AudioBuffer[] = [];
   private lastHearth = 0;
+  private lastMetal = 0;
   private lastTake = new Map<AudioBuffer[], number>();
 
   /** Render the modelled takes one at a time, a frame or two apart, so the first click never stalls. */
@@ -227,6 +237,10 @@ export class Sfx {
       if (i < 3) for (const k of ['light', 'mid', 'heavy'] as const) jobs.push(() => this.falls[k].push(this.render(ctx, this.fallOf(k))));
       if (i < 3) jobs.push(() => this.hearths.push(this.render(ctx, hearthHitTake)));
       if (i < 2) jobs.push(() => this.fizzles.push(this.render(ctx, fizzleTake)));
+      if (i < 3) jobs.push(() => this.crateHits.push(this.render(ctx, crateHitTake)));
+      if (i < 2) jobs.push(() => this.crateBreaks.push(this.render(ctx, crateBreakTake)));
+      if (i < 4) jobs.push(() => this.metalHits.push(this.render(ctx, metalHitTake)));
+      if (i === 1 || i === 4) jobs.push(() => this.wrecks.push(this.render(ctx, wreckTake)));
     }
     const next = () => { jobs.shift()?.(); if (jobs.length) setTimeout(next, 30); };
     setTimeout(next, 0);
@@ -253,13 +267,51 @@ export class Sfx {
     const ctx = this.ready(); if (!ctx) return;
     if (ctx.currentTime - this.lastHearth < 0.12) return;
     this.lastHearth = ctx.currentTime;
-    this.take(ctx, this.hearths, hearthHitTake, 1.0, 0.94 + Math.random() * 0.12); // 1.3 before: the new take is ~30% louder (RMS)
+    this.take(ctx, this.hearths, hearthHitTake, 0.55, 0.94 + Math.random() * 0.12); // 1.3, then 1.0; quieter still (the user, 2026-12-01: "the breaking sound of animals breaking the furnace quieter too")
   }
 
   /** A small fire put out (the fume rolling over a campfire, a heater or a lamp): steam hissing off it (synth.ts fizzleTake). */
   fizzle(): void {
     const ctx = this.ready(); if (!ctx) return;
     this.take(ctx, this.fizzles, fizzleTake, 0.6, 0.95 + Math.random() * 0.1);
+  }
+
+  /**
+   * The hero's axe on a wooden crate (synth.ts crateHitTake, 2026-12-01; it was the generic knock): a dry crack, the
+   * hollow box's bonk, a loose board rattling. Gain 0.5 sits it with the chop (its RMS is about twice the chop's).
+   */
+  crateHit(): void {
+    const ctx = this.ready(); if (!ctx) return;
+    this.take(ctx, this.crateHits, crateHitTake, 0.5, 0.94 + Math.random() * 0.12);
+  }
+
+  /** The blow that breaks a crate (synth.ts crateBreakTake): the box caving in, splintering, the boards clattering down. */
+  crateBreak(): void {
+    const ctx = this.ready(); if (!ctx) return;
+    this.take(ctx, this.crateBreaks, crateBreakTake, 0.7, 0.95 + Math.random() * 0.1);
+  }
+
+  /**
+   * A mutant biting, clawing or ramming a building (synth.ts metalHitTake, 2026-12-02; it was the knock, a hammer on
+   * timber, and the user wanted "something more metallic"): teeth on sheet steel, the panel's crowd of plate modes,
+   * the loose edge chattering against the frame. A pack at a wall all at once would be one long clatter, so no more
+   * than one starts every 100 ms. Gain 0.8 sits it between the furnace's hit and the old knock on a phone speaker.
+   */
+  metalHit(): void {
+    const ctx = this.ready(); if (!ctx) return;
+    if (ctx.currentTime - this.lastMetal < 0.1) return;
+    this.lastMetal = ctx.currentTime;
+    this.take(ctx, this.metalHits, metalHitTake, 0.8, 0.94 + Math.random() * 0.12);
+  }
+
+  /**
+   * A building brought down (synth.ts wreckTake, 2026-12-02; it was thud()'s low whump, mostly too deep for a phone):
+   * the last ram, the sheets buckling and the frame groaning, the panels slapping down, pieces bouncing to rest.
+   * Gain 0.5 makes it plainly bigger than a blow (about +5 dB on a phone) without a blast.
+   */
+  wreck(): void {
+    const ctx = this.ready(); if (!ctx) return;
+    this.take(ctx, this.wrecks, wreckTake, 0.5, 0.96 + Math.random() * 0.08);
   }
 
   /** Play a take from `pool` (rendering one now if none is ready), never the same one twice running. */
@@ -439,6 +491,15 @@ export class Sfx {
       const f = (180 + Math.random() * 160) * p;
       this.tone(t + 0.3 + Math.random() * 1.6, 0.05 + Math.random() * 0.04, 'sine', f, f * 2.6, 0.26);
     }
+  }
+
+  /**
+   * An animal is killed: the splash as its body bursts into sludge (the user's clip, see CLIPS.killSplash). A bigger body
+   * (`scale`, 1 = an ordinary one) sounds a little lower and louder. Nothing plays on the blows before the kill.
+   */
+  killSplash(scale = 1): void {
+    const big = Math.min(2.2, Math.max(0.7, scale));
+    this.clip('killSplash', false, 1 / Math.pow(big, 0.35), Math.min(1.4, Math.pow(big, 0.4)));
   }
 
   /**

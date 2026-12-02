@@ -85,12 +85,6 @@ def shapes():
     # Character panel: a folder, its tab up at the top left where the title sits.
     w, h = 260, 80
     out.append(prop('folder', w, h, f'M0,8 Q0,0 8,0 H164 Q170,0 173,5 L178,12 H{w-8} Q{w},12 {w},20 V{h-8} Q{w},{h} {w-8},{h} H8 Q0,{h} 0,{h-8} Z', (26, 14, 14, 186)))
-    # Journal: a book, with a bound spine down its left side.
-    w, h = 80, 60
-    spine = (f"<rect x='3' y='3' width='17' height='{h-6}' fill='#15051d' fill-opacity='.72'/>"
-             f"<path d='M20.5,3 V{h-3}' stroke='{LINE}' stroke-opacity='.75' stroke-width='1.6'/>"
-             f"<path d='M3,11 H20 M3,15 H20 M3,{h-15} H20 M3,{h-11} H20' stroke='{LINE}' stroke-opacity='.55' stroke-width='1.4'/>")
-    out.append(prop('book', w, h, f'M0,0 H{w-10} Q{w},0 {w},10 V{h-10} Q{w},{h} {w-10},{h} H0 Z', (20, 14, 20, 24), extra=spine))
     # Trader: a ticket, with a half-round bite out of each side under its heading.
     w, h = 80, 90
     out.append(prop('ticket', w, h, f'M6,0 H{w-6} Q{w},0 {w},6 V40 A9,9 0 0 0 {w},58 V{h-6} Q{w},{h} {w-6},{h} H6 Q0,{h} 0,{h-6} V58 A9,9 0 0 0 0,40 V6 Q0,0 6,0 Z', (64, 14, 14, 14)))

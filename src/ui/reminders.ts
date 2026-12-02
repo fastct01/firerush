@@ -133,7 +133,7 @@ export function remindersFor(g: Game): Reminder[] {
         'The wood store is full, so your logs cannot be dropped off. Selling some to the trader or building a Storage will make room.',
         'There is no room for more wood. You could sell some, turn the furnace up, or build a Storage.',
       ] });
-    } else if (h.woodStack >= HERO.woodStackMax) {
+    } else if (h.woodStack >= g.woodMax) {
       add({ id: 'arms-full', icon: 'icon_wood', every: 22, after: 3, lines: [
         'You are carrying as much wood as you can. The Wood Storage next to the furnace is the place to drop it.',
         'Your arms are full. Once the logs are in the Wood Storage you can chop again.',
@@ -260,8 +260,8 @@ export function remindersFor(g: Game): Reminder[] {
   // ---- the camp -------------------------------------------------------------------------------
   if (g.campaign && h && g.housing === 0 && hour >= 13) {
     add({ id: 'no-roof', icon: 'icon_bed', every: 70, lines: [
-      'Nobody has a bed yet. A Tent costs 15 wood and gives four survivors somewhere warm to sleep.',
-      'It would help to build a shelter before night. Press B and choose the Tent.',
+      'Nobody has a bed yet. A Cabin costs 15 wood and gives four survivors somewhere warm to sleep.',
+      'It would help to build a shelter before night. Press B and choose the Cabin.',
     ] });
   }
   const homeless = alive - g.housing;
@@ -279,13 +279,6 @@ export function remindersFor(g: Game): Reminder[] {
     add({ id: 'idle', icon: 'icon_people', every: 75, after: 15, lines: [
       `${n} ${plural(n, 'survivor is', 'survivors are')} free and there is work available. You can assign jobs on the Base tab of the Character panel (P).`,
       'Some survivors have nothing to do. Giving them a job will bring in more wood or food.',
-    ] });
-  }
-  if (h && !h.task && g.sites.length > 0) {
-    const site = g.sites[0];
-    add({ id: 'site', icon: 'icon_hammer', every: 70, after: 40, lines: [
-      `The ${BUILDINGS[site.type].name} is still waiting to be built. ${CONTROLS.touch ? `Stand next to it and ${ACT_TOUCH}.` : 'Stand next to it and press E, or tap it.'}`,
-      'You have an unfinished building site. Idle survivors will help once you start on it.',
     ] });
   }
   if (g.resources.food < alive && (!h || h.hunger === 0) && ((hour >= 16 && hour < 19) || (hour >= 4 && hour < 7))) {
@@ -312,7 +305,7 @@ export function remindersFor(g: Game): Reminder[] {
     if (todo && !todo.text.startsWith('Survive') && !todo.text.startsWith('Keep')) {
       add({ id: `goal-${today.day}-${today.goals.indexOf(todo)}`, icon: 'icon_star', every: 110, after: 30, lines: [
         `Today's goal: ${todo.text.charAt(0).toLowerCase()}${todo.text.slice(1)}.`,
-        `When you have a moment: ${todo.text.charAt(0).toLowerCase()}${todo.text.slice(1)}. The full plan is in the Journal.`,
+        `When you have a moment: ${todo.text.charAt(0).toLowerCase()}${todo.text.slice(1)}.`,
       ] });
     }
   }

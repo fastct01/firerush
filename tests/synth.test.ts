@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bodyFallTake, builtTake, chopTake, strikeTake, tickTake } from '../src/engine/synth';
+import { bodyFallTake, builtTake, chopTake, crateBreakTake, crateHitTake, metalHitTake, strikeTake, tickTake, wreckTake } from '../src/engine/synth';
 
 /** A small seeded random source, so a take can be rendered twice. */
 function seeded(seed: number): () => number {
@@ -47,6 +47,7 @@ describe('modelled sounds', () => {
   for (const [name, take, seconds] of [
     ['chop', chopTake, 0.5], ['tick', tickTake, 1.3], ['strike', strikeTake, 0.4], ['building done', builtTake, 1.3],
     ['hare falling', fall(0), 0.6], ['wolf falling', fall(0.5), 0.775], ['bear falling', fall(1), 0.95],
+    ['crate hit', crateHitTake, 0.4], ['crate breaking', crateBreakTake, 1.1],
   ] as const) {
     it(`${name}: finite, peaks at 0.9 and fades out to silence`, () => {
       const x = take(48000, seeded(7));
@@ -86,4 +87,34 @@ describe('modelled sounds', () => {
     expect(strongest(0.11, 0.26)).toBe('G6');
     expect(strongest(0.3, 0.6)).toBe('C7');
   });
+});
+
+// A mutant's blow on a steel building and a building coming down (2026-12-02: the user wanted the breaking "more
+// metallic"). Each take is a little longer or shorter than the last, so they have checks of their own.
+describe('steel building sounds', () => {
+  for (const [name, take, shortest, longest, low] of [
+    ['a blow on steel', metalHitTake, 0.4, 0.48, 0.4], ['a building coming down', wreckTake, 1.75, 1.95, 0.5],
+  ] as const) {
+    it(`${name}: finite, ${shortest}-${longest} s, peaks at 0.9 and fades out to silence`, () => {
+      for (const s of [1, 2, 3]) {
+        const x = take(48000, seeded(s));
+        expect(x.length).toBeGreaterThanOrEqual(Math.round(48000 * shortest));
+        expect(x.length).toBeLessThanOrEqual(Math.round(48000 * longest));
+        let peak = 0;
+        for (const v of x) { expect(Number.isFinite(v)).toBe(true); peak = Math.max(peak, Math.abs(v)); }
+        expect(peak).toBeCloseTo(0.9, 5);
+        expect(Math.abs(x[x.length - 1])).toBeLessThan(1e-4);
+      }
+    });
+
+    it(`${name}: the same seed renders the same take, another seed a different one`, () => {
+      const a = take(48000, seeded(1));
+      expect(take(48000, seeded(1))).toEqual(a);
+      expect(take(48000, seeded(2))).not.toEqual(a);
+    });
+
+    it(`${name}: heard on small speakers, not a boom (under ${low} of it below 150 Hz)`, () => {
+      for (const s of [1, 2, 3]) expect(lowShare(take(24000, seeded(s)), 24000, 150)).toBeLessThan(low);
+    });
+  }
 });

@@ -158,3 +158,22 @@ html #hud .hud-bot #confirm button.danger {
   html #hud .dock .buildbtn .glyph { width: 36px; height: 36px; left: 0.7px; top: -0.7px; }
   html #hud .dock .roundbtn .badge { top: -10px; left: -10px; width: 20px; height: 20px; font-size: 11px; }
 }
+
+/* ---------- touch screens: the full-size dock, not the narrow-window one ----------
+   (the user, 2026-12-02: "make this bottom panel on iphone just a bit bigger"). A phone held upright is under the
+   640px breakpoint above, which shrinks the dock to 154 x 70; for a thumb it goes back to the casing's own 174 x 78
+   (buttons 58), drawn 1:1. Only #hud.touch: the narrow desktop window keeps the small dock. */
+@media (max-width: 640px) {
+  html #hud.touch .dock.surface {
+    --dk-btn: 58px; --dk-band: 6px; --dk-sink: 3px;
+    gap: 17px; padding: 7px 14px 7px 21px;
+    border-image-width: 35px 117px 51px 70px;
+    border-image-outset: 5px 5px 5px 10px;
+  }
+  html #hud.touch .dock .bagbtn .glyph { width: 32px; height: 32px; }
+  html #hud.touch .dock .buildbtn .glyph { width: 40px; height: 40px; left: 0.8px; top: -0.8px; }
+  html #hud.touch .dock .roundbtn .badge { top: -11px; left: -11px; width: 22px; height: 22px; font-size: 12px; }
+  /* 4px lower (the user, 2026-12-02: "bring the panel like 4 pixels down on mobile"): moved, not re-laid-out, so the
+     panels and the build confirm row above it stay where they are. */
+  html #hud.touch .dock.surface { position: relative; top: 4px; }
+}

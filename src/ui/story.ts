@@ -18,7 +18,7 @@ import { ACT_TOUCH, CONTROLS } from './controls';
 export interface StorySeen {
   /** Tiles walked by whoever the player controls. */
   walked: number;
-  /** A panel was opened while this step was on show ('people', 'journal'). */
+  /** A panel was opened while this step was on show ('people'). */
   did(what: string): boolean;
 }
 
@@ -28,7 +28,7 @@ export interface StoryStep {
   chapter: number;
   /** UI icon name (kit.ts turns it into an image). */
   icon: string;
-  /** Show the card as plain text, without the icon ring and the step counter (the Journal still uses `icon`). */
+  /** Show the card as plain text, without the icon ring and the step counter. */
   noMedal?: boolean;
   /** What to do, in a few words. */
   title: (g: Game) => string;
@@ -54,7 +54,6 @@ const built = (g: Game, type: string): number => {
   for (const b of g.world.buildings.values()) if (b.built && b.type === type) n++;
   return n;
 };
-const site = (g: Game, type: string): boolean => g.sites.some((b) => b.type === type);
 const cost = (type: 'tent' | 'greenhouse' | 'watchtower' | 'wall'): string => {
   const c = BUILDINGS[type].cost;
   return [c.wood ? `${c.wood} wood` : '', c.cash ? `$${c.cash}` : ''].filter(Boolean).join(' and ');
@@ -103,12 +102,10 @@ export const STORY: StoryStep[] = [
   },
   {
     id: 'tent', chapter: 0, icon: 'icon_bed',
-    title: () => 'Build a Tent',
-    text: (g) => site(g, 'tent')
-      ? (CONTROLS.touch ? `The site is marked. Stand beside it and ${ACT_TOUCH} to hammer it together.` : 'The site is marked. Tap it, or stand beside it and press E, and you hammer it together.')
-      : `Press the hammer, pick the Tent (${cost('tent')}) and place it near the furnace, so you do not sleep in the snow.`,
+    title: () => 'Build a Cabin',
+    text: () => `Press the hammer, pick the Cabin (${cost('tent')}) and place it near the furnace, so you do not sleep in the snow.`,
     done: (g) => g.housing > 0,
-    covers: ['no-roof', 'site'],
+    covers: ['no-roof'],
   },
   // ---- Chapter 2: Hold the camp --------------------------------------------------------------
   {
@@ -141,11 +138,9 @@ export const STORY: StoryStep[] = [
   {
     id: 'tower', chapter: 1, icon: 'icon_tools',
     title: () => 'Build a Watchtower',
-    text: (g) => site(g, 'watchtower')
-      ? 'The Watchtower is going up. Once it stands it shoots at any mutant in range, by itself.'
-      : `You cannot fight them all by hand for long. A Watchtower (${cost('watchtower')}) shoots every mutant in range by itself; the trader pays for it, and its levels cost dollars alone, without end.`,
+    text: () => `You cannot fight them all by hand for long. A Watchtower (${cost('watchtower')}) shoots every mutant in range by itself; the trader pays for it, and its levels cost dollars alone, without end.`,
     done: (g) => built(g, 'watchtower') > 0,
-    covers: ['wave-tower', 'site'],
+    covers: ['wave-tower'],
   },
   {
     id: 'walls', chapter: 1, icon: 'icon_hammer',
@@ -153,7 +148,7 @@ export const STORY: StoryStep[] = [
     text: () => `Walls hold the mutants back while the tower shoots. Place ${WALLS} or more between the forest and the furnace (${cost('wall')} each). A Gate lets people through.`,
     progress: (g) => [Math.min(WALLS, built(g, 'wall')), WALLS],
     done: (g) => built(g, 'wall') >= WALLS,
-    covers: ['wave-walls', 'site'],
+    covers: ['wave-walls'],
   },
   // The tutorial ends with chapter 2 (the user, 2026-11-30: "make sure that tutorial ends on chapter 2"); after it the
   // card shows each day's goals. The old chapters 3 (Company) and 4 (The long winter) are gone.
@@ -176,9 +171,6 @@ export interface StoryView {
   progress: [number, number] | null;
   urgent: boolean;
 }
-
-/** One line of the Journal's story page. */
-export interface StoryLine { step: StoryStep; state: 'done' | 'now' | 'ahead'; title: string; text: string }
 
 /**
  * Follows one game through the story. Steps are finished strictly in order; one the player has
@@ -288,16 +280,5 @@ export class Story {
       text: wave ? `Mutated animals attack again in ${mmss(g.attackIn)}.` : 'Hold on until dawn.',
       step: 0, steps: 0, progress: [got, today.goals.length], urgent: false,
     };
-  }
-
-  /** The whole story for the Journal: what is done, what is on now, and what is still ahead. */
-  lines(g: Game): StoryLine[] {
-    const now = this.shown;
-    return STORY.map((step) => ({
-      step,
-      state: this.finished.has(step.id) ? 'done' : step.id === now ? 'now' : 'ahead',
-      title: step.title(g),
-      text: step.text(g),
-    }));
   }
 }

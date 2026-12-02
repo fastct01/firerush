@@ -1,0 +1,9 @@
+{
+  "appId": "com.firerush.game",
+  "appName": "Firerush",
+  "webDir": "dist",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#0d0714"
+  }
+}

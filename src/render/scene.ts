@@ -1636,9 +1636,10 @@ export class SceneRenderer {
   }
 
   /**
-   * The redesigned palisade (steel panels on a battered concrete slab, a post every tile): the segment along x or y is
-   * cut at the tile's centre into the halves towards its neighbours (as the pack fence was), a post stands on every
-   * tile, and a visible loose end (+x, +y) gets the slab's end face. A lone tile is one whole segment.
+   * The redesigned palisade (steel panels on a battered concrete slab): the segment along x or y is cut at the tile's
+   * centre into the halves towards its neighbours (as the pack fence was), and a visible loose end (+x, +y) gets the
+   * slab's end face. A lone tile is one whole segment. No post (pillar) on the tiles since 2026-12-01 (the user: "for
+   * palisade remove the pillar"); bld_wall_post / _m stay in the atlas, unused.
    */
   private pushWall(x: number, y: number, W: boolean, E: boolean, N: boolean, S: boolean, tint: number): void {
     const fx = this.f('bld_wall_x');
@@ -1650,7 +1651,6 @@ export class SceneRenderer {
     const xn = isoX(x + 0.5, y);
     const yn = isoY(x + 0.5, y);
     const d = x + y + 1;
-    const alongY = (N || S) && !(W || E);
     if (!W && !E && !N && !S) {
       this.pushCrop(d, fx, xs, ys, 0, 1, tint);
       this.at('bld_wall_x_end', x + 1, y + 0.5, 0.31, tint);
@@ -1661,7 +1661,6 @@ export class SceneRenderer {
     if (S) this.pushCrop(d + 0.25, fy, xn, yn, 0, cy, tint);
     if (W && !E && !N && !S) this.at('bld_wall_x_end', x + 0.5, y + 0.5, 0.31, tint);
     if (N && !S && !W && !E) this.at('bld_wall_y_end', x + 0.5, y + 0.5, 0.31, tint);
-    this.at(alongY ? 'bld_wall_post_m' : 'bld_wall_post', x + 0.5, y + 0.5, 0.3, tint);
   }
 
   // ---- ground decals ------------------------------------------------------------------------------

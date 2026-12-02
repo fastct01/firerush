@@ -75,9 +75,8 @@
 #hud .sheet .card:hover { background: var(--grain), linear-gradient(180deg, #a67550, #8b5f3b); }
 #hud .sheet .card.sel { box-shadow: 0 3px 0 var(--ink-line), inset 0 0 0 3px #ffd27a; }
 #hud .inspect h2 { background: var(--grain), var(--woodtone-lit); border-radius: 6px; box-shadow: inset 0 0 0 2px var(--ink-line), inset 0 4px 0 rgba(255, 230, 190, 0.25); }
-#hud .row, #hud .jstep, #hud table.vt td, #hud table.vt th { border-bottom-color: rgba(28, 14, 4, 0.4); }
+#hud .row, #hud table.vt td, #hud table.vt th { border-bottom-color: rgba(28, 14, 4, 0.4); }
 #hud .note { background: rgba(28, 14, 4, 0.25); border: 2px solid rgba(28, 14, 4, 0.45); border-left-width: 5px; border-radius: 6px; }
-#hud .jstep.now { background: rgba(255, 214, 160, 0.1); border-color: rgba(255, 210, 122, 0.55); border-radius: 8px; }
 /* Section titles: plain words in gold, not spaced-out capitals. */
 #hud .sheet h3 { color: var(--accent-hi); text-transform: none; letter-spacing: 0.3px; font-size: 16px; }
 #hud .sheet .trade .btns { background: transparent; }

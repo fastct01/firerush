@@ -1390,6 +1390,44 @@ def textured_wood_icon(src):
     return out
 
 
+WOOD_PICTURE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'icon-source', 'wood.png')
+
+
+def user_wood_icon(path=WOOD_PICTURE, size=128, pad=8):
+    """The wood icon since 2026-12-02: the user's own picture of three cut logs ("I want this to be the new default
+    picture for wood everywhere"), kept as tools/icon-source/wood.png, a crop of their mock-up: the logs on a violet
+    panel, with a violet contact shadow under them and a bit of the steel frame round it. The logs are cut out: the wood
+    is the warm browns and tans (red well over blue; the panel is violet, the frame grey), and their dark outline is
+    drawn again round it at the width the picture's own outline has where it meets the panel (so it stays even along
+    the bottom, where in the picture it runs into the shadow); inside that the picture's own pixels, the panel or
+    shadow left there painted the outline's colour. Fitted into size x size with `pad` round it, like the pack's icons."""
+    import numpy as np
+    panel_c = np.array([69, 32, 87])
+    ink = np.array([30, 17, 27])
+    a = np.asarray(Image.open(path).convert('RGB')).astype(int)
+    h, w, _ = a.shape
+    panel = np.abs(a - panel_c).sum(2) < 45
+    wood = (a.max(2) > 80) & ~panel & (a[..., 0] - a[..., 2] > 50)
+    # distance to the wood (pixels, up to R), from shifted copies
+    R = 22
+    d = np.full((h, w), 99.0)
+    pw = np.pad(wood, R)
+    for dx, dy in sorted(((x, y) for x in range(-R, R + 1) for y in range(-R, R + 1) if x * x + y * y <= R * R), key=lambda o: o[0] ** 2 + o[1] ** 2):
+        far = (dx * dx + dy * dy) ** 0.5
+        d[pw[R + dy:R + dy + h, R + dx:R + dx + w] & (d > far)] = far
+    t = float(np.median(d[panel & (d < 30)])) - 0.5  # the outline's width where the panel meets it
+    alpha = np.clip(t + 0.5 - d, 0, 1)
+    shadow = (a.max(2) < 60) & (a[..., 2] - a[..., 1] >= 20)
+    rgb = np.where(((panel | shadow) & (alpha > 0))[..., None], ink, a)
+    im = Image.fromarray(np.dstack([rgb, alpha * 255]).round().astype('uint8'), 'RGBA')
+    im = im.crop(im.getbbox())
+    k = (size - 2 * pad) / max(im.size)
+    im = im.convert('RGBa').resize((round(im.width * k), round(im.height * k)), Image.LANCZOS).convert('RGBA')  # premultiplied
+    out = Image.new('RGBA', (size, size), (0, 0, 0, 0))
+    out.alpha_composite(im, ((size - im.width) // 2, (size - im.height) // 2))
+    return out
+
+
 # ---- scenery derived from the pack's sprites ----------------------------------------------------
 
 def _weather(im, colour=0.5, bright=0.82):

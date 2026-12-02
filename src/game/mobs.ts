@@ -98,7 +98,7 @@ export interface MobDef {
   /** Food its carcass gives to whoever kills it by hand (the settlement scenario; the campaign rolls CAMPAIGN.meatChance for one piece). */
   meat: number;
   traits: readonly TraitId[];
-  /** What the player needs to know, for the journal. */
+  /** What the player needs to know (shown in the log when one first appears). */
   note: string;
   /** What stops it. */
   answer: string;

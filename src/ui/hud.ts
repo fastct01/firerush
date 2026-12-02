@@ -1,27 +1,24 @@
 import type { App } from '../main';
-import { ARMOUR, BUILDINGS, BUILD_MENU, CAMPAIGN, HERO, FURNACE_LEVELS, MAX_LEVEL, RAID, RESOURCE_KEYS, STOCKPILE_BOOST, SURVIVOR, WEAPONS, WEAPON_IDS, WEAPON_LINES, type BuildingType, type ResourceKey, type WeaponDef, type WeaponId } from '../game/config';
+import { ARMOUR, BUILDINGS, BUILD_MENU, CAMPAIGN, CARRY, FURNACE_LEVELS, MAX_LEVEL, RAID, RESOURCE_KEYS, SPEED, STOCKPILE_BOOST, WEAPONS, WEAPON_IDS, WEAPON_LINES, type BuildingType, type ResourceKey, type WeaponDef, type WeaponId } from '../game/config';
 import { RULES } from '../game/defences';
-import { RELIC_POOL } from '../game/game';
 import { maxHp } from '../game/world';
 import { spriteImage } from '../render/atlas';
 import { CARD_PARTS, COST_ICON, RES_ICON, composeImage, ic, installSkin, ui } from './kit';
 import { ReminderDeck } from './reminders';
-import { CHAPTERS, Story } from './story';
+import { Story } from './story';
 import { CONTROLS } from './controls';
-import { COLD_FRONTS, upcomingFronts } from '../game/weather';
+import { upcomingFronts } from '../game/weather';
 import { QUALITY_LEVELS } from '../perf/quality';
 import type { BenchResult } from '../perf/benchmark';
 import type { VerifyRow } from '../perf/verify';
 
-type Sheet = 'build' | 'people' | 'tasks' | 'bag' | 'trade' | null;
+type Sheet = 'build' | 'people' | 'bag' | 'trade' | null;
 
 const fmt = (n: number): string => (n >= 10000 ? `${(n / 1000).toFixed(1)}K` : `${Math.floor(n)}`);
 const temp = (t: number): string => `${t >= 0 ? '+' : ''}${t.toFixed(0)}°C`;
 const costText = (c: Partial<Record<ResourceKey, number>>): string =>
   (Object.entries(c) as [ResourceKey, number][]).map(([k, v]) => `<span>${ic(COST_ICON[k])}${v}</span>`).join('') || 'free';
 const RES_NAME: Record<ResourceKey, string> = { food: 'Food', wood: 'Wood', coal: 'Coal', iron: 'Iron', cash: 'Coins' };
-/** mm:ss for a countdown in real seconds. */
-const mmss = (sec: number): string => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
 /** What a floating "+1 wood" shows as its icon. */
 /** Notices about the mutants get the paw icon. */
 const BEAST = /wolf|wolves|bear|boar|fox|twinjaw|raven|musk ox|mammoth|brute|fume|worm|mutant|pack|attack|straggler|Den Mother|Old White|Matriarch|Drummer|Plume/i;
@@ -42,6 +39,8 @@ const stat = (icon: string, body: string, cls = ''): string => `<div class="stat
 const absUrl = (u: string): string => new URL(u, document.baseURI).href;
 /** How many level badges there are (public/assets/ui/lv_badge_1..N.png, tools/pack_extras.py LEVEL_BADGES). */
 const LEVEL_BADGES = 10;
+/** How long the "Take to … Storage" chip stays over the hero each time it comes up (ms; the user, 2026-12-02). */
+const TAKE_MS = 5000;
 /** The player's name, asked at the start of each game (Hud.askName): kept for next time under this key, this long at most. */
 const NAME_KEY = 'firerush.name';
 const NAME_MAX = 14;
@@ -110,7 +109,11 @@ export class Hud {
   private urgentUp = false;
   private dangerUp = false;
   private chipUp = false;
-  /** The pop-ups on the left (reminder nudges and game-log toasts). Off: the log still goes to the Journal. */
+  /** The "Take to … Storage" chip over the hero shows for TAKE_MS once per load, then goes (heroPrompt): the load it
+   *  was shown for, and when it first came up for it (0: not yet). */
+  private takeKey = '';
+  private takeSince = 0;
+  /** The pop-ups on the left (reminder nudges and game-log toasts). Off: the log still keeps them. */
   showReminders = false;
   /** The starter story: which step the card shows, and the "done" flourish between two steps. */
   private story = new Story();
@@ -124,7 +127,6 @@ export class Hud {
   private storyGist = '';
   private storyOpenUntil = 0;
   private storyPinned = false;
-  private journalTab: 'story' | 'plan' | 'log' = 'story';
   /** The Character panel: the tab that is open, and the weapon picked in the shop (to read about before buying). */
   // It opens on the Inventory every time (the user asked, 2026-11-29), except from the beds chip, which opens the Crew.
   private charTab: 'gear' | 'inv' | 'crew' = 'inv';
@@ -305,8 +307,6 @@ export class Hud {
         break;
       }
       case 'control': if (!g.campaign) { app.issue({ t: 'control', id: Number(v) }); app.follow = true; } break; // no switching in the campaign for now
-      case 'tasks': this.toggleSheet('tasks'); break;
-      case 'jtab': this.journalTab = v as 'story' | 'plan' | 'log'; break;
       case 'story': this.storyTap(); break;
       case 'nameGo': this.takeName(); break;
       case 'people': this.toggleSheet('people'); break;
@@ -318,6 +318,8 @@ export class Hud {
       case 'gearPick': this.gearSel = v as WeaponId; break;
       case 'gearBuy': app.issue({ t: 'weapon', id: v as WeaponId }); break;
       case 'armour': app.issue({ t: 'armour' }); break;
+      case 'carry': app.issue({ t: 'carry' }); break;
+      case 'speed': app.issue({ t: 'speed' }); break;
       case 'level': app.issue({ t: 'furnace', level: g.furnaceLevel + Number(v) }); break;
       case 'assign': app.issue({ t: 'assign', id: Number(el.dataset.id), delta: Number(v) }); break;
       case 'toggle': app.issue({ t: 'toggle', id: Number(v) }); break;
@@ -369,7 +371,6 @@ export class Hud {
     // The backpack (and P) open the Character panel on its Inventory, whatever tab it was left on.
     if (this.sheet === 'people' && was !== 'people') this.charTab = 'inv';
     // The story has steps that are simply "open this panel".
-    if (this.sheet === 'tasks') this.story.note('journal');
     if (this.sheet === 'people' && (this.charTab === 'crew' || !this.app.game.campaign)) this.story.note('people');
     if (this.sheet) this.app.select(0);
     if (this.sheet !== 'build' && s !== null && this.app.buildType) this.app.setBuildType(null);
@@ -501,7 +502,7 @@ export class Hud {
       }
       else if (this.lvlSig !== lvl) { this.lvlSig = lvl; lvlRow.innerHTML = lvl; lvlRow.title = `${have} of ${need} kills to level ${g.level + 1}. ${tip}`; }
       // No attack chips (the user asked, 2026-11-27/28): neither the countdown to the next wave ("A pack
-      // of 5 in 1:55", which the Journal still has) nor "Under attack: 3 mutants left" during one. No "Trader at the
+      // of 5 in 1:55") nor "Under attack: 3 mutants left" during one. No "Trader at the
       // stall until 17:00" chip either (the user, 2026-11-30: "remove this"): you find him at his stall.
     }
     if (this.touch && !g.campaign && this.touchLvlSig) { this.touchLvlSig = ''; this.els.heroCard.innerHTML = ''; } // no level outside the campaign
@@ -531,6 +532,9 @@ export class Hud {
     badge(this.els.peopleDot, NUMBER_BADGES ? peopleTodo : 0);
     this.els.confirm.classList.toggle('hidden', !(app.buildType && app.touchGhost));
     this.root.classList.toggle('panel-open', !!this.sheet || !!app.selected);
+    // The game is over (the hero died, the furnace fell, or the days were survived): the top panel goes, it has nothing
+    // left to say under the end card (the user, 2026-12-02). "Keep playing" after a win brings it back.
+    this.root.classList.toggle('ended', g.status !== 'playing' && !app.bench);
     // While the mutants attack, the biohazard badge on the top-left card lights red (inc/vitals.css).
     this.root.classList.toggle('raid', g.raid.active);
     // The rotate button for whatever turns while placing: the gate pair, and the buildings with BuildingDef.turns (orient.ts).
@@ -603,14 +607,14 @@ export class Hud {
 
   /**
    * The story card under the status chips: the one thing to do next, as a title only (its sentence on
-   * why and how is in the Journal; see story.ts). Finishing a step shows a short silent "done" card that fades away by itself before the next one slides
+   * why and how is in story.ts). Finishing a step shows a short silent "done" card that fades away by itself before the next one slides
    * in. After the starter story it carries on with today's goal from the plan.
    */
   private storyCard(): void {
     const app = this.app;
     const g = app.game;
     const el = this.els.story;
-    if (this.storyGame !== g) { this.story = new Story(); this.storyGame = g; this.storyKey = ''; this.storyFlashUntil = 0; this.storyPinned = false; this.journalTab = 'story'; }
+    if (this.storyGame !== g) { this.story = new Story(); this.storyGame = g; this.storyKey = ''; this.storyFlashUntil = 0; this.storyPinned = false; }
     const now = performance.now();
     const idle = !!app.bench || !this.els.modal.classList.contains('hidden');
     const v = idle ? null : this.story.view(g);
@@ -654,7 +658,7 @@ export class Hud {
     const set = (sel: string, text: string) => { const e = el.querySelector(sel)!; if (e.textContent !== text) e.textContent = text; };
     set('.st-kicker', v.kicker);
     set('.st-title', v.title);
-    // No body text under the title (the user had it removed, 2026-11-28); the Journal still has the full advice.
+    // No body text under the title (the user had it removed, 2026-11-28).
     // A step that counts something (logs chopped, walls placed) shows it as a bar.
     const bar = el.querySelector('.st-bar') as HTMLElement;
     const counted = v.kind === 'story' && v.progress;
@@ -934,21 +938,31 @@ export class Hud {
     this.els.tzAct.classList.toggle('hidden', !zones);
     if (!s || s.inside || app.bench) { el.classList.add('hidden'); return; }
     let text = '';
-    const max = HERO.woodStackMax;
+    const max = g.woodMax;
     const load = `${s.woodStack ? `${ic('icon_wood')}${s.woodStack} / ${max} ` : ''}${s.meatStack ? `${ic('icon_meat_stack')}${s.meatStack} ` : ''}`;
     // Meat goes to the Meat Storage (raw, in the campaign: the furnace cooks it from there by itself).
     // Short (the user, 2026-11-28): where it goes, no more.
     const where = s.woodStack && s.meatStack ? 'Take to the stores' : s.woodStack ? 'Take to Wood Storage' : 'Take to Meat Storage';
+    let take = ''; // "Take to … Storage", shown for TAKE_MS from when it comes up (below)
     if (s.task === 'Chopping' || s.task === 'Mining coal') text = load;
     // No "Fighting…" over his head in a fight (the user, 2026-11-30: "remove the fighting element above when fighting"),
     // nor "Smashing…" while he breaks a crate, sign or drum (the user, 2026-11-30: "remove the smashing notification").
     else if (s.task === 'Fighting' || s.task === 'Smashing') text = '';
     else if (s.task && s.task !== 'Frostbitten' && s.task !== 'Swinging') text = `${s.task}…`;
     // Arms full says the same, plainly (the user, 2026-12-01: "just say take to wood storage").
-    else if (s.woodStack >= max) text = `${load}Take to Wood Storage`;
-    else if (load && !g.heroTarget) text = `${load}${where}`;
+    // Each "Take to …" lasts 5 s from when it comes up, then goes (the user, 2026-12-02); picking up more, filling his
+    // arms or adding meat brings it back for another 5 s.
+    else if (s.woodStack >= max) take = `${load}Take to Wood Storage`;
+    else if (load && !g.heroTarget) take = `${load}${where}`;
     // The key and the words only: no icon beside the text (the user, 2026-12-01: "remove any icon next to the text").
     else if (g.heroTarget) text = `<kbd>E</kbd>${g.heroTarget.label}`;
+    // One showing per load: the clock starts the first time the chip is actually up for what he carries now (not while
+    // he is still chopping, nor again after a tree's prompt hid it for a moment) and restarts only when the load changes;
+    // after TAKE_MS it gives way to the E prompt, if there is one, or to nothing.
+    const takeKey = `${s.woodStack}:${s.meatStack}`;
+    if (takeKey !== this.takeKey) { this.takeKey = takeKey; this.takeSince = 0; }
+    if (take && !this.takeSince) this.takeSince = performance.now();
+    if (take) text = performance.now() - this.takeSince < TAKE_MS ? take : g.heroTarget ? `<kbd>E</kbd>${g.heroTarget.label}` : '';
     if (!text) { el.classList.add('hidden'); return; }
     const [x, y] = app.camera.tileToScreen(s.x, s.y, 1.9);
     el.classList.remove('hidden');
@@ -962,7 +976,7 @@ export class Hud {
     const fresh = ev.filter((e) => e.seq > this.lastSeq);
     if (!fresh.length) return;
     this.lastSeq = fresh[fresh.length - 1].seq;
-    // One notice at a time: the newest replaces the one before (all of them are kept in the Journal),
+    // One notice at a time: the newest replaces the one before (all of them are kept in the game's log),
     // and none while an urgent reminder or a danger chip is the pop-up on screen.
     if (!this.showReminders || this.urgentUp || this.dangerUp) return;
     const e = fresh[fresh.length - 1];
@@ -1011,22 +1025,6 @@ export class Hud {
 
   // ---- sheets ---------------------------------------------------------------------------------
 
-  /** Objectives of the settlement scenario (the campaign has its day-by-day plan instead). */
-  objectives(): { text: string; done: boolean }[] {
-    const g = this.app.game;
-    const next = upcomingFronts(g.time)[0];
-    const has = (t: BuildingType) => [...g.world.buildings.values()].some((b) => b.type === t);
-    return [
-      { text: 'Build a Coal Mine on a coal seam (dark ground)', done: has('mine') },
-      { text: 'Build a Lumber Camp next to the forest', done: has('sawmill') },
-      { text: `House everyone (${g.housing}/${g.alive.length} beds)`, done: g.housing >= g.alive.length },
-      { text: 'Build a Fire Barrel near a cold workplace (needs iron from the mine)', done: has('heater') },
-      { text: 'Shield homes from the wind with palisades or Log Cabins', done: has('wall') || has('cabin') },
-      ...(next ? [{ text: `Survive "${next.name}" (day ${Math.floor(next.start) + 1}–${Math.ceil(next.end)})`, done: false }] : []),
-      { text: `Survive ${g.daysToSurvive} days (day ${Math.min(g.day, g.daysToSurvive)})`, done: g.status === 'won' },
-    ];
-  }
-
   /**
    * The panels' close key sits on the frame's edge, over its top-right corner (the user, 2026-11-30: "put this cross
    * on the edge"). Inside the panel the scrolling box would clip it at the frame's inner edge, so it is a sibling
@@ -1051,11 +1049,11 @@ export class Hud {
     const el = this.els.sheet;
     if (!this.sheet) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
-    // Which panel this is, for its own look (src/ui/skin/*.css): build, people, tasks, bag (settings) or trade.
+    // Which panel this is, for its own look (src/ui/skin/*.css): build, people, bag (settings) or trade.
     el.dataset.sheet = this.sheet;
     if (this.sheet === 'trade') { this.renderTrade(el); return; }
     if (el.dataset.kind === 'trade') { el.dataset.kind = ''; this.sheetSig = ''; }
-    const html = this.sheet === 'build' ? this.buildSheet() : this.sheet === 'people' ? this.charSheet() : this.sheet === 'tasks' ? this.tasksSheet() : this.bagSheet();
+    const html = this.sheet === 'build' ? this.buildSheet() : this.sheet === 'people' ? this.charSheet() : this.bagSheet();
     if (html !== this.sheetSig) { el.innerHTML = html; this.sheetSig = html; }
   }
 
@@ -1144,7 +1142,7 @@ export class Hud {
     const todo = Math.max(0, g.alive.length - g.housing) + Math.min(idle, open);
     // Each tab has its glyph (.gl-*: drawn in src/ui/skin/inc/character.css, the cold.inc skin, 2026-11-29).
     const seg = (k: string, glyph: string, label: string) => `<button data-a="ctab" data-v="${k}" class="${this.charTab === k ? 'on' : ''}"><i class="gl gl-${glyph}"></i><span>${label}</span></button>`;
-    // The Upgrades are the shop alone, as wide as the panel: no hero card telling you about yourself again
+    // The Weapons (the shop) is its list alone, as wide as the panel: no hero card telling you about yourself again
     // (the user asked, 2026-11-29). The Base tab (the camp; "Crew" until the user renamed it, 2026-11-29) is its
     // lists alone too: its card of the camp's numbers went (the user, 2026-11-30: "remove this from base").
     const body = this.charTab === 'gear' ? `<div class="dossier solo"><section class="dpage">${this.gearPage()}</section></div>`
@@ -1154,7 +1152,9 @@ export class Hud {
     // footer bar of lights and stripes under it all. Styled by src/ui/skin/inc/character.css.
     // No "Character" title (the user, 2026-11-29: "remove this character sign"): the header keeps its stripes and the close button.
     const head = `<h2 class="ch-head notitle"><i class="ch-stripes"></i><button class="close" data-a="close" aria-label="Close">${ic('icon_close')}</button></h2>`;
-    return `${head}<div class="jtabs">${seg('inv', 'bag', 'Inventory')}${seg('gear', 'tools', 'Upgrades')}${seg('crew', 'antenna', `Base${NUMBER_BADGES && todo ? ` <i>${todo}</i>` : ''}`)}</div>`
+    // "Upgrades" (the weapon shop) is "Weapons" now (the user, 2026-12-02). The hero's own upgrades (carry, armour, speed)
+    // are on the Inventory, not a tab of their own (the user, 2026-12-02: "upgrades should be in inventory tab").
+    return `${head}<div class="jtabs">${seg('inv', 'bag', 'Inventory')}${seg('gear', 'axe', 'Weapons')}${seg('crew', 'antenna', `Base${NUMBER_BADGES && todo ? ` <i>${todo}</i>` : ''}`)}</div>`
       + `<div class="ch-page" data-ctab="${this.charTab}">${body}</div><div class="ch-foot"><i class="l"></i><i class="m"></i><i class="r"></i></div>`;
   }
 
@@ -1193,14 +1193,10 @@ export class Hud {
       ${slot('icon_meat_stack_cooked', 'Cooked meat', `<span>In the food store</span><span><b>+${CAMPAIGN.eat.heal}</b> health a piece</span><span class="more">ends the hunger of a missed meal</span>`, `<b>${food}</b><i>/ ${g.capacity('food')}</i>`, eat, `sel ${food < 1 ? 'cant' : ''}`)}
       ${slot('icon_meat_stack', 'Raw meat', `on your back · <b>${g.raw}</b> at the Meat Storage`, `<b>${raw}</b>`, '', raw + g.raw < 1 ? 'cant' : '')}
       ${slot('icon_wood', 'Logs', 'on your back', `<b>${logs}</b>`, '', logs < 1 ? 'cant' : '')}</div>`;
-    // Cooked pieces still on the furnace are not in the store yet: say where they are.
-    const ready = g.grill > 0 ? ` ${g.grill} cooked ${g.grill === 1 ? 'piece is' : 'pieces are'} waiting on the furnace: tap it to collect ${g.grill === 1 ? 'it' : 'them'}.` : '';
-    const note = st === 'empty' ? (g.grill > 0 ? '' : raw > 0 ? 'There is none in store yet: the meat on your back is raw. Drop it at the Meat Storage and the lit furnace cooks it.' : g.raw > 0 ? (g.furnaceLit ? 'There is none in store yet: the furnace is cooking what is at the Meat Storage.' : 'There is none in store: light the furnace to cook the raw meat at the Meat Storage.') : 'There is none in store. Hunt, then drop the meat at the Meat Storage.')
-      : st === 'full' ? 'You are in full health and not hungry, so it keeps for later.'
-        : st === 'wait' ? 'You are still chewing.' : '';
-    // Only what needs saying now: the row above already says what a piece is for.
-    const say = `${ready} ${note}`.trim();
-    if (say) page += `<div class="desc"><i class="gl gl-info"></i><span>${say}</span></div>`;
+    // No line of advice under the list (the user, 2026-12-02: "remove this", of "There is none in store. Hunt, ..."):
+    // the greyed Eat key and the counts say it.
+    // Under what you have, what you can make of yourself: the hero's upgrades (the user, 2026-12-02).
+    page += `<h3 class="grp">Upgrades</h3>${this.upgradesPage()}`;
     return [stats, page];
   }
 
@@ -1229,13 +1225,39 @@ export class Hud {
         <span class="tile">${ic(d.icon, 'gear')}</span><span class="grow"><span class="nm">${d.name}</span><span class="sub">${weaponBrief(d)}</span></span><span class="act">${act}</span></div>`;
     };
     const line = (l: 'axe' | 'bow') => `<h3 class="grp">${WEAPON_LINES[l].name}</h3><div class="rows">${WEAPON_IDS.filter((id) => WEAPONS[id].line === l).map(row).join('')}</div>`;
-    // The armour, once the hero card's button: the next level, what a level does, its price and Buy.
-    const next = g.armour + 1;
-    const can = g.resources.cash >= g.armourCost;
-    const armour = `<h3 class="grp">Armour</h3><div class="rows"><div class="row item armour ${can ? '' : 'cant'}" title="${g.armour ? `You wear armour level ${g.armour}.` : 'You wear no armour yet.'} The trader pays in dollars, and so do the big mutants, leaders and bosses.">
-      <span class="tile">${ic('icon_armour', 'gear')}</span><span class="grow"><span class="nm">Armour ${next}</span><span class="sub"><span><b>${Math.round((1 - 1 / ARMOUR.per) * 100)}%</b> less from every bite</span></span></span>
-      <span class="act"><span class="cost"><span${can ? '' : ' class="lack"'}>${ic(COST_ICON.cash)}${g.armourCost}</span></span><button class="primary buy" data-a="armour" title="Buy armour level ${next}" ${can ? '' : 'disabled'}>Buy</button></span></div></div>`;
-    return line('axe') + line('bow') + armour;
+    // Weapons alone: the armour is an upgrade, on the Inventory tab (the user, 2026-12-02).
+    return line('axe') + line('bow');
+  }
+
+  /**
+   * The hero's own upgrades (on the Inventory tab, under its items; the user, 2026-12-02: "add character upgrades like maximum wood carry
+   * amount, armour and speed"): a row each with what the next level brings, its price in dollars and Buy. Carry and
+   * speed stop at their last level (Max); the armour goes on. inventoryPage puts its "Upgrades" heading over it.
+   */
+  private upgradesPage(): string {
+    const g = this.app.game;
+    const paid = 'The trader pays in dollars, and so do the big mutants, leaders and bosses.';
+    const row = (key: 'carry' | 'armour' | 'speed', icon: string, name: string, sub: string, cost: number | null, tip: string): string => {
+      const can = cost !== null && g.resources.cash >= cost;
+      const act = cost === null ? `<span class="state">${ic('icon_check')}Max</span>`
+        : `<span class="cost"><span${can ? '' : ' class="lack"'}>${ic(COST_ICON.cash)}${cost}</span></span><button class="primary buy" data-a="${key}" title="Buy ${name}" ${can ? '' : 'disabled'}>Buy</button>`;
+      return `<div class="row item perk ${key} ${cost === null ? 'max' : can ? '' : 'cant'}" title="${tip}${cost === null ? '' : ` ${paid}`}">
+        <span class="tile">${ic(icon, 'gear')}</span><span class="grow"><span class="nm">${name}</span><span class="sub">${sub}</span></span><span class="act">${act}</span></div>`;
+    };
+    const fact = (n: string, text: string) => `<span><b>${n}</b> ${text}</span>`;
+    const now = (n: string) => `<span>now <b>${n}</b></span>`;
+    const cMax = g.carryCost === null;
+    const carry = row('carry', 'icon_wood', `Wood carry ${cMax ? g.carryLevel : g.carryLevel + 1}`,
+      cMax ? fact(`${g.woodMax}`, 'logs to a stack') : fact(`${g.woodMax + CARRY.per}`, 'logs to a stack') + now(`${g.woodMax}`),
+      g.carryCost, `You carry up to ${g.woodMax} logs at a time.`);
+    const armour = row('armour', 'icon_armour', `Armour ${g.armour + 1}`, fact(`${Math.round((1 - 1 / ARMOUR.per) * 100)}%`, 'less from every bite'),
+      g.armourCost, g.armour ? `You wear armour level ${g.armour}.` : 'You wear no armour yet.');
+    const sMax = g.speedCost === null;
+    const pct = (lv: number) => `+${Math.round(SPEED.per * 100 * lv)}%`;
+    const speed = row('speed', 'icon_stamina', `Speed ${sMax ? g.speedLevel : g.speedLevel + 1}`,
+      sMax ? fact(pct(g.speedLevel), 'faster on foot') : fact(pct(g.speedLevel + 1), 'faster on foot') + (g.speedLevel ? now(pct(g.speedLevel)) : ''),
+      g.speedCost, g.speedLevel ? `You are ${pct(g.speedLevel)} faster on foot, walking and running.` : 'Walking and running alike.');
+    return `<div class="rows">${carry}${armour}${speed}</div>`;
   }
 
   /**
@@ -1269,66 +1291,13 @@ export class Hud {
       const jobT = s.jobId ? g.world.buildings.get(s.jobId)?.type : undefined;
       const look = me ? 'char_hero' : jobT === 'sawmill' ? 'char_lumberjack' : jobT === 'cookhouse' || jobT === 'meatrack' ? 'char_hunter' : jobT === 'mine' ? 'char_survivor' : 'char_villager';
       page += `<div class="row person"><span class="tile"><img class="mini" src="${this.portrait(look)}" alt=""></span>
-        <span class="grow"><span class="nm">${s.name} <span class="pill">${job}</span>${s.sick ? '<span class="pill bad">frostbite</span>' : ''}${s.homeId ? '' : '<span class="pill warn">homeless</span>'}${s.hunger ? '<span class="pill bad">hungry</span>' : ''}</span>
+        <span class="grow"><span class="nm">${s.name} <span class="pill">${job}</span>${s.sick ? '<span class="pill bad">frostbite</span>' : ''}</span>
           <span class="sub meters"><span class="t">${temp(s.temp)}</span>
             <span class="m" title="cold">${ic('icon_cold')}<span class="bar cold ${s.cold > 70 ? 'bad' : ''}" data-c="${coldC}"><i style="width:${s.cold}%"></i></span></span>
             <span class="m" title="health">${ic('icon_heart')}<span class="bar"><i style="width:${s.health}%"></i></span></span></span></span>
         ${g.campaign ? '' : `<span class="act"><button data-a="control" data-v="${s.id}" class="${me ? 'on' : ''}" title="Play as ${s.name}">${me ? 'You' : 'Play'}</button></span>`}</div>`;
     }
     return [stats, `${page}</div>`];
-  }
-
-  private tasksSheet(): string {
-    const g = this.app.game;
-    const obj = this.objectives().map((o) => `<div class="row">${o.done ? ic('icon_check', 'uic state') : ic('icon_star', 'uic state todo')}<span class="grow">${o.text}</span></div>`).join('');
-    const fronts = COLD_FRONTS.map((f) => {
-      const state = g.time > f.end ? 'good' : g.time >= f.start ? 'bad' : '';
-      return `<div class="row ${state}"><span class="grow">${f.name}</span><span>day ${Math.floor(f.start) + 1}–${Math.ceil(f.end)}</span><span style="width:70px;text-align:right">−${f.drop}°C</span><span style="width:60px;text-align:right">wind ×${f.wind}</span></div>`;
-    }).join('');
-    const log = [...g.events].reverse().map((e) => `<div class="${e.kind}"><b>Day ${e.day}</b> ${e.text}</div>`).join('');
-    if (g.campaign) {
-      // The Journal: the story so far, the plan for the seven days, and every message.
-      const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
-      const tab = this.journalTab;
-      const news = g.events.filter((e) => e.kind === 'bad' || e.kind === 'warn').length;
-      const seg = (k: string, label: string) => `<button data-a="jtab" data-v="${k}" class="${tab === k ? 'on' : ''}">${label}</button>`;
-      const tabs = `<div class="jtabs">${seg('story', 'Story')}${seg('plan', 'Plan')}${seg('log', `Notifications${news ? ` <i>${news}</i>` : ''}`)}</div>`;
-      let page = '';
-      if (tab === 'story') {
-        const lines = this.story.lines(g);
-        const left = lines.filter((l) => l.state !== 'done').length;
-        page = `<div class="desc" style="margin:0 0 4px">${left ? 'Your first days, one step at a time. The card at the top of the screen always shows the step you are on.' : 'You have finished the starter story. The Plan tab lists what each of the remaining days asks of you.'}</div>`;
-        CHAPTERS.forEach((name, c) => {
-          const mine = lines.filter((l) => l.step.chapter === c);
-          const done = mine.filter((l) => l.state === 'done').length;
-          page += `<h3 class="jchap"><span>Chapter ${c + 1} · ${name}</span><b>${done} / ${mine.length}</b></h3>` + mine.map((l) =>
-            `<div class="jstep ${l.state}"><span class="jdot">${ic(l.state === 'done' ? 'icon_check' : l.state === 'now' ? l.step.icon : 'icon_lock')}</span><div><b>${esc(l.title)}</b>${l.state === 'ahead' ? '' : `<p>${esc(l.text)}</p>`}</div></div>`).join('');
-        });
-      } else if (tab === 'plan') {
-        // Seven days, each with its own short list; today's is open, the others are folded to a line.
-        const today = Math.min(g.day, CAMPAIGN.days);
-        const row = (o: { text: string; done: boolean }) => `<div class="row">${o.done ? ic('icon_check', 'uic state') : ic('icon_star', 'uic state todo')}<span class="grow">${o.text}</span></div>`;
-        const days = g.plan().map((d) => {
-          const done = d.goals.filter((o) => o.done).length;
-          if (d.day === Math.min(today, CAMPAIGN.days)) return `<h3>${today > CAMPAIGN.days ? `Day ${today}, the long winter` : `Today, day ${d.day} of ${CAMPAIGN.days}: ${d.title}`}</h3>${d.goals.map(row).join('')}`;
-          const open = d.day < today ? d.goals.filter((o) => !o.done).map(row).join('') : '';
-          return `<div class="row dayline ${d.day < today ? 'past' : 'ahead'}"><span class="grow"><b>Day ${d.day}</b> ${d.title}</span><span>${d.day < today ? `${done}/${d.goals.length} done` : ''}</span></div>${open}`;
-        }).join('');
-        const wave = g.nextWave;
-        const attack = g.raid.active ? `The camp is under attack: ${g.raiders} left.` : wave ? `Mutated animals attack again in ${mmss(g.attackIn)}.${wave.wave % 10 === 0 ? ' A boss leaves a relic when it dies.' : ''}` : 'No more attacks are coming.';
-        const relics = g.relics.length ? `<div class="desc" style="margin:0 0 6px">Relics: ${[...new Set(g.relics)].map((id) => { const n = g.relicCount(id); return `${RELIC_POOL.find((r) => r.id === id)?.name ?? id}${n > 1 ? ` ×${n}` : ''}`; }).join(', ')}.</div>` : '';
-        page = `<div class="desc" style="margin:0 0 6px">${attack}</div>${relics}${days}
-          <div class="desc">You win by keeping at least one survivor alive and the furnace standing until dawn after night ${CAMPAIGN.days}; after that the waves go on for as long as you hold out.</div>`;
-      } else {
-        const icon = (e: { text: string; kind: string }) => (BEAST.test(e.text) ? 'icon_paw' : /trader|\$/i.test(e.text) ? 'icon_cash' : TOAST_ICON[e.kind] ?? 'icon_star');
-        page = [...g.events].reverse().map((e) => `<div class="note ${e.kind}">${ic(icon(e))}<div><i>Day ${e.day}</i>${esc(e.text)}</div></div>`).join('')
-          || '<div class="desc">Nothing has happened yet. Messages about the camp are kept here.</div>';
-      }
-      return `${this.head('Journal')}${tabs}<div class="jpage">${page}</div>`;
-    }
-    return `${this.head('Objectives')}${obj}<h3>Cold front forecast</h3>${fronts}
-      <h3>Log</h3><div class="log">${log}</div>
-      <div class="desc">Survivors get frostbite where the simulated temperature is below ${SURVIVOR.coldThreshold}°C (white contour on the heat map). Indoors they feel the temperature of the building.</div>`;
   }
 
   private bagSheet(): string {
@@ -1340,18 +1309,16 @@ export class Hud {
     // go on. No Resume button (the user, 2026-11-30: "remove this").
     const paused = this.menuPaused && app.speed === 0;
     const title = paused ? 'Paused' : 'Settings';
-    // On a phone the settings keep what a player uses: the heat map, the journal and a restart. The solver and benchmark controls stay on the desktop.
+    // On a phone the settings keep what a player uses: the heat map and a restart. The solver and benchmark controls stay on the desktop.
     if (this.touch) {
       return `${this.head(title)}<div class="kv">
         <b>Heat map</b><span class="seg-ctl">${segBtn('heatmap', '0', 'Off', !app.overlay)}${segBtn('heatmap', '1', 'On', app.overlay)}</span>
-        <b>Journal</b><span class="seg-ctl">${segBtn('sheet', 'tasks', 'Open', false)}</span>
         <b>Game</b><span class="seg-ctl"><button data-a="restart" class="danger">Restart</button></span></div>`;
     }
     let html = `${this.head(title)}
       <h3>Lab: heat simulation &amp; performance</h3>
       <div class="kv">
         <b>Heat map</b><span class="seg-ctl">${segBtn('heatmap', '0', 'Off', !app.overlay)}${segBtn('heatmap', '1', 'On (H)', app.overlay)}</span>
-        <b>Journal</b><span class="seg-ctl">${segBtn('sheet', 'tasks', 'Open Journal (T)', false)}</span>
         <b>Solver</b><span class="seg-ctl">${segBtn('solver', 'cpu', 'CPU', s.kind === 'cpu')}${segBtn('solver', 'gpu', 'GPU', s.kind === 'gpu', !app.heat.gpuAvailable)}</span>
         <b>Readback</b><span class="seg-ctl">${segBtn('readback', 'sync', 'Sync', s.kind === 'gpu' && s.readbackMode === 'sync', s.kind !== 'gpu')}${segBtn('readback', 'async', 'Async (PBO+fence)', s.kind === 'gpu' && s.readbackMode === 'async', s.kind !== 'gpu')}</span>
         <b>Scheme</b><span class="seg-ctl">${segBtn('scheme', 'explicit', 'Explicit FTCS', s.scheme === 'explicit')}${segBtn('scheme', 'implicit', `Implicit Jacobi ×${s.jacobiIterations}`, s.scheme === 'implicit')}</span>
@@ -1605,11 +1572,33 @@ export class Hud {
   private endModal(): void {
     const g = this.app.game;
     const won = g.status === 'won';
-    this.showModal(`<h1>${won ? 'The fire endures' : 'The fire is out'}</h1>
-      <p>${won ? `You kept the camp alive for ${g.daysToSurvive} days. ${g.alive.length} ${g.alive.length === 1 ? 'survivor greets' : 'survivors greet'} the dawn.` : `${g.lostReason || 'Everyone was lost.'} The camp fell on day ${Math.min(g.day, g.daysToSurvive)}.`}</p>
-      ${g.campaign ? `<p>Waves beaten off: ${g.raid.survived}. Wood sold: ${g.sold}.</p>` : ''}
-      <p>Lost: ${g.deaths}</p><p>Produced: ${ic('icon_coal')} ${fmt(g.produced.coal)} ${ic('icon_wood')} ${fmt(g.produced.wood)} ${ic('icon_meat_stack')} ${fmt(g.produced.food)} ${ic('icon_iron')} ${fmt(g.produced.iron)} ${ic('icon_coin')} ${fmt(g.produced.cash)}</p>
-      <div class="btns">${won && g.campaign ? `<button class="primary" data-a="continue">Keep playing</button><button data-a="restart">Play again</button>` : `<button class="primary" data-a="restart">Play again</button>`}</div>`);
+    const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+    const days = g.daysToSurvive;
+    // Only what happened is said under the title (the user, 2026-12-02: "remove all this info except info"): the cause
+    // with its icons. The day counter, the bar of days, the name, "Survived" and the "Nobody survived / N lost" line went.
+    // The cause, one sentence with the player's nickname (the user, 2026-12-02: "say fastcomet froze to death"):
+    // "<name> was killed by a wolf. Nobody survived." -> "<name> was killed by a wolf";
+    // A furnace lost to the pack says so in general (the user, 2026-12-02): "The furnace was destroyed by mutant animals".
+    const reason = (g.lostReason || '').replace(/\s*Nobody survived\.$/, '').replace(/\.$/, '');
+    const m = /^(.+?) (was killed by .+|died of .+|starved to death|froze to death)$/.exec(reason);
+    const furnace = /^The furnace was destroyed(?: by (.+))?$/.exec(reason);
+    const hero = g.hero?.name;
+    const cause = won ? `${hero ? `${hero} kept` : 'Kept'} the camp alive for ${days} days`
+      : furnace ? 'The furnace was destroyed by mutant animals'
+        : m ? `${m[1]} ${m[2]}` : reason || 'Everyone was lost';
+    const tier = Math.min(g.level, LEVEL_BADGES);
+    // The kills tile is the number alone, no paw over it (the user, 2026-12-02: "remove any emoji about kills").
+    const tile = (v: number, l: string): string => `<div class="${v ? '' : 'z'}"><b class="n">${fmt(v)}</b><em>${l}</em></div>`;
+    // Two tiles only, kills and level, and no pictures beside the cause (the user, 2026-12-02: "remove wood sold,
+    // waves and emojis next [to] fastcomet").
+    const tiles = tile(g.kills, 'Kills')
+      + `<div><span class="lv-emb t${tier}" style="--lv:url(${absUrl(ui(`lv_badge_${tier}`))})">${g.level}</span><em>Level</em></div>`;
+    this.showModal(`<div class="go ${won ? 'won' : 'lost'}">
+      <h1>${won ? 'The fire endures' : 'The fire is out'}</h1>
+      <div class="go-cause${furnace ? ' out' : ''}"><p>${esc(cause)}</p></div>
+      <div class="go-tiles">${tiles}</div>
+      <div class="btns">${won && g.campaign ? `<button class="primary" data-a="continue">Keep playing</button><button data-a="restart">Play again</button>` : `<button class="primary" data-a="restart">Play again</button>`}</div>
+    </div>`);
   }
 
   /** A boss is dead: one relic of three, and the countdown to the next attack waits for the choice. */

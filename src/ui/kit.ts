@@ -97,7 +97,7 @@ export function installSkin(): void {
 
 /* (The story card's navy plate and ice rim are drawn in style.css, shared with the notices. It used to
    take the kit's panel_frost image, which has snow drifted on its top corners.) */
-/* Journal tabs: flat, the open one in ice blue */
+/* Tabs: flat, the open one in ice blue */
 #hud .jtabs button, #hud .jtabs button:active { flex: 1; min-height: 0; padding: 7px 10px; border: 0; border-image: none; border-radius: 10px; background: none; color: var(--ink-dim); font-size: 15px; text-shadow: none; box-shadow: none; }
 #hud .jtabs button:hover { background: var(--tile-hover); }
 #hud .jtabs button.on { background: linear-gradient(#3f8fdc, #2a6fb8); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3); }
@@ -167,13 +167,13 @@ export const CARD_PARTS: Record<BuildingType, [string, number, number, number?][
   meatrack: [['building_meat_rack', 0, 0]],
   storage: [['bld_storage', 0, 0]],
   heater: [['prop_coal_pile', 0.25, 0.7], ['prop_barrel', 0.55, 0.45], ['fx_flame_small_sheet:2', 0.55, 0.45, 42]],
-  wall: [['bld_wall_x', 0, 0.5], ['bld_wall_post', 0.5, 0.5]],
+  wall: [['bld_wall_x', 0, 0.5]], // no pillar (the user, 2026-12-01)
   gate: [['bld_gate_x_closed', 0, 0]],
   gatev: [['bld_gate_y_closed', 0, 0]],
   lamp: [['fx_torch_sheet:0', 0.5, 0.5]],
   watchtower: [['bld_watchtower', 0, 0]],
   woodpile: [['zone_wood_drop', 0, 0], ['log_pile', 1, 1]],
-  larder: [['zone_meat_drop', 0, 0], ['item_meat_stack', 0.8, 0.9], ['item_drumstick_raw', 1.3, 1.2]],
+  larder: [['zone_meat_drop', 0, 0], ['item_meat_stack', 1, 1]], // no drumstick beside it (the user, 2026-12-01); centred like the other stores
   tradepost: [['zone_cash_collect', 0, 0], ['item_cash_pile', 1, 1]],
 };
 

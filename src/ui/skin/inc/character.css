@@ -396,7 +396,8 @@ html #hud #sheet#sheet[data-sheet="people"] .hero .lvbar {
 }
 html #hud #sheet#sheet[data-sheet="people"] .hero .lvbar u {
   display: block; height: 100%; min-width: 5px; border-radius: 3px; text-decoration: none;
-  background: linear-gradient(180deg, var(--ch-lime-hi), var(--ch-lime) 50%, var(--ch-lime-lo)); box-shadow: 0 0 5px var(--ch-glow);
+  /* yellow, the main keys' amber, like the HUD's level bar (the user, 2026-12-02); it was lime */
+  background: linear-gradient(180deg, #ffe9b0 0, #f7c46a 40%, #e69c40 72%, #bd7326 100%); box-shadow: 0 0 5px rgba(247, 196, 106, 0.6);
 }
 /* "Tab switches who you play": the key cap alone, on the portrait's top-right corner, only while the pointer is
    on the portrait (it is not in the mock-up and pulled the eye off the hero). */
@@ -505,13 +506,20 @@ html #hud #sheet#sheet[data-sheet="people"] .row.item:hover::after {
 html #hud #sheet#sheet[data-sheet="people"] .row.sel { filter: drop-shadow(0 0 2px rgba(150, 250, 40, 0.3)); z-index: 1; }
 /* The chosen row: lime rim, and a soft light that crosses its face now and then (under the tile and the text,
    only its leading edge bright). */
+/* Smooth, not cut (the user, 2026-12-02: "smooth out boxes on those green borders"): the chosen row is a plain
+   rounded box. The ink outline is a 1px ring at 10px, the lime rim a real 3px border at 9px, and the face sits
+   inside it with the matching inner curve (6px), so the rim is one even width all the way round with no kink
+   at the corners. (The old rim was a rectangle clipped to a chamfered polygon round a square-cornered face.) */
+html #hud #sheet#sheet[data-sheet="people"] .row.sel::before { clip-path: none; border-radius: 10px; }
 html #hud #sheet#sheet[data-sheet="people"] .row.sel::after, html #hud #sheet#sheet[data-sheet="people"] .row.sel.item:hover::after {
-  --k: 8.7px; inset: 0.5px;
+  clip-path: none; inset: 1px; border: 3px solid transparent; border-radius: 9px;
   background:
-    linear-gradient(90deg, rgba(166, 245, 42, 0), rgba(166, 245, 42, 0.03) 70%, rgba(214, 255, 150, 0.15) 95%, rgba(214, 255, 150, 0)) calc(var(--ch-sweep) * 1%) 3px / 24% calc(100% - 6px) no-repeat,
-    radial-gradient(ellipse 70% 120% at 0% 50%, rgba(166, 245, 42, 0.10), transparent 60%) 3px 3px / calc(100% - 6px) calc(100% - 6px) no-repeat,
-    var(--ch-face-sel) 3px 3px / calc(100% - 6px) calc(100% - 6px) no-repeat,
-    linear-gradient(180deg, var(--ch-lime-hi), var(--ch-lime) 30%, #86d61f 70%, var(--ch-lime-lo));
+    linear-gradient(90deg, rgba(166, 245, 42, 0), rgba(166, 245, 42, 0.03) 70%, rgba(214, 255, 150, 0.15) 95%, rgba(214, 255, 150, 0)) calc(var(--ch-sweep) * 1%) 0 / 24% 100% no-repeat,
+    radial-gradient(ellipse 70% 120% at 0% 50%, rgba(166, 245, 42, 0.10), transparent 60%) 0 0 / 100% 100% no-repeat,
+    var(--ch-face-sel) 0 0 / 100% 100% no-repeat,
+    linear-gradient(180deg, var(--ch-lime-hi), var(--ch-lime) 30%, #86d61f 70%, var(--ch-lime-lo)) 0 0 / 100% 100% no-repeat;
+  background-origin: padding-box, padding-box, padding-box, border-box;
+  background-clip: padding-box, padding-box, padding-box, border-box;
 }
 /* The chosen row's hazard stripes, in its top-right corner: along the top rim, ending 14px left of the right-hand
    column (the act column runs the row's full height, so -3px is just inside the lime rim), under the text (the
@@ -657,13 +665,11 @@ html #hud #sheet#sheet[data-sheet="people"] .dpage > .desc i.gl {
 /* No green stripes at the end of the info line (the user, 2026-11-30: "remove this green element"). */
 html #hud #sheet#sheet[data-sheet="people"] .dpage > .desc::after { content: none; }
 
-/* Inventory with nothing to say (food in store): the strip's rule and corner stripes alone close the list column,
-   level with the foot of the card, as the info strip does in the mock-up. */
+/* Inventory with nothing to say (food in store): an empty strip closes the list column, level with the foot of the card.
+   No green stripes in its corner (the user, 2026-12-02: "remove this bottom green element") and no rule along its top
+   either (the same day: "remove this thin white line"): just the space. */
 html #hud #sheet#sheet[data-sheet="people"] .ch-page[data-ctab="inv"] .dpage:not(:has(> .desc))::after {
   content: ''; display: block; flex: none; height: 22px; margin-top: auto; pointer-events: none;
-  background: var(--chg-stripes) right 0 bottom 2px / 74px 20px no-repeat,
-    linear-gradient(90deg, rgba(10, 4, 16, 0.7), rgba(10, 4, 16, 0.25)) left top / 100% 1px no-repeat,
-    linear-gradient(90deg, rgba(196, 180, 226, 0.28), rgba(196, 180, 226, 0.06)) left 0 top 1px / 100% 1px no-repeat;
 }
 
 /* ---------- the bottom bar: the frame's bottom edge (sticky), a raised steel block with stripes, two lights ---------- */
@@ -1020,3 +1026,14 @@ html #hud #sheet#sheet[data-sheet="people"] .row .tile::after {
 }
 html #hud #sheet#sheet[data-sheet="people"] .row:not(.cant) .tile img.gear { filter: brightness(1.12) saturate(1.08) drop-shadow(0 2px 1px rgba(0, 0, 0, 0.45)); }
 html #hud #sheet#sheet[data-sheet="people"] .row .tile .mini, html #hud #sheet#sheet[data-sheet="people"] .hero .pic img { filter: brightness(1.1); }
+
+/* The Weapons tab's axe (the user, 2026-12-02: "add character upgrades like maximum wood carry amount, armour and
+   speed and rename upgrades weapons"); the hero's own upgrades (on the Inventory tab since the same day) grey out like
+   the weapons when you cannot pay. Three tabs again, so their names fit on a phone as before. */
+html #hud #sheet#sheet[data-sheet="people"] {
+  /* A standard felling axe: a collar round the handle (its tip shows above the head) and a bearded blade with a
+     gently curved edge, like the Steel Axe picture (the user, 2026-12-02: "make this look more like a standard axe"). */
+  --chg-axe: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M2.99 19.25L17.49 4.75' stroke='black' stroke-width='2.54' stroke-linecap='round'/%3E%3Ccircle cx='3.20' cy='19.04' r='1.51'/%3E%3Cpath d='M14.86 4.62L10.59 8.89L13.35 11.65L13.90 11.10Q14.73 13.86 15.21 19.04Q19.83 16.07 22.80 11.45Q19.63 9.79 17.07 7.93L17.62 7.38Z'/%3E%3C/svg%3E");
+}
+html #hud #sheet#sheet[data-sheet="people"] .jtabs button:not(.sq):not(.roundbtn):not(.close) i.gl.gl-axe { -webkit-mask-image: var(--chg-axe); mask-image: var(--chg-axe); }
+html #hud #sheet#sheet[data-sheet="people"] .row.cant.perk .tile img.gear { filter: grayscale(0.55) brightness(0.8) drop-shadow(0 2px 1px rgba(0, 0, 0, 0.5)); }

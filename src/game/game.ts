@@ -1,8 +1,8 @@
 import { Rng } from '../engine/rng';
 import { CommandRecorder, type Command } from './commands';
 import {
-  ANIMALS, ARMOUR, BUILDINGS, CAMPAIGN, DAYS_TO_SURVIVE, DEFENCE_TYPES, FURNACE_LEVELS, HEAT, HERO, HOURS_PER_TICK, HUNT, MAX_LEVEL, RAID, SAFE, START,
-  STOCKPILE_BOOST, STOCKPILE_RANGE, SURVIVOR, TICK_DT, TICK_HZ, Terrain, WEAPONS, axeDamage, biteFactor, killsForLevel, levelFactor, lullAfter,
+  ANIMALS, ARMOUR, BUILDINGS, CAMPAIGN, CARRY, DAYS_TO_SURVIVE, DEFENCE_TYPES, FURNACE_LEVELS, HEAT, HERO, HOURS_PER_TICK, HUNT, MAX_LEVEL, RAID, SAFE, START,
+  SPEED, STOCKPILE_BOOST, STOCKPILE_RANGE, SURVIVOR, TICK_DT, TICK_HZ, Terrain, WEAPONS, axeDamage, biteFactor, killsForLevel, levelFactor, lullAfter,
   type BuildingType, type Cost, type ResourceKey, type Wave, type WeaponDef, type WeaponId, type WeaponLine,
 } from './config';
 import { frostArmour, upgradeCost } from './balance';
@@ -82,7 +82,7 @@ export interface Survivor {
   /** Current waypoint (tile centre), NaN when none. */
   wx: number;
   wy: number;
-  /** What they are doing, for the UI ("Chopping", "Building Tent", …). */
+  /** What they are doing, for the UI ("Chopping", "Building Cabin", …). */
   task: string;
   /** Progress of the current work cycle 0..1 (for progress bars). */
   workProgress: number;
@@ -290,6 +290,9 @@ export class Game {
   armed: Record<WeaponLine, number> = { axe: 0, bow: 0 };
   /** Levels of armour bought (campaign): each one makes bites hurt 10% less, for dollars alone. */
   armour = 0;
+  /** Levels of carry and speed bought (campaign, up to CARRY.max and SPEED.max): more logs to a stack, faster feet. */
+  carryLevel = 0;
+  speedLevel = 0;
   private boltIn = 0;
   /** Cooked meat eaten by hand (campaign): pieces so far, and seconds until you can take the next bite. */
   eaten = 0;
@@ -556,6 +559,13 @@ export class Game {
   get armourCost(): number { return upgradeCost(ARMOUR.upgrade, this.armour + 1); }
   /** How much of a bite gets through to you: your level and your armour together. */
   get biteMul(): number { return biteFactor(this.level, this.armour); }
+  /** Dollars for the next level of carry or speed, or null once the last is bought. */
+  get carryCost(): number | null { return this.carryLevel < CARRY.max ? upgradeCost(CARRY.upgrade, this.carryLevel + 1) : null; }
+  get speedCost(): number | null { return this.speedLevel < SPEED.max ? upgradeCost(SPEED.upgrade, this.speedLevel + 1) : null; }
+  /** Logs you can carry in one stack, with the carry levels bought. */
+  get woodMax(): number { return HERO.woodStackMax + CARRY.per * this.carryLevel; }
+  /** Your walking speed (tiles a second, before running), with the speed levels bought. */
+  get heroSpeed(): number { return HERO.speed * (1 + SPEED.per * this.speedLevel); }
   /** Damage of one axe blow: what your level gives, plus the axe's own. */
   get axeBlow(): number { return axeDamage(this.level) + (this.weapon('axe')?.damage ?? 0); }
   /** Real seconds per log, and per blow in a fight, with the axe you carry. */
@@ -626,7 +636,7 @@ export class Game {
       { day: 1, title: 'Alone in the cold', goals: [
         g('Light the furnace: tap it and raise the heat', this.everLit),
         g('Kill your first bear with the axe', this.kills >= 1),
-        g('Build a Tent to sleep in', this.housing > 0),
+        g('Build a Cabin to sleep in', this.housing > 0),
       ] },
       { day: 2, title: 'Dollars and defences', goals: [
         g('Sell some wood to the trader at the stall', this.sold > 0),
@@ -721,15 +731,17 @@ export class Game {
         const flip = flipOf(cmd.b, cmd.flip);
         if (!def.buildable || !w.canPlace(cmd.b, cmd.x, cmd.y, flip).ok || !this.canAfford(cmd.b)) return;
         for (const [k, v] of Object.entries(def.cost) as [ResourceKey, number][]) this.resources[k] -= v;
-        // In the campaign buildings start as construction sites that someone has to build.
-        const b = w.place(cmd.b, cmd.x, cmd.y, this.scenario === 'settlement', flip);
+        // A placed building stands at once, in the campaign as in the settlement: nobody has to walk over and build it
+        // (the user, 2026-12-02). Where it goes and which way it faces is still chosen in build mode (ghost, R / Rotate).
+        const b = w.place(cmd.b, cmd.x, cmd.y, true, flip);
         if (this.campaign) {
           const spent = (Object.entries(def.cost) as [ResourceKey, number][]).map(([k, v]) => (k === 'cash' ? `−$${v}` : `−${v} ${k}`)).join(' ');
           if (spent) this.emit({ kind: 'spend', x: b.x + b.w / 2, y: b.y + b.h / 2, hx: b.x, hy: b.y, gain: spent });
         }
         this.rescueTrapped();
-        if (b.built) this.onBuilt(b, false);
-        else this.log(`${def.name} site marked. ${this.controlledId ? 'Walk over and hold E to build it.' : 'Idle villagers will build it.'}`, 'info');
+        this.onBuilt(b, false);
+        // The campaign shows it going up (sfx.built and the snow ring); the settlement stays silent as it always was.
+        if (this.campaign) this.emit({ kind: 'built', x: b.x + b.w / 2, y: b.y + b.h / 2, hx: b.x, hy: b.y, gain: def.name });
         this.paramsDirty = true;
         break;
       }
@@ -780,12 +792,12 @@ export class Game {
           for (const [x, y] of p.tiles) {
             if (!w.canPlace('wall', x, y).ok || !this.canAfford('wall')) continue;
             this.resources.wood -= BUILDINGS.wall.cost.wood ?? 0;
-            w.place('wall', x, y, this.scenario === 'settlement');
+            this.onBuilt(w.place('wall', x, y), false); // standing at once, like anything placed (no fx per piece)
             placed++;
           }
           this.rescueTrapped();
           this.paramsDirty = true;
-          this.log(`${placed} palisade sites marked round the furnace. ${this.controlledId ? 'Hold E next to them to build them' : 'Idle villagers will build them'} before the animals come.`, 'info');
+          this.log(`${placed} palisades put up round the furnace before the animals come.`, 'info');
         } else if (p.id === 'fire' && p.level !== undefined) {
           this.apply({ t: 'furnace', level: p.level });
           this.log('You keep the wood for the fire and stoke the furnace for the attack.', 'info');
@@ -848,6 +860,16 @@ export class Game {
         this.armour++;
         const h = this.hero;
         this.emit({ kind: 'gear', x: h.x, y: h.y, hx: h.x, hy: h.y, gain: `Armour ${this.armour}` });
+        break;
+      }
+      case 'carry':
+      case 'speed': {
+        const cost = cmd.t === 'carry' ? this.carryCost : this.speedCost;
+        if (!this.campaign || !this.hero || cost === null || !this.pay({ cash: cost })) return;
+        if (cmd.t === 'carry') this.carryLevel++;
+        else this.speedLevel++;
+        const h = this.hero;
+        this.emit({ kind: 'gear', x: h.x, y: h.y, hx: h.x, hy: h.y, gain: cmd.t === 'carry' ? `Carry ${this.woodMax} logs` : `Speed ${this.speedLevel}` });
         break;
       }
       case 'continue':
@@ -1212,7 +1234,7 @@ export class Game {
         const i = w.tileKey(tx, ty);
         if (w.treeAt(tx, ty)) {
           // Arms full: no more chopping until the stack is dropped at the stockpile.
-          if (s.woodStack < HERO.woodStackMax) { best = { kind: 'chop', label: 'Chop tree', ref: i, x: tx + 0.5, y: ty + 0.5 }; bestD = d; }
+          if (s.woodStack < this.woodMax) { best = { kind: 'chop', label: 'Chop tree', ref: i, x: tx + 0.5, y: ty + 0.5 }; bestD = d; }
         }
         else if (w.terrainAt(tx, ty) === Terrain.Coal && !w.occAt(tx, ty) && (!best || best.kind !== 'chop')) { best = { kind: 'mine', label: 'Mine coal', ref: i, x: tx + 0.5, y: ty + 0.5 }; bestD = d; }
       }
@@ -1232,7 +1254,7 @@ export class Game {
     // Running costs breath; once out of breath you can only walk until it comes back.
     if (s.winded && s.stamina >= HERO.staminaRecover) s.winded = false;
     s.running = this.input.run && moving && !s.sick && !s.winded && s.stamina > 0;
-    const step = HERO.speed * (s.running ? HERO.runMul : 1) * TICK_DT;
+    const step = this.heroSpeed * (s.running ? HERO.runMul : 1) * TICK_DT;
     if (mx || my) {
       const len = Math.hypot(mx, my);
       this.moveTowards(s, s.x + (mx / len) * step, s.y + (my / len) * step, step);
@@ -1310,7 +1332,7 @@ export class Game {
           const ty = this.world.keyY(target.ref);
           const variant = this.world.treeAt(tx, ty);
           cue('chop', { gain: '+1 wood' });
-          if (s.woodStack >= HERO.woodStackMax) this.log('Your arms are full. Take the wood to the Wood Storage.', 'info');
+          if (s.woodStack >= this.woodMax) this.log('Your arms are full. Take the wood to the Wood Storage.', 'info');
           if (this.world.chopTree(tx, ty, this.treeWood)) {
             this.paramsDirty = true;
             cue('fell', { variant });
@@ -2480,7 +2502,7 @@ export class Game {
         hp: m.maxHp, state: 'walk', target: 0, attackT: 0, bitten: false, raid: true, mob: m,
       };
       this.animals.push(a);
-      // The first of its kind: a line in the journal on what it is and what stops it.
+      // The first of its kind: a line in the log on what it is and what stops it.
       const key = m.boss ?? (m.leader ? 'leader' : m.id);
       if (!this.seenMobs.has(key)) {
         this.seenMobs.add(key);
@@ -2563,7 +2585,7 @@ export class Game {
     this.animals.splice(i, 1);
     this.emit({ kind: 'hunt', x: a.x, y: a.y, hx: fx, hy: fy, gain: gain || undefined, animal: a.kind, dir: a.dir, sprite: m.sprite, scale: m.scale });
     if (m.boss) {
-      this.log(`${m.name} is dead!${bounty ? ` The bounty is $${bounty}, and it` : ' It'} leaves a relic: choose one in the Journal.`, 'good');
+      this.log(`${m.name} is dead!${bounty ? ` The bounty is $${bounty}, and it` : ' It'} leaves a relic: choose one of three.`, 'good');
       this.relicOffer = strike(RELIC_POOL, 3, m.wave, this.seed ^ 0x51ed270b);
     } else if (m.leader) this.log(`${by ? by.name : 'A tower'} brought down the pack leader${bounty ? `: $${bounty} bounty` : ''}.`, 'good');
     else if (bounty) this.log(`${by ? by.name : 'A tower'} brought down a ${m.name.toLowerCase()}: $${bounty} bounty.`, 'good');
